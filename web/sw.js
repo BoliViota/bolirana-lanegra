@@ -158,13 +158,22 @@ async function api(req, u, a) {
       await encolar(o); return json({ ok: true });
     }
     case 'cmds': {
-      const c = await leer('cmds', { base: 0, lista: [] }), fin = c.base + c.lista.length;
+      let c = await leer('cmds', { base: 0, lista: [] });
+      const esp = Math.min(15000, +q.esperar || 0);
+      if (esp > 0 && +q.desde >= 0 && c.base + c.lista.length <= +q.desde) {
+        await new Promise((ok) => { const w = () => { clearTimeout(t); esperan.delete(w); ok(); }; const t = setTimeout(w, esp); esperan.add(w); });
+        c = await leer('cmds', { base: 0, lista: [] });
+      }
+      const fin = c.base + c.lista.length;
       let d = +q.desde; if (!(d >= 0) || d > fin) d = fin;
       return json({ n: fin, cmds: c.lista.slice(Math.max(0, d - c.base)) });
     }
-    case 'estado':
-      if (post) { await guardar('estado', JSON.parse(texto())); return json({ ok: true }); }
+    case 'estado': {
+      if (post) { const e = JSON.parse(texto()); e._n = (await leer('estadoN', 0)) + 1; await guardar('estadoN', e._n); await guardar('estado', e); [...esperanEst].forEach((w) => w()); return json({ ok: true }); }
+      const esp = Math.min(12000, +q.esperar || 0);
+      if (esp > 0 && +q.desde >= 0 && (await leer('estadoN', 0)) <= +q.desde) await new Promise((ok) => { const w = () => { clearTimeout(t); esperanEst.delete(w); ok(); }; const t = setTimeout(w, esp); esperanEst.add(w); });
       return json(await leer('estado', {}));
+    }
     case 'tecla':
       return enOrden(async () => {
         const t = await leer('tecla', { tecla: '', n: 0 });
@@ -175,11 +184,14 @@ async function api(req, u, a) {
   }
 }
 
+const esperan = new Set();   // pantallas esperando comandos nuevos
+const esperanEst = new Set(); // paneles esperando cambios del estado
 async function agregarCmd(o) {
   o.t = Date.now();
   const c = await leer('cmds', { base: 0, lista: [] });
   c.lista.push(o); while (c.lista.length > 200) { c.lista.shift(); c.base++; }
   await guardar('cmds', c);
+  [...esperan].forEach((w) => w());
 }
 const encolar = (o) => enOrden(() => agregarCmd(o));
 

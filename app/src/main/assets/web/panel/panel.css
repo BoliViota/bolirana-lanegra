@@ -113,3 +113,15 @@ details.card summary .t small { color: var(--mu); font-size: 13px; margin-top: 2
 .ranas .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 #modalCaja { max-height: 88vh; overflow: auto; }
 .fila .t small { display: block; }
+
+.chipliga { flex: none; margin-right: 10px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--ac2); background: transparent; color: var(--ac2); font-weight: 700; font-size: 13px; }
+.chipliga.inv { border-color: var(--mu); color: var(--mu); }
+
+/* Respuesta al tocar: todos los botones se hunden y brillan */
+button, .ic, .btn, .btn2, .seg button, .sw, .acc { -webkit-tap-highlight-color: transparent; transition: transform .08s ease, filter .12s ease, background-color .12s ease, box-shadow .12s ease; }
+button:active, .ic:active, .btn:active, .btn2:active, .seg button:active, .acc:active { transform: scale(.9); filter: brightness(1.35); }
+.btn:active { box-shadow: 0 0 0 4px rgba(255,61,139,.35); }
+/* Botón que está sonando */
+.ic.sonando { border-color: var(--ac); color: var(--ac); background: rgba(255,61,139,.14); animation: sonando 0.9s ease-in-out infinite; }
+.tema-tv .ic.sonando { border-color: var(--ac2); color: var(--ac2); }
+@keyframes sonando { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,61,139,.55); } 50% { box-shadow: 0 0 0 8px rgba(255,61,139,0); } }

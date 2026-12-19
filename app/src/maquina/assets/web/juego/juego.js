@@ -33,7 +33,7 @@
     cel: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="vertical-align:-4px;margin-right:8px"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10.5 18.5h3"/></svg>',
     trofeo: '<svg width="110" height="110" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M15 6h18v12c0 6-4 10-9 10s-9-4-9-10z"/><path d="M15 10H8c0 6 3 9 7 9M33 10h7c0 6-3 9-7 9M24 28v8M16 42h16l-2-6H18z"/></svg>'
   };
-  function foto(j) { return '<img src="' + esc(B.fotoJugador(cfg, j).url) + '" alt="">'; }
+  function foto(j) { return '<img src="' + esc(B.fotoJugador(cfg, j).url) + '" alt="" decoding="async">'; }
   var avisoT = null;
   function aviso(t, ms) {
     var a = $('aviso'); a.textContent = t; a.classList.remove('oculto');
@@ -840,11 +840,13 @@
     }).catch(function () { });
   }
   function sondear() {
-    api.get('/api/cmds?desde=' + nCmd).then(function (r) {
+    // Espera larga: el servidor responde apenas llega un comando del celular
+    api.get('/api/cmds?desde=' + nCmd + (nCmd >= 0 ? '&esperar=15000' : '')).then(function (r) {
       var primera = nCmd < 0; nCmd = r.n;
       if (primera && B.WEB) pendienteWeb();
       if (!primera) r.cmds.forEach(function (c) { try { remoto(c); } catch (e) { console.error(e); } });
-    }).catch(function () { }).then(function () { setTimeout(sondear, 300); });
+      setTimeout(sondear, 20);
+    }).catch(function () { setTimeout(sondear, 800); });
   }
 
   // ------------------------------------------------------------ estado para el celular
@@ -889,7 +891,7 @@
         actualizacion: actu,
         vivo: Date.now()
       }).catch(function () { });
-    }, 150);
+    }, 60);
   }
 
   // ------------------------------------------------------------ confeti
@@ -898,17 +900,40 @@
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     confHasta = Math.max(confHasta, Date.now() + ms);
     var cs = getComputedStyle(document.body), cols = [cs.getPropertyValue('--ac').trim(), cs.getPropertyValue('--ac2').trim(), cs.getPropertyValue('--nu').trim(), '#ffffff'];
-    for (var i = 0; i < 150; i++) piezas.push({ x: Math.random() * 1920, y: -20 - Math.random() * 400, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: Math.random() * 3, vr: (Math.random() - .5) * .3, w: 10 + Math.random() * 14, h: 6 + Math.random() * 10, c: cols[i % 4] });
+    for (var i = 0, tope = ligero ? 50 : 110; i < tope; i++) piezas.push({ x: Math.random() * 1920, y: -20 - Math.random() * 400, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: Math.random() * 3, vr: (Math.random() - .5) * .3, w: 10 + Math.random() * 14, h: 6 + Math.random() * 10, c: cols[i % 4] });
     if (!anim) { anim = true; requestAnimationFrame(cuadro); }
   }
-  function cuadro() {
-    var g = $('confeti').getContext('2d'); g.clearRect(0, 0, 1920, 1080);
-    var sigue = Date.now() < confHasta;
-    if (sigue && piezas.length < 450 && Math.random() < .5) piezas.push({ x: Math.random() * 1920, y: -20, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: 0, vr: .2, w: 14, h: 8, c: '#ffffff' });
-    piezas = piezas.filter(function (p) { return p.y < 1120; });
-    piezas.forEach(function (p) { p.x += p.vx; p.y += p.vy; p.vy += .05; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore(); });
-    if (piezas.length || sigue) requestAnimationFrame(cuadro); else { anim = false; g.clearRect(0, 0, 1920, 1080); }
+  // Modo liviano automático: si el aparato es lento, se apagan brillos y se reduce el confeti
+  var ligero = false;
+  function medirAparato() {
+    var n = 0, t0 = performance.now();
+    (function f(t) {
+      n++;
+      if (t - t0 < 2500) { requestAnimationFrame(f); return; }
+      var fps = n * 1000 / (t - t0);
+      if (fps < 48) { ligero = true; document.body.classList.add('ligero'); }
+    })(t0);
   }
+  setTimeout(medirAparato, 1500);
+  function cuadro() {
+    // El confeti se dibuja a media resolución (960×540): se ve igual y cuesta 4 veces menos
+    var cv = $('confeti'), g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+    var sigue = Date.now() < confHasta;
+    if (sigue && piezas.length < (ligero ? 90 : 220) && Math.random() < (ligero ? .2 : .35)) piezas.push({ x: Math.random() * 1920, y: -20, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: 0, vr: .2, w: 14, h: 8, c: '#ffffff' });
+    var vivas = [];
+    for (var i = 0; i < piezas.length; i++) {
+      var p = piezas[i]; p.x += p.vx; p.y += p.vy; p.vy += .05; p.r += p.vr;
+      if (p.y >= 1120) continue;
+      vivas.push(p);
+      var c = Math.cos(p.r) * .5, sn = Math.sin(p.r) * .5;
+      g.setTransform(c, sn, -sn, c, p.x * .5, p.y * .5);
+      g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    }
+    piezas = vivas;
+    if (piezas.length || sigue) requestAnimationFrame(cuadro); else { anim = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
+  }
+
 
   // ------------------------------------------------------------ configuración
   function aplicarTema() {

@@ -401,10 +401,10 @@
   function urlMedia(cfg, slot) { var f = cfg.media && cfg.media[slot]; return f ? RAIZ + '/media/' + f : null; }
   function urlPaquete(paq, slot) { var f = paq && paq.sonidos && paq.sonidos[slot]; return f ? RAIZ + '/media/paquetes/' + paq.id + '/' + f : null; }
   /** Foto del jugador: la suya o la rana por defecto */
-  function fotoJugador(cfg, j, raiz) {
+  function fotoJugador(cfg, j, raiz, mini) {
     var u = urlMedia(cfg, 'foto_' + j.id);
     if (u) return { url: u, remota: true };
-    return { url: (raiz == null ? RAIZ + '/' : raiz) + 'img/ranas/' + (((Number(j.av) || 1) - 1) % N_RANAS + 1) + '.jpg', remota: false };
+    return { url: (raiz == null ? RAIZ + '/' : raiz) + 'img/ranas/' + (mini ? 'mini/' : '') + (((Number(j.av) || 1) - 1) % N_RANAS + 1) + '.jpg', remota: false };
   }
 
   window.BLBase = {

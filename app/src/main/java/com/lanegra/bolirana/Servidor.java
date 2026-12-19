@@ -73,6 +73,7 @@ public class Servidor {
     private final List<String> comandos = new ArrayList<>();
     private int baseComandos = 0;
     private volatile String estado = "{}";
+    private int estadoN = 0;
     private volatile String ultimaTecla = "{\"tecla\":\"\",\"n\":0}";
     private int contadorTeclas = 0;
 
@@ -95,7 +96,7 @@ public class Servidor {
     public void iniciar() {
         if (activo) return;
         activo = true;
-        pool = Executors.newFixedThreadPool(8);
+        pool = Executors.newFixedThreadPool(12);
         Thread t = new Thread(() -> {
             try {
                 socket = new ServerSocket();
@@ -490,11 +491,20 @@ public class Servidor {
                 return Respuesta.json("{\"ok\":true}");
             }
             case "cmds": {
-                int desde = 0;
+                // Espera larga: si no hay comandos nuevos, la petición espera hasta que llegue uno (respuesta inmediata)
+                int desde = -1;
                 try { desde = Integer.parseInt(query.get("desde")); } catch (Exception ignored) { }
+                long espera = 0;
+                try { espera = Math.min(20000, Long.parseLong(query.get("esperar"))); } catch (Exception ignored) { }
                 JSONObject res = new JSONObject();
                 JSONArray arr = new JSONArray();
                 synchronized (candado) {
+                    long hasta = System.currentTimeMillis() + espera;
+                    while (desde >= 0 && baseComandos + comandos.size() <= desde && espera > 0) {
+                        long resta = hasta - System.currentTimeMillis();
+                        if (resta <= 0) break;
+                        try { candado.wait(resta); } catch (InterruptedException e) { break; }
+                    }
                     int fin = baseComandos + comandos.size();
                     if (desde < 0 || desde > fin) desde = fin;
                     for (int i = Math.max(desde, baseComandos); i < fin; i++) arr.put(new JSONObject(comandos.get(i - baseComandos)));
@@ -503,9 +513,29 @@ public class Servidor {
                 res.put("cmds", arr);
                 return Respuesta.json(res.toString());
             }
-            case "estado":
-                if (post) { estado = new String(cuerpo, StandardCharsets.UTF_8); return Respuesta.json("{\"ok\":true}"); }
-                return Respuesta.json(estado);
+            case "estado": {
+                if (post) {
+                    synchronized (candado) { estado = new String(cuerpo, StandardCharsets.UTF_8); estadoN++; candado.notifyAll(); }
+                    return Respuesta.json("{\"ok\":true}");
+                }
+                // Espera larga opcional: responde apenas cambia el estado de la partida
+                int desde = -1;
+                try { desde = Integer.parseInt(query.get("desde")); } catch (Exception ignored) { }
+                long espera = 0;
+                try { espera = Math.min(15000, Long.parseLong(query.get("esperar"))); } catch (Exception ignored) { }
+                String e; int n;
+                synchronized (candado) {
+                    long hasta = System.currentTimeMillis() + espera;
+                    while (desde >= 0 && estadoN <= desde && espera > 0) {
+                        long resta = hasta - System.currentTimeMillis();
+                        if (resta <= 0) break;
+                        try { candado.wait(resta); } catch (InterruptedException ex) { break; }
+                    }
+                    e = estado; n = estadoN;
+                }
+                try { JSONObject o = new JSONObject(e); o.put("_n", n); return Respuesta.json(o.toString()); }
+                catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + "}"); }
+            }
             case "tecla":
                 if (post) {
                     JSONObject t = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
@@ -521,6 +551,7 @@ public class Servidor {
         synchronized (candado) {
             comandos.add(json);
             while (comandos.size() > 200) { comandos.remove(0); baseComandos++; }
+            candado.notifyAll();
         }
     }
 

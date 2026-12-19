@@ -48,8 +48,8 @@
   function aplicarTema() { document.body.className = cfg.ajustes.tema === 'tv' ? 'tema-tv' : 'tema-neon'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
   function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
   function img(j) {
-    const f = B.fotoJugador(cfg, j, '../');
-    return f.remota ? `<img data-remota="${esc(f.url)}" alt="">` : `<img src="${esc(f.url)}" alt="">`;
+    const f = B.fotoJugador(cfg, j, '../', true);
+    return f.remota ? `<img data-remota="${esc(f.url)}" alt="" decoding="async">` : `<img src="${esc(f.url)}" alt="" decoding="async" loading="lazy">`;
   }
   function cargarImgs() {
     document.querySelectorAll('img[data-remota]').forEach((el) => {
@@ -173,7 +173,9 @@
     return `<h1>Nueva partida</h1>${avisoWeb}
       <div class="seg dos">${TIPOS.map((t) => `<button data-a="tipo" data-v="${t[0]}" class="${aj.tipoJuego === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <h2>Quién juega (${seleccion.length})</h2><p class="ayuda" style="margin-top:-6px">Tus perfiles guardados. <a href="#" data-a="irPerfiles" style="color:var(--ac2)">Crear o editar perfiles</a></p>
-      ${cfg.jugadores.map((j) => { const on = seleccion.includes(j.id); return `<div class="fila"><span class="av" style="width:40px;height:40px">${img(j)}</span><span class="t">${esc(j.nombre)}${j.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span>${sw(on, 'juega', `data-id="${esc(j.id)}"`)}</div>`; }).join('')}
+      ${cfg.jugadores.map((j) => { const on = seleccion.includes(j.id); return `<div class="fila"><span class="av" style="width:40px;height:40px">${img(j)}</span><span class="t">${esc(j.nombre)}${aj.tipoJuego !== 'liga' && j.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span>${aj.tipoJuego === 'liga' ? `<button class="chipliga${j.invitado ? ' inv' : ''}" data-a="ligaInv" data-id="${esc(j.id)}">${j.invitado ? 'Invitado' : 'Liga'}</button>` : ''}${sw(on, 'juega', `data-id="${esc(j.id)}"`)}</div>`; }).join('')}
+      <button class="btn2" data-a="nuevoRonda">+ Agregar jugador nuevo${aj.tipoJuego === 'liga' ? ' a la ronda' : ''}</button>
+      ${aj.tipoJuego === 'liga' ? '<p class="ayuda">Toca <b>Liga</b> / <b>Invitado</b> para cambiarlo. El invitado juega la ronda pero no suma puntos en la liga.</p>' : ''}
       <h2>Reglas</h2>
       ${paso('puntosMeta', fmt(aj.puntosMeta), 'Puntos para ganar')}
       ${tog('equipos', 'Jugar por equipos')}${aj.equipos ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}
@@ -207,6 +209,8 @@
     const L = B.asignacion(cfg, slot);
     if (!L.length && (slot === 'cel_botella' || slot === 'cel_alto')) return 'Incluido en el sonido de los puntos';
     if (!L.length) return /^cel_/.test(slot) ? 'Sin sonido' : 'Voz sintética';
+    const mv = /^voz_v(\d+)$/.exec(slot);
+    if (mv && L.length === 1 && L[0] === 'puntos_' + mv[1]) { const c = B.clipBiblioteca(L[0]); return c && c.dur >= 7 ? 'Voz original con celebración y música' : 'Voz original'; }
     if (slot === 'cel_rana') return L.slice(0, 3).map(nombreClip).join(', ') + ' · al azar, reemplaza el puntaje';
     const t = L.slice(0, 3).map(nombreClip).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) : '');
     return L.length > 1 ? t + ' · al azar' : t;
@@ -278,11 +282,19 @@
     $('asigFab').onclick = () => { const a = Object.assign({}, cfg.ajustes.asignacion); delete a[slot]; cfg.ajustes.asignacion = a; guardar(true); cerrarModal(); pintar(); };
     $('asigCancel').onclick = cerrarModal;
   }
-  let audioAqui = null;
+  let audioAqui = null, marcaT = null;
+  /** El botón queda "sonando" (animado) mientras suena. */
+  function marcar(btn, ms) {
+    document.querySelectorAll('.sonando').forEach((x) => x.classList.remove('sonando'));
+    if (!btn) return; btn.classList.add('sonando'); clearTimeout(marcaT);
+    marcaT = setTimeout(quitarMarca, ms || 15000);
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { }
+  }
+  function quitarMarca() { clearTimeout(marcaT); document.querySelectorAll('.sonando').forEach((x) => x.classList.remove('sonando')); }
   /** Suena en este aparato, dentro del mismo toque (iPhone no deja sonar después). */
   function sonarUrl(url) {
     try { if (audioAqui) audioAqui.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { }
-    const tocar = (u) => { audioAqui = new Audio(u); audioAqui.volume = Number(cfg.ajustes.volVoz) || 1; const p = audioAqui.play(); if (p && p.catch) p.catch(() => toast('Toca otra vez para escuchar')); };
+    const tocar = (u) => { audioAqui = new Audio(u); audioAqui.volume = Number(cfg.ajustes.volVoz) || 1; audioAqui.onended = quitarMarca; audioAqui.onerror = quitarMarca; const p = audioAqui.play(); if (p && p.catch) p.catch(() => { quitarMarca(); toast('Toca otra vez para escuchar'); }); };
     if (N) { toast('Cargando…', 3000); api.medio(url).then((u) => { toast('', 1); tocar(u); }).catch(() => toast('No se pudo traer el sonido de la máquina')); }
     else tocar(url);
   }
@@ -294,7 +306,7 @@
   function hablarAqui(texto) {
     if (!window.speechSynthesis || !texto) { toast('Este navegador no tiene voz sintética'); return; }
     try { if (audioAqui) audioAqui.pause(); speechSynthesis.cancel(); } catch (e) { }
-    const u = new SpeechSynthesisUtterance(texto); u.lang = ({ es: 'es-CO', en: 'en-US', fr: 'fr-FR' })[cfg.ajustes.idioma] || 'es-CO';
+    const u = new SpeechSynthesisUtterance(texto); u.onend = quitarMarca; u.onerror = quitarMarca; u.lang = ({ es: 'es-CO', en: 'en-US', fr: 'fr-FR' })[cfg.ajustes.idioma] || 'es-CO';
     speechSynthesis.speak(u);
   }
   /** Lo mismo que sonaría en la máquina para ese momento, pero aquí. */
@@ -435,6 +447,8 @@
       case 'desconectar': N.desconectar(); conectado = false; marcarConexion(); pintar(); break;
       // juego
       case 'tipo': aj.tipoJuego = d.v; guardar(); pintar(); break;
+      case 'ligaInv': { const j = cfg.jugadores.find((x) => x.id === d.id); if (j) { j.invitado = !j.invitado; guardar(); pintar(); } break; }
+      case 'nuevoRonda': modalNuevoJugador(); break;
       case 'juega': { const i = seleccion.indexOf(d.id); if (i >= 0) seleccion.splice(i, 1); else seleccion.push(d.id); pintar(); break; }
       case 'paso': {
         const k = d.k, s = Number(d.s);
@@ -487,10 +501,10 @@
       case 'borrarPaq': if (confirm('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
       case 'asignar': modalAsignar(d.s, d.e); break;
       case 'fabrica': if (confirm('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
-      case 'oirAqui': e.preventDefault(); oirAqui(d.c); break;
-      case 'oir': e.preventDefault(); sonarAqui(d.s, d.o, d.p); break;
-      case 'probarClip': e.preventDefault(); if (!enBolirana()) break; cmd('probar', { clip: d.c }); toast('Sonando en la bolirana', 1200); break;
-      case 'probar': if (!enBolirana()) break; cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); toast('Sonando en la bolirana', 1200); break;
+      case 'oirAqui': e.preventDefault(); marcar(t); oirAqui(d.c); break;
+      case 'oir': e.preventDefault(); marcar(t); sonarAqui(d.s, d.o, d.p); break;
+      case 'probarClip': e.preventDefault(); if (!enBolirana()) break; marcar(t, 3500); cmd('probar', { clip: d.c }); toast('Sonando en la bolirana', 1200); break;
+      case 'probar': if (!enBolirana()) break; marcar(t, 3500); cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); toast('Sonando en la bolirana', 1200); break;
       case 'grabar': grabar(d.s, d.e, d.p); break;
       case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'borrarSon': if (confirm('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
@@ -546,13 +560,34 @@
   function quitarTecla(k) { cfg.tablero.forEach((h) => { if (h.tecla === k) h.tecla = ''; }); Object.keys(cfg.teclas).forEach((a) => { cfg.teclas[a] = cfg.teclas[a].filter((x) => x !== k); }); }
 
   // ------------------------------------------------------------ foto
+  function modalNuevoJugador() {
+    const liga = cfg.ajustes.tipoJuego === 'liga';
+    let invitado = false;
+    abrirModal(`<h3>Jugador nuevo</h3><div class="sub">Queda guardado como perfil y entra a esta partida</div>
+      <input type="text" id="njNombre" maxlength="16" placeholder="Nombre" style="width:100%;margin:6px 0 12px">
+      ${liga ? '<div class="seg"><button id="njLiga" class="on">Jugador de la liga</button><button id="njInv">Invitado</button></div><p class="ayuda" style="margin-top:-4px">El invitado juega pero no suma en la liga.</p>' : ''}
+      <button class="btn" id="njOk">Agregar</button><button class="btn2" id="njCancel">Cancelar</button>`);
+    const n = $('njNombre'); setTimeout(() => n.focus(), 50);
+    if (liga) {
+      $('njLiga').onclick = () => { invitado = false; $('njLiga').classList.add('on'); $('njInv').classList.remove('on'); };
+      $('njInv').onclick = () => { invitado = true; $('njInv').classList.add('on'); $('njLiga').classList.remove('on'); };
+    }
+    $('njCancel').onclick = cerrarModal;
+    $('njOk').onclick = () => {
+      const nombre = n.value.trim(); if (!nombre) { toast('Escribe el nombre'); return; }
+      const k = cfg.jugadores.length + 1, id = 'j' + Date.now().toString(36);
+      cfg.jugadores.push({ id, nombre, av: (k % B.N_RANAS) + 1, invitado });
+      if (seleccion) seleccion.push(id);
+      cerrarModal(); guardar(true); pintar(); toast(nombre + (invitado ? ' entra como invitado' : ' entra a la ronda'), 2200);
+    };
+  }
   function menuFoto(i) {
     const j = cfg.jugadores[i], tiene = !!cfg.media['foto_' + j.id];
     abrirModal(`<h3>Foto de ${esc(j.nombre)}</h3><div class="sub">Queda guardada en el perfil para todas las partidas</div>
       <button class="btn" data-a="fotoCam" data-i="${i}">${IC.cam} Tomar foto</button>
       <button class="btn2" data-a="fotoGal" data-i="${i}">${IC.file} Subir desde la galería</button>
       <div class="ayuda" style="margin:8px 0 6px">O usa una rana:</div>
-      <div class="ranas">${Array.from({ length: B.N_RANAS }, (_, k) => `<button class="av${!tiene && Number(j.av) === k + 1 ? ' on' : ''}" data-a="fotoRana" data-i="${i}" data-v="${k + 1}" aria-label="Rana ${k + 1}"><img src="../img/ranas/${k + 1}.jpg" alt=""></button>`).join('')}</div>
+      <div class="ranas">${Array.from({ length: B.N_RANAS }, (_, k) => `<button class="av${!tiene && Number(j.av) === k + 1 ? ' on' : ''}" data-a="fotoRana" data-i="${i}" data-v="${k + 1}" aria-label="Rana ${k + 1}"><img src="../img/ranas/mini/${k + 1}.jpg" alt="" decoding="async"></button>`).join('')}</div>
       ${tiene ? `<button class="btn2 peligro" data-a="fotoQuitar" data-i="${i}">Quitar la foto</button>` : ''}
       <button class="btn2" id="fotoCancel">Cancelar</button>`);
     $('fotoCancel').onclick = cerrarModal;
@@ -641,21 +676,27 @@
 
   // ------------------------------------------------------------ estado en vivo
   let firmaEstado = '', firmaActu = '', cargada = false;
+  // Estado de la partida: espera larga (llega apenas cambia algo en la bolirana); por Bluetooth, consulta periódica
+  let estN = -1;
   async function sondear() {
+    let espera = 1000;
     if (conectado) {
+      const bt = !!(N && conexion.tipo === 'bt');
+      const largo = estN >= 0 && !bt;
       try {
-        estado = await api.get('/api/estado');
+        estado = await api.get('/api/estado' + (largo ? '?desde=' + estN + '&esperar=12000' : ''));
+        if (estado._n != null) estN = estado._n;
         if (!cargada) { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); }
         marcarConexion();
-        const f = JSON.stringify([estado.pantalla, estado.fase, estado.capa, estado.actual, estado.turno, estado.comps]);
+        const f = JSON.stringify([estado.pantalla, estado.fase, estado.capa, estado.actual, estado.turno, estado.comps, B.WEB && pantallaAbierta()]);
         const fa = JSON.stringify(estado.actualizacion || {});
         if (tab === 'mas' && fa !== firmaActu && $('modal').classList.contains('oculto') && !document.activeElement.matches('input,select')) { firmaActu = fa; pintar(); }
         if (tab === 'juego' && f !== firmaEstado && $('modal').classList.contains('oculto')) { firmaEstado = f; pintar(); }
-      } catch (e) { marcarConexion(true); }
+        espera = estado._n == null ? 1000 : bt ? 600 : 30;
+      } catch (e) { marcarConexion(true); espera = 1500; }
     }
-    setTimeout(sondear, 1000);
+    setTimeout(sondear, espera);
   }
-
   window.PANEL = { atras() { if (!$('modal').classList.contains('oculto')) { aprendiendo = false; cerrarModal(); return true; } if (N && conectado) { return false; } return false; } };
   marcarConexion(!conectado); pintar(); sondear();
   if (N && N.estado) { try { const s = JSON.parse(N.estado()); if (s.conectado) window.__nativoEvento('conexion', JSON.stringify({ ok: true, tipo: s.tipo, nombre: s.nombre })); } catch (e) { } }

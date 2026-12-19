@@ -197,3 +197,13 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 #c-turno .ct-av img { width: 100%; height: 100%; object-fit: cover; }
 #c-turno .ct-nm { font-size: 120px; line-height: 1; }
 #c-turno .ct-lz { font-size: 34px; margin-top: 18px; color: var(--ac2); letter-spacing: .3em; }
+
+/* Fluidez: animaciones en su propia capa de la tarjeta gráfica */
+.rueda .gira { will-change: transform; }
+#c-turno, #c-tiro, #confeti { will-change: opacity; }
+#c-turno .ct-av { will-change: transform; }
+
+/* Modo liviano (aparatos lentos): sin brillos ni sombras difusas */
+.ligero *, .ligero *::before, .ligero *::after { text-shadow: none !important; }
+.ligero .card.on, .ligero .row.on, .ligero .btn, .ligero .bar i, .ligero #c-turno .ct-av { box-shadow: none !important; }
+.ligero .card.on { outline: 2px solid var(--ac); }
