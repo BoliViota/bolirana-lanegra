@@ -306,6 +306,14 @@
         // Si caen varias bolas seguidas, se canta solo el puntaje para no atrasarse
         var celebra = celSlot && pendientes === 0;
         var m = null, ini = Date.now();
+        // La rana tiene su propia celebración (Rana 1, 2 o 3 de la APK original), que reemplaza al puntaje
+        if (hueco.tipo === 'rana') {
+          var rRana = resolver('cel_rana', { nombre: jugador.nombre, valor: hueco.valor });
+          if (rRana) {
+            var mr = conMusica('mus_cel') ? musica('mus_cel', 'cel') : null; if (mr) mr.bajar();
+            return clip(rRana.url, volVoz(), 16000).then(function () { if (mr) { mr.subir(); return esperar(1500).then(function () { mr.parar(900); }); } });
+          }
+        }
         var rPuntos = resolver('voz_v' + hueco.valor, { valor: hueco.valor });
         if (traeMusica(rPuntos)) {
           // El clip de fábrica ya celebra; si el paquete trae su propia celebración, también suena
@@ -338,6 +346,15 @@
           return antes.then(function () { return clip(nombre, volVoz()); });
         }
         return voz('turno', { nombre: jugador.nombre, n: n }, 'base');
+      });
+    },
+
+    /** Premio de la ruleta: dice los puntos con la voz de la biblioteca (o la sintética). */
+    premio: function (valor, resta) {
+      encolar(function () {
+        var r = resolver('voz_v' + valor, { valor: valor });
+        if (r && !resta) return clip(r.url, volVoz(), 16000);
+        return tts((resta ? 'Menos ' : '') + valor, 1.1, 1, volVoz());
       });
     },
 

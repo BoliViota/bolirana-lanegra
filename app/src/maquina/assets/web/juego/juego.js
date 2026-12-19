@@ -64,16 +64,15 @@
 
   // ============================================================ INICIO
   function rInicio() {
-    var aj = cfg.ajustes, cobra = aj.cobro === 'cobrando', sinCred = cobra && creditos() < (aj.creditosPorPartida || 1);
-    var ch = [[T.creditos, cobra ? creditos() : T.gratis], [T.modo, nombreTipo(aj.tipoJuego)]];
+    var aj = cfg.ajustes;
+    var ch = [[T.modo, nombreTipo(aj.tipoJuego)]];
     if (actu.fase === 'disponible') ch.unshift(['Actualización disponible', 'v' + actu.version]);
     chips(ch);
     var red = info.red ? '<span style="font-size:18px" class="mu">Red de la máquina: <b style="color:var(--tx)">' + esc(info.red.ssid) + '</b> · clave <b style="color:var(--tx)">' + esc(info.red.clave) + '</b></span>' : '';
     $('pant').innerHTML = '<div id="p-inicio" class="pant">' +
-      '<div class="centro"><span class="lb" style="font-size:20px">Juego de bolirana profesional</span>' +
+      '<div class="centro"><img src="../img/logo-rana-512.png" alt="" style="width:230px;height:230px;margin-bottom:8px"><span class="lb" style="font-size:20px">Juego de bolirana profesional</span>' +
       '<h1 class="h1 grande">Bolirana</h1><div class="sub"><span class="l"></span><span class="n">' + esc(cfg.nombreSala || 'LaNegra') + '</span><span class="l"></span></div>' +
-      '<span class="btn cta' + (sinCred ? ' off' : '') + '">' + esc(sinCred ? T.insertaCredito : T.presiona) + '</span>' +
-      '<span class="cta2 mu">' + esc(cobra ? (aj.valorJuego ? aj.valorJuego + ' · ' : '') + T.creditos + ': ' + creditos() : T.credito) + '</span></div>' +
+      '<span class="btn cta">' + esc(T.presiona) + '</span></div>' +
       '<div class="card conex fc mb8"><span class="lb">' + esc(T.controlCel) + '</span>' +
       '<span style="font-size:30px;font-weight:700">' + esc(info.ip ? info.ip + ':' + info.puerto : 'Sin WiFi') + '</span>' +
       (info.bt ? '<span style="font-size:18px" class="mu">Bluetooth: <b style="color:var(--tx)">' + esc(info.bt) + '</b></span>' : '') + red + '</div>' +
@@ -115,7 +114,6 @@
     if (a === 'A' || a === 'ABAJO') { ir('liga'); return; }
     if (a === 'START') {
       var aj = cfg.ajustes;
-      if (aj.cobro === 'cobrando' && creditos() < (aj.creditosPorPartida || 1)) { Sonido.efecto('error'); aviso(T.insertaCredito); return; }
       ir('config');
     }
   }
@@ -149,7 +147,7 @@
   };
   function rConfig() {
     var aj = cfg.ajustes, ops = opcionesConfig(); if (sel >= ops.length) sel = ops.length - 1;
-    chips([[T.creditos, aj.cobro === 'cobrando' ? creditos() : T.gratis]]);
+    chips([[T.modo, nombreTipo(aj.tipoJuego)]]);
     var filas = ops.map(function (o, i) {
       if (o.k === '__empezar') return '';
       return '<div class="op row' + (i === sel ? ' on' : '') + '"><span class="t">' + esc(o.t) + '</span><span class="v"><span class="fl2">' + ICO.izq + '</span>' +
@@ -192,16 +190,16 @@
   var flujo = null; // {comps, fotos:[jugadores], paso}
   function empezar(desdePanel, opc) {
     opc = opc || {};
-    var aj = cfg.ajustes, cpp = Number(aj.creditosPorPartida) || 1;
-    if (!desdePanel && aj.cobro === 'cobrando' && creditos() < cpp) { Sonido.efecto('error'); aviso(T.insertaCredito); return; }
+    var aj = cfg.ajustes;
     origenPanel = !!desdePanel;
-    var cobrar = aj.cobro === 'cobrando' && creditos() >= cpp ? -cpp : 0;
-    api.contador(cobrar, true).then(function (c) { cfg.contador = c; }).catch(function () { });
+    api.contador(0, true).then(function (c) { cfg.contador = c; }).catch(function () { });
     Sonido.detenerTodo();
     var comps = opc.comps || Motor.armar(cfg, opc.orden);
     var jugadores = []; comps.forEach(function (c) { c.miembros.forEach(function (m) { jugadores.push(m); }); });
-    flujo = { comps: comps, jugadores: jugadores, iFoto: 0 };
-    if (aj.foto && !opc.sinFoto) ir('foto');
+    // Foto solo a quien no tiene foto guardada en su perfil (o a todos si se pide foto nueva siempre)
+    var sinFotoGuardada = jugadores.filter(function (m) { return aj.fotoSiempre || !(cfg.media && cfg.media['foto_' + m.id]); });
+    flujo = { comps: comps, jugadores: jugadores, fotos: sinFotoGuardada, iFoto: 0 };
+    if (aj.foto && !opc.sinFoto && sinFotoGuardada.length) ir('foto');
     else despuesDeFotos();
   }
   function despuesDeFotos() {
@@ -223,9 +221,9 @@
   // ============================================================ FOTO (cámara de la máquina)
   var flujoCam = null, camEstado = 'vivo', capturaUrl = null, capturaBlob = null;
   function rFoto() {
-    var j = flujo.jugadores[flujo.iFoto]; if (!j) { despuesDeFotos(); return; }
-    chips([[T.jugadores, (flujo.iFoto + 1) + ' / ' + flujo.jugadores.length]]);
-    var lista = flujo.jugadores.map(function (x, i) {
+    var j = flujo.fotos[flujo.iFoto]; if (!j) { despuesDeFotos(); return; }
+    chips([[T.jugadores, (flujo.iFoto + 1) + ' / ' + flujo.fotos.length]]);
+    var lista = flujo.fotos.map(function (x, i) {
       return '<div class="' + (i === flujo.iFoto ? 'card on' : 'card') + ' f ac" style="height:104px;padding:0 20px;margin-top:14px"><span class="av" style="width:72px;height:72px;margin-right:18px">' + foto(x) + '</span>' +
         '<span class="fc"><b style="font-size:28px">' + esc(x.nombre) + '</b><span class="mu" style="font-size:18px">' + (i < flujo.iFoto ? 'Lista' : i === flujo.iFoto ? 'Ahora' : 'Pendiente') + '</span></span></div>';
     }).join('');
@@ -259,7 +257,7 @@
     })();
   }
   function accFoto(a) {
-    var j = flujo.jugadores[flujo.iFoto];
+    var j = flujo.fotos[flujo.iFoto];
     if (camEstado === 'vivo' && (a === 'A' || a === 'START')) tomarFoto();
     else if (camEstado === 'revisar' && (a === 'B' || a === 'A')) { camEstado = 'vivo'; capturaUrl = null; render(); }
     else if (camEstado === 'revisar' && a === 'START') {
@@ -349,7 +347,6 @@
     var st = motor.st, aj = cfg.ajustes, n = st.comps.length, dos = n <= 2, act = motor.actual();
     var ch = [[nombreTipo(st.tipo), T.meta + ' ' + fmt(motor.meta())], [T.ronda, st.ronda]];
     if (st.loteria) ch.push([T.loteriaNum, st.loteria.numero]);
-    if (aj.cobro === 'cobrando') ch.push([T.creditos, creditos()]);
     chips(ch); pie([]);
     var f = (dos ? 'duo' : 'grupo:' + act.id + ':' + act.mi) + '|' + st.comps.map(function (c) { return c.id + ':' + c.mi; }).join(',') + '|' + JSON.stringify(cfg.media);
     var cont = $('pant');
@@ -424,10 +421,23 @@
     return '<div class="fj row" data-id="' + esc(c.id) + '"><span class="disp pos"></span><span class="av">' + foto(m) + '</span><span class="fc fl"><span class="nm"></span><span class="bar"><i></i></span></span><span class="num pt"></span></div>';
   }
 
+  // ------------------------------------------------------------ anuncio del jugador que lanza (como el original)
+  var turnoT = null;
+  function anunciarTurno(comp, j) {
+    if (capa || !comp || !j) return;
+    var el = $('c-turno');
+    if (!el) { el = document.createElement('div'); el.id = 'c-turno'; $('escenario').appendChild(el); }
+    var equipo = comp.miembros && comp.miembros.length > 1 ? '<span class="lb" style="font-size:26px">' + esc(comp.nombre) + '</span>' : '';
+    el.innerHTML = '<div class="ct-av">' + foto(j) + '</div><div class="fc ct-tx">' + equipo + '<span class="h1 ct-nm">' + esc(j.nombre) + '</span><span class="lb ct-lz">' + esc((T.lanzando || 'Lanzando') + '…') + '</span></div>';
+    el.className = 'on';
+    clearTimeout(turnoT); turnoT = setTimeout(function () { el.className = ''; }, 1900);
+  }
+
   // ------------------------------------------------------------ eventos del motor
   function alEvento(tipo, d) {
     var aj = cfg.ajustes;
     if (tipo === 'tiro') {
+      var ct = $('c-turno'); if (ct) ct.className = '';
       var h = d.hueco, alto = h.valor >= Number(aj.celebrarDesde);
       var celebra = Sonido.tiro(h, d.jugador);
       var et = h.tipo === 'rana' ? T.rana : h.tipo === 'botella' ? T.botella : h.tipo === 'ranita' ? T.ranita : (alto ? T.queTiro : '');
@@ -435,6 +445,7 @@
       if (celebra) confeti(h.tipo === 'rana' ? 2600 : 1600);
     } else if (tipo === 'turno') {
       Sonido.turno(d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
+      anunciarTurno(d.comp, d.jugador);
     } else if (tipo === 'sepaso') {
       etiqueta(T.sePaso, '', d.comp.nombre); Sonido.evento('se_paso', { nombre: d.comp.nombre });
     } else if (tipo === 'blanqueo') {
@@ -526,6 +537,7 @@
     setTimeout(function () { var g = $('gira'); if (g) g.style.transform = 'rotate(' + giro + 'deg)'; }, 120);
     setTimeout(function () {
       var v = vals[idx]; var r = $('rRes'); if (r) r.textContent = (d.tipo === 'descuento' ? '−' : '+') + fmt(v);
+      Sonido.premio(v, d.tipo === 'descuento');
       if (d.tipo !== 'descuento') confeti(1400);
       setTimeout(function () {
         el.classList.add('oculto'); el.style.background = ''; capa = null;
@@ -582,7 +594,6 @@
     cerrarCapa(); Sonido.detenerTodo();
     if (si && ultimosComps) {
       var aj = cfg.ajustes;
-      if (aj.cobro === 'cobrando' && creditos() < (aj.creditosPorPartida || 1) && !origenPanel) { aviso(T.insertaCredito); ir('inicio'); return; }
       var comps = ultimosComps.map(function (c) { return { id: c.id, nombre: c.nombre, miembros: c.miembros, invitado: c.invitado }; });
       empezar(origenPanel, { comps: comps, sinFoto: true });
     } else { motor = null; ir('inicio'); }
@@ -621,9 +632,6 @@
     return [
       { k: 'tema', t: 'Tema visual', vals: ['neon', 'tv'], lb: function (v) { return v === 'tv' ? 'Transmisión' : 'Neón'; } },
       { k: 'idioma', t: 'Idioma', vals: ['es', 'en', 'fr'], lb: function (v) { return { es: 'Español', en: 'English', fr: 'Français' }[v]; } },
-      { k: 'cobro', t: 'Cobro', vals: ['gratis', 'cobrando'], lb: function (v) { return T[v]; } },
-      { k: '__creditos', t: T.creditos, accion: true, lb: function () { return creditos() + '   (B +1 · ◄ −1)'; } },
-      { k: 'creditosPorPartida', t: 'Créditos por partida', vals: rango(1, 5) },
       { k: 'maxJugadores', t: 'Máximo de jugadores', vals: rango(2, 16) },
       { k: 'puntajeMaximo', t: 'Puntaje máximo', vals: rango(1000, 10000, 500), lb: fmt },
       { k: 'bolasPorTurno', t: 'Bolas por turno', vals: rango(1, 12) },
@@ -664,7 +672,6 @@
     var dir = a === 'IZQ' ? -1 : 1;
     if (!(a === 'B' || a === 'DER' || a === 'IZQ' || a === 'START')) return;
     if (o.k === '__salir') { ir('inicio'); return; }
-    if (o.k === '__creditos') { api.contador(dir, false).then(function (c) { cfg.contador = c; render(); if (dir > 0) Sonido.credito(); }); return; }
     if (o.k === '__calibrar') { if (a === 'B' || a === 'START') iniciarCalibracion(); return; }
     if (o.k === '__actualizar') {
       if (!AN || !AN.actualizacionBuscar) { aviso('Solo disponible en la máquina'); return; }
@@ -683,7 +690,7 @@
   // ------------------------------------------------------------ calibración desde la máquina
   function iniciarCalibracion() {
     var pasos = cfg.tablero.map(function (h) { return { tipo: 'hueco', h: h, nombre: h.nombre + ' (' + h.valor + ')' }; });
-    [['A', 'Botón A (moverse)'], ['B', 'Botón B (cambiar)'], ['START', 'Botón START'], ['CREDITO', 'Monedero / crédito'], ['FIN', 'Sensor de bola perdida (fin de turno)']]
+    [['A', 'Botón A (moverse)'], ['B', 'Botón B (cambiar)'], ['START', 'Botón START'], ['FIN', 'Sensor de bola perdida (fin de turno)']]
       .forEach(function (x) { pasos.push({ tipo: 'accion', act: x[0], nombre: x[1] }); });
     capa = { tipo: 'calibrar', pasos: pasos, i: 0, t: null };
     pasoCalibracion();
@@ -758,7 +765,6 @@
     var corto = k.replace('KEYCODE_', '');
     var h = cfg.tablero.filter(function (x) { return x.tecla === k; })[0];
     var act = Object.keys(cfg.teclas).filter(function (a) { return cfg.teclas[a].indexOf(k) >= 0; })[0];
-    if (act === 'CREDITO') { agregarCredito(); return; }
     if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') {
       if (h) { bola(h); return; }
       if (act === 'FIN') { resultado(motor.finTurno()); rPartida(); return; }
@@ -767,9 +773,6 @@
     if (NAV[corto]) { accion(NAV[corto]); return; }
     if (h) { if (pant === 'inicio') aviso(h.nombre + ' (' + h.valor + ') · ' + T.presiona); return; }
     aviso('Tecla ' + corto + ' sin asignar · calíbrala en el menú del operador o desde el celular');
-  }
-  function agregarCredito() {
-    api.contador(1, false).then(function (c) { cfg.contador = c; Sonido.credito(); if (pant === 'inicio') render(); aviso(T.creditos + ': ' + c.creditos, 1500); publicar(); }).catch(function () { });
   }
   function accion(a) {
     if (capa) {
@@ -829,9 +832,17 @@
     }
   }
   var nCmd = -1;
+  // Versión web: si el panel pidió empezar justo antes de abrir esta pantalla, se empieza igual
+  function pendienteWeb() {
+    api.get('/api/cmds?desde=0').then(function (r) {
+      var c = r.cmds[r.cmds.length - 1];
+      if (c && c.accion === 'iniciar' && c.t && Date.now() - c.t < 30000) setTimeout(function () { cargarConfig().then(function () { remoto(c); }); }, 1200);
+    }).catch(function () { });
+  }
   function sondear() {
     api.get('/api/cmds?desde=' + nCmd).then(function (r) {
       var primera = nCmd < 0; nCmd = r.n;
+      if (primera && B.WEB) pendienteWeb();
       if (!primera) r.cmds.forEach(function (c) { try { remoto(c); } catch (e) { console.error(e); } });
     }).catch(function () { }).then(function () { setTimeout(sondear, 300); });
   }
@@ -875,8 +886,8 @@
         turno: st ? st.turno : null, ultimo: st ? st.ultimo : null, loteria: st ? st.loteria : null, puedeDeshacer: motor ? motor.historial.length > 0 : false,
         lanzador: motor && st && st.fase === 'jugando' ? motor.lanzador() : null,
         comps: st ? st.comps.map(function (c) { return { id: c.id, nombre: c.nombre, puntos: c.puntos, puesto: c.puesto, invitado: c.invitado, blanqueos: c.blanqueos }; }) : [],
-        creditos: creditos(),
-        actualizacion: actu
+        actualizacion: actu,
+        vivo: Date.now()
       }).catch(function () { });
     }, 150);
   }
@@ -916,7 +927,6 @@
         var nums = '1234567890';
         cfg.tablero.forEach(function (h, i) { if (i < nums.length) h.tecla = 'KEYCODE_' + nums[i]; });
         if (!cfg.teclas.FIN.length) cfg.teclas.FIN = ['KEYCODE_F'];
-        if (!cfg.teclas.CREDITO.length) cfg.teclas.CREDITO = ['KEYCODE_C'];
         api.guardar(cfg).catch(function () { });
       }
       Sonido.configurar(cfg); aplicarTema();
@@ -955,6 +965,8 @@
     redCambio: function () { leerInfo(); },
     actualizacion: alActualizar
   };
+  // La pantalla avisa que está abierta (el panel web la abre si no lo está)
+  if (B.WEB) setInterval(publicar, 4000);
   // Revisa si hay versión nueva al arrancar y cada 6 horas
   if (AN && AN.actualizacionBuscar) { setTimeout(function () { AN.actualizacionBuscar(); }, 8000); setInterval(function () { if (!motor) AN.actualizacionBuscar(); }, 6 * 3600 * 1000); }
   escalar(); render(); iniciarAtraccion(); publicar();

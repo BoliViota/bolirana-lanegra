@@ -342,6 +342,14 @@ public class ControlActivity extends Activity {
             } catch (Exception ignored) { uriCamara = null; }
         }
         try {
+            // "Tomar foto": abre la cámara directo; "Subir desde la galería": el selector normal
+            if (imagen && p.isCaptureEnabled() && uriCamara != null) {
+                Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                cam.putExtra(MediaStore.EXTRA_OUTPUT, uriCamara);
+                cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                startActivityForResult(cam, REQ_ARCHIVO);
+                return true;
+            }
             startActivityForResult(elegir, REQ_ARCHIVO);
         } catch (Exception e) {
             callbackArchivo = null;

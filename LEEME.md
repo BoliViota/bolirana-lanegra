@@ -26,8 +26,8 @@ La primera vez tarda de 5 a 10 minutos porque descarga lo necesario. Si falla, e
 El control recuerda la última máquina y se reconecta solo.
 
 ## Manejo desde la máquina (sin celular)
-- Las teclas del hardware se aprenden en **Calibrar**: un hueco por tecla y las acciones A, B, START, CRÉDITO y FIN. Se permiten combinaciones de dos teclas.
-- **Menú del operador:** en la pantalla de inicio, presiona **B cinco veces**. Desde ahí se configuran el tema (Neón o Transmisión), el idioma, el cobro, los créditos, la calibración, la red propia y la salida. Los sonidos no se configuran en la máquina, solo desde el celular.
+- Las teclas del hardware se aprenden en **Calibrar**: un hueco por tecla y las acciones A, B, START y FIN. Se permiten combinaciones de dos teclas.
+- **Menú del operador:** en la pantalla de inicio, presiona **B cinco veces**. Desde ahí se configuran el tema (Neón o Transmisión), el idioma, la calibración, la red propia, las actualizaciones y la salida. Los sonidos no se configuran en la máquina, solo desde el celular.
 - **Configurar partida:** START. Con A/B y las flechas eliges el tipo de juego, los jugadores y las reglas. Con START confirmas.
 - **Liga:** con **A** en la pantalla de inicio ves la tabla.
 - **Salida de emergencia:** presiona **ATRÁS / ESC 5 veces** en 3 segundos. El juego se cierra y deja de ser la pantalla de inicio.
@@ -49,7 +49,6 @@ El control recuerda la última máquina y se reconecta solo.
 - **Blanqueos:** al llegar al límite de turnos en cero se aplica un descuento: ninguno, ruleta, puntos fijos o volver a cero.
 - **Ruleta de bono** al meter la rana y **ruleta de ranitas**, con los valores editables.
 - **Partida:** bolas por turno, meta, puntaje máximo, cambio de turno automático y sorteo de salida.
-- **Cobro:** valor del juego y créditos por partida. El contador de créditos y de jugadas está en el operador y en el celular.
 
 ## Sonidos (solo desde el celular, pestaña Sonidos)
 Hay tres fuentes de sonido:
@@ -105,7 +104,7 @@ GitHub compila las dos APK, crea el Release y las apps lo detectan solas.
 - La misma app funciona en el navegador, publicada en GitHub Pages: `https://USUARIO.github.io/REPOSITORIO/`.
 - *Abrir el juego* muestra la pantalla 16:9. *Panel de control* se abre en otra pestaña del mismo navegador y maneja el juego.
 - Los datos se guardan en el navegador.
-- Se juega con el teclado: **1…0** son los huecos, **Enter** es start, **F** fin de turno y **C** crédito.
+- Se juega con el teclado: **1…0** son los huecos, **Enter** es start y **F** fin de turno.
 - Desde la portada también se descargan las APK de la última versión.
 
 ## Probar en el PC sin máquina (opcional)

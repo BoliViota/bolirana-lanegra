@@ -36,7 +36,7 @@
       tema: 'neon', idioma: 'es',
       tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga
       nJugadores: 2, equipos: false, nEquipos: 2, porEquipo: 2,
-      puntosMeta: 1500, foto: false, sorteoSalida: true, cambioAutomatico: true, bolasPorTurno: 6,
+      puntosMeta: 1500, fotoSiempre: false, foto: false, sorteoSalida: true, cambioAutomatico: true, bolasPorTurno: 6,
       monona: '1rana',                // sin | 1rana | 2ranas | 2ranas1bot
       efectoMonona: 'gana', bonusMonona: 500,
       descuento: 'ruleta',            // ninguno | ruleta | puntos | cero
@@ -274,7 +274,7 @@
       L.push({ slot: 'voz_v' + v, grupo: 'voz', etiqueta: v + ' puntos', detalle: cfg.tablero.filter(function (h) { return h.valor === v; }).map(function (h) { return h.nombre; }).join(', ') });
     });
     [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador'],
-     ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería'], ['credito', 'Crédito']]
+     ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería']]
       .forEach(function (x) { L.push({ slot: x[0], grupo: 'cel', etiqueta: x[1] }); });
     valoresUnicos(cfg).forEach(function (v) { L.push({ slot: 'cel_v' + v, grupo: 'celv', etiqueta: 'Celebración de ' + v, opcional: true }); });
     L.push({ slot: 'mus_cel', grupo: 'mus', etiqueta: 'Música de celebración', musica: true });

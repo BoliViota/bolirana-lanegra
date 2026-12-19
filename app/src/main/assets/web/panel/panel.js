@@ -162,38 +162,39 @@
     return `<h1>Chico terminado</h1>${o.map((c) => `<div class="fila"><span class="t"><b>${c.puesto}°</b> ${esc(c.nombre)}</span><b class="num">${fmt(c.puntos)}</b></div>`).join('')}
       <h2>¿Revancha?</h2><div class="seg"><button class="on" data-a="revancha" data-v="1">Sí</button><button data-a="revancha" data-v="0">No</button></div>`;
   }
+  function pantallaAbierta() { return !!(estado && estado.vivo && Date.now() - estado.vivo < 12000); }
   function vNueva() {
     const aj = cfg.ajustes;
+    const avisoWeb = B.WEB && !pantallaAbierta() ? `<div class="card on"><b>La pantalla del juego no está abierta</b><p class="ayuda">Ábrela en este mismo navegador (en el televisor o el computador). Al tocar Start se abre sola.</p><button class="btn2" data-a="abrirJuego" style="margin:6px 0 0">Abrir la pantalla del juego</button></div>` : '';
     if (!seleccion) seleccion = cfg.jugadores.slice(0, aj.nJugadores).map((j) => j.id);
     const paso = (k, v, lb) => `<div class="fila"><span class="t">${lb}</span><span class="paso"><button class="ic" data-a="paso" data-k="${k}" data-s="-1" aria-label="Menos">−</button><b>${esc(v)}</b><button class="ic" data-a="paso" data-k="${k}" data-s="1" aria-label="Más">+</button></span></div>`;
     const selk = (k, lb, ops) => `<div class="fila"><span class="t">${lb}</span><select data-a="sel" data-k="${k}">${ops.map((o) => `<option value="${o[0]}"${String(aj[k]) === String(o[0]) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
     const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
-    return `<h1>Nueva partida</h1>
+    return `<h1>Nueva partida</h1>${avisoWeb}
       <div class="seg dos">${TIPOS.map((t) => `<button data-a="tipo" data-v="${t[0]}" class="${aj.tipoJuego === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
-      <h2>Quién juega (${seleccion.length})</h2>
+      <h2>Quién juega (${seleccion.length})</h2><p class="ayuda" style="margin-top:-6px">Tus perfiles guardados. <a href="#" data-a="irPerfiles" style="color:var(--ac2)">Crear o editar perfiles</a></p>
       ${cfg.jugadores.map((j) => { const on = seleccion.includes(j.id); return `<div class="fila"><span class="av" style="width:40px;height:40px">${img(j)}</span><span class="t">${esc(j.nombre)}${j.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span>${sw(on, 'juega', `data-id="${esc(j.id)}"`)}</div>`; }).join('')}
       <h2>Reglas</h2>
       ${paso('puntosMeta', fmt(aj.puntosMeta), 'Puntos para ganar')}
       ${tog('equipos', 'Jugar por equipos')}${aj.equipos ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}
       ${selk('monona', 'Bonus o moñona', [['sin', 'Sin moñona'], ['1rana', '1 rana y esferas'], ['2ranas', '2 ranas y esferas'], ['2ranas1bot', '2 ranas + 1 botella']])}
       ${selk('descuento', 'Tipo de descuento', [['ninguno', 'Ninguno'], ['ruleta', 'Ruleta'], ['puntos', 'Puntos fijos'], ['cero', 'Volver a cero']])}
-      ${tog('sorteoSalida', 'Sorteo de salida')}${tog('foto', 'Foto con la cámara de la máquina')}${tog('cambioAutomatico', 'Cambio automático de jugador')}
+      ${tog('sorteoSalida', 'Sorteo de salida')}${tog('foto', 'Foto con la cámara de la máquina<small>Solo a quien aún no tiene foto</small>')}${aj.foto ? tog('fotoSiempre', 'Foto nueva en cada partida<small>Reemplaza la del perfil</small>') : ''}${tog('cambioAutomatico', 'Cambio automático de jugador')}
       <button class="btn grande" data-a="start" style="margin-top:14px">Start</button>`;
   }
 
   // ============================================================ JUGADORES
   function vJugadores() {
-    return `<h1>Jugadores</h1><p class="ayuda">Toca la foto para tomarla o cambiarla. "Invitado" juega pero no suma en la liga.</p>
+    return `<h1>Perfiles</h1><p class="ayuda">Cada perfil queda guardado con su nombre, foto y voz: no hay que volver a escribirlos ni tomar fotos. Para jugar, en <b>Juego</b> solo activas quién juega. Toca la foto para tomarla, subirla o elegir una rana. "Invitado" juega pero no suma en la liga.</p>
       ${cfg.jugadores.map((j, i) => `<div class="card" style="padding:10px"><div style="display:flex;align-items:center;gap:10px">
         <button class="av" data-a="foto" data-i="${i}" aria-label="Foto de ${esc(j.nombre)}">${img(j)}</button>
         <input type="text" value="${esc(j.nombre)}" data-a="nombre" data-i="${i}" maxlength="16" style="flex:1;min-width:0">
         <button class="ic" data-a="sube" data-i="${i}" aria-label="Subir">${IC.up}</button><button class="ic" data-a="baja" data-i="${i}" aria-label="Bajar">${IC.down}</button></div>
         <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
         <button class="ic${cfg.media['nombre_' + j.id] ? ' on' : ''}" data-a="grabNombre" data-i="${i}" aria-label="Grabar nombre">${IC.mic}</button>
-        <button class="ic" data-a="rana" data-i="${i}" aria-label="Cambiar rana por defecto">${IC.rana}</button>
         <span style="flex:1"></span><span class="ayuda">${j.invitado ? 'Invitado' : 'Liga'}</span>${sw(!j.invitado, 'liga', `data-i="${i}"`)}
         <button class="ic" data-a="borrarJ" data-i="${i}" aria-label="Quitar">${IC.del}</button></div></div>`).join('')}
-      <button class="btn2" data-a="nuevoJ">+ Agregar jugador</button>`;
+      <button class="btn2" data-a="nuevoJ">+ Nuevo perfil</button>`;
   }
 
   // ============================================================ SONIDOS (solo se configuran aquí)
@@ -204,7 +205,9 @@
   function nombreClip(id) { if (id === '@jugador') return 'Número del jugador'; const c = B.clipBiblioteca(id); return c ? c.nombre : id; }
   function resumenAsig(slot) {
     const L = B.asignacion(cfg, slot);
+    if (!L.length && (slot === 'cel_botella' || slot === 'cel_alto')) return 'Incluido en el sonido de los puntos';
     if (!L.length) return /^cel_/.test(slot) ? 'Sin sonido' : 'Voz sintética';
+    if (slot === 'cel_rana') return L.slice(0, 3).map(nombreClip).join(', ') + ' · al azar, reemplaza el puntaje';
     const t = L.slice(0, 3).map(nombreClip).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) : '');
     return L.length > 1 ? t + ' · al azar' : t;
   }
@@ -234,13 +237,14 @@
       <label class="fila" style="border:0;padding-left:0;background:none"><span class="t">Volumen música</span><input type="range" min="0" max="1" step="0.05" value="${aj.volMusica}" data-a="rango" data-k="volMusica" style="width:50%"></label>
       <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Celebrar tiros desde</span><input type="number" value="${aj.celebrarDesde}" data-a="numero" data-k="celebrarDesde" style="width:110px"></div></div>
       <h2>Qué suena en cada momento</h2>
-      <p class="ayuda">Biblioteca preestablecida. Toca un momento para elegir sus sonidos; si eliges varios, suena uno al azar.</p>
+      <p class="ayuda">${IC.cel.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} suena en el celular · ${IC.play.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} suena en la bolirana.</p>
+      <p class="ayuda">Biblioteca preestablecida: los 40 sonidos de la APK original. Toca un momento para elegir sus sonidos; si eliges varios, suena uno al azar.</p>
       ${eventos.map((e) => `<div class="fila"><span class="t" data-a="asignar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" style="cursor:pointer">${esc(e.etiqueta)}<small>${esc(resumenAsig(e.slot))}</small></span>
-        <button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la máquina">${IC.play}</button></div>`).join('')}
+        <button class="ic" data-a="oir" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la bolirana">${IC.play}</button></div>`).join('')}
       <button class="btn2" data-a="fabrica">Volver a lo de fábrica</button>
       <h2>Escuchar la biblioteca</h2>
-      ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card"><summary><b>${esc(B.CATEGORIAS[c])}</b> <span class="ayuda">${B.BIBLIOTECA.filter((x) => x.cat === c).length}</span></summary>
-        ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${x.dur.toFixed(1)} s</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la máquina">${IC.play}</button></div>`).join('')}</details>`).join('')}`;
+      ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card"><summary><span class="t"><b>${esc(B.CATEGORIAS[c])}</b><small>${B.BIBLIOTECA.filter((x) => x.cat === c).length} ${B.BIBLIOTECA.filter((x) => x.cat === c).length === 1 ? 'sonido' : 'sonidos'}</small></span></summary>
+        ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${x.dur.toFixed(1)} s</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la bolirana">${IC.play}</button></div>`).join('')}</details>`).join('')}`;
   }
   function vPaquete(p) {
     const L = B.slots(cfg), aj = cfg.ajustes;
@@ -248,7 +252,7 @@
       const tiene = !!(p.sonidos || {})[x.slot];
       const sin = x.musica ? 'Música generada' : aj.completarConBiblioteca ? (B.asignacion(cfg, x.slot).length ? 'Usa la biblioteca' : x.grupo === 'voz' ? 'Voz sintética' : 'Sin sonido') : (x.grupo === 'cel' || x.grupo === 'celv' ? 'Sin sonido' : 'Voz sintética');
       return `<div class="fila"><span class="t">${esc(x.etiqueta)}<small>${tiene ? '<span style="color:#3DDC84">Grabado</span>' : esc(sin)}${x.detalle ? ' · ' + esc(x.detalle) : ''}</small></span>
-        ${tiene ? `<button class="ic" data-a="probar" data-s="${x.slot}" data-o="paquete" data-p="${esc(p.id)}" aria-label="Escuchar en la máquina">${IC.play}</button>` : ''}
+        ${tiene ? `<button class="ic" data-a="oir" data-s="${x.slot}" data-o="paquete" data-p="${esc(p.id)}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${x.slot}" data-o="paquete" data-p="${esc(p.id)}" aria-label="Escuchar en la bolirana">${IC.play}</button>` : ''}
         ${x.musica ? '' : `<button class="ic rojo" data-a="grabar" data-s="${x.slot}" data-e="${esc(x.etiqueta)}" data-p="${esc(p.id)}" aria-label="Grabar">${IC.mic}</button>`}
         <button class="ic" data-a="subirSon" data-s="${x.slot}" data-p="${esc(p.id)}" aria-label="Subir archivo">${IC.file}</button>
         ${tiene ? `<button class="ic" data-a="borrarSon" data-s="${x.slot}" data-p="${esc(p.id)}" aria-label="Borrar">${IC.del}</button>` : ''}</div>`;
@@ -268,16 +272,53 @@
     const sel = new Set(B.asignacion(cfg, slot));
     const opciones = (slot === 'turno' ? [{ id: '@jugador', nombre: 'Número del jugador (Jugador 1–16)', cat: 'jugadores' }] : []).concat(B.BIBLIOTECA.filter((x) => slot !== 'turno' || x.cat !== 'jugadores'));
     abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">Elige uno o varios sonidos. Sin ninguno: ${/^cel_/.test(slot) ? 'no suena nada' : 'habla la voz sintética'}.</div>
-      <div style="max-height:52vh;overflow:auto;margin:8px 0">${Object.keys(B.CATEGORIAS).map((c) => { const L = opciones.filter((x) => x.cat === c); return L.length ? `<div class="ayuda" style="margin:10px 0 4px"><b>${esc(B.CATEGORIAS[c])}</b></div>` + L.map((x) => `<label class="fila" style="padding:6px 8px"><input type="checkbox" value="${x.id}"${sel.has(x.id) ? ' checked' : ''} style="width:22px;height:22px;margin-right:10px"><span class="t">${esc(x.nombre)}</span>${x.id[0] === '@' ? '' : `<button type="button" class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la máquina">${IC.play}</button>`}</label>`).join('') : ''; }).join('')}</div>
+      <div style="max-height:52vh;overflow:auto;margin:8px 0">${Object.keys(B.CATEGORIAS).map((c) => { const L = opciones.filter((x) => x.cat === c); return L.length ? `<div class="ayuda" style="margin:10px 0 4px"><b>${esc(B.CATEGORIAS[c])}</b></div>` + L.map((x) => `<label class="fila" style="padding:6px 8px"><input type="checkbox" value="${x.id}"${sel.has(x.id) ? ' checked' : ''} style="width:22px;height:22px;margin-right:10px"><span class="t">${esc(x.nombre)}</span>${x.id[0] === '@' ? '' : `<button type="button" class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button type="button" class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la bolirana">${IC.play}</button>`}</label>`).join('') : ''; }).join('')}</div>
       <button class="btn" id="asigOk">Guardar</button><button class="btn2" id="asigFab">De fábrica</button><button class="btn2" id="asigCancel">Cancelar</button>`);
     $('asigOk').onclick = () => { const L = Array.from(document.querySelectorAll('#modalCaja input[type=checkbox]:checked')).map((x) => x.value); cfg.ajustes.asignacion = Object.assign({}, cfg.ajustes.asignacion, { [slot]: L }); guardar(true); cerrarModal(); pintar(); };
     $('asigFab').onclick = () => { const a = Object.assign({}, cfg.ajustes.asignacion); delete a[slot]; cfg.ajustes.asignacion = a; guardar(true); cerrarModal(); pintar(); };
     $('asigCancel').onclick = cerrarModal;
   }
   let audioAqui = null;
-  async function oirAqui(id) {
-    try { if (audioAqui) audioAqui.pause(); toast('Cargando…', 4000); const u = await api.medio(B.urlBiblioteca(id)); audioAqui = new Audio(u); await audioAqui.play(); toast(nombreClip(id), 1500); } catch (e) { toast('No se pudo reproducir'); }
+  /** Suena en este aparato, dentro del mismo toque (iPhone no deja sonar después). */
+  function sonarUrl(url) {
+    try { if (audioAqui) audioAqui.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { }
+    const tocar = (u) => { audioAqui = new Audio(u); audioAqui.volume = Number(cfg.ajustes.volVoz) || 1; const p = audioAqui.play(); if (p && p.catch) p.catch(() => toast('Toca otra vez para escuchar')); };
+    if (N) { toast('Cargando…', 3000); api.medio(url).then((u) => { toast('', 1); tocar(u); }).catch(() => toast('No se pudo traer el sonido de la máquina')); }
+    else tocar(url);
   }
+  /** ¿Hay una bolirana (o pantalla del juego) que pueda sonar? */
+  function enBolirana() {
+    if (B.WEB && !(estado && estado.vivo && Date.now() - estado.vivo < 12000)) { toast('La pantalla del juego no está abierta. Usa los audífonos para escuchar en el celular.', 3500); return false; }
+    return true;
+  }
+  function hablarAqui(texto) {
+    if (!window.speechSynthesis || !texto) { toast('Este navegador no tiene voz sintética'); return; }
+    try { if (audioAqui) audioAqui.pause(); speechSynthesis.cancel(); } catch (e) { }
+    const u = new SpeechSynthesisUtterance(texto); u.lang = ({ es: 'es-CO', en: 'en-US', fr: 'fr-FR' })[cfg.ajustes.idioma] || 'es-CO';
+    speechSynthesis.speak(u);
+  }
+  /** Lo mismo que sonaría en la máquina para ese momento, pero aquí. */
+  function sonarAqui(slot, origen, paqId) {
+    const aj = cfg.ajustes, vars = { nombre: (cfg.jugadores[0] && cfg.jugadores[0].nombre) || 'Jugador', valor: (/^voz_v(\d+)$/.exec(slot) || [])[1] || '', n: 1 };
+    const f = origen || aj.fuenteSonido || 'biblioteca';
+    if (f === 'paquete') {
+      const p = (paqs || []).find((x) => x.id === (paqId || aj.paqueteSonidos));
+      const u = B.urlPaquete(p, slot); if (u) return sonarUrl(u);
+      if (origen === 'paquete') return toast('Sin grabación');
+    }
+    if (f !== 'sintetica') {
+      const ids = B.asignacion(cfg, slot).map((id) => (id === '@jugador' ? 'jugadores_1' : id)).filter((id) => B.clipBiblioteca(id));
+      if (ids.length) return sonarUrl(B.urlBiblioteca(ids[Math.floor(Math.random() * ids.length)]));
+      if (slot === 'cel_botella' || slot === 'cel_alto') {
+        const h = slot === 'cel_botella' ? cfg.tablero.find((x) => x.tipo === 'botella') : cfg.tablero.slice().sort((a, b) => b.valor - a.valor).find((x) => x.tipo === 'hueco');
+        if (h) return sonarAqui('voz_v' + h.valor, origen, paqId);
+      }
+      if (/^cel_/.test(slot)) return toast(resumenAsig(slot));
+    }
+    if (/^mus_/.test(slot)) return toast('Música generada: suena en la pantalla del juego');
+    hablarAqui(B.textoVoz(slot, vars, aj.idioma));
+  }
+  function oirAqui(id) { sonarUrl(B.urlBiblioteca(id)); }
   async function exportarPaquete(id) {
     const p = paqs.find((x) => x.id === id); if (!p) return;
     try {
@@ -314,18 +355,14 @@
     const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
     const teclas = (act, lb) => `<div class="fila"><span class="t">${lb}<small class="tecla${cfg.teclas[act].length ? '' : ' vacia'}">${cfg.teclas[act].length ? esc(cfg.teclas[act].join(' · ').replace(/KEYCODE_/g, '')) : 'sin asignar'}</small></span>${cfg.teclas[act].length ? `<button class="ic" data-a="limpiarTecla" data-k="${act}" aria-label="Quitar">${IC.del}</button>` : ''}<button class="ic on" data-a="aprenderAct" data-k="${act}" data-e="${esc(lb)}" aria-label="Aprender">${IC.play}</button></div>`;
     return `<h1>Operador</h1>
-      <div class="card on" style="display:flex;align-items:center;gap:10px"><span style="flex:1"><span class="ayuda" style="margin:0">Créditos</span><br><b class="num" style="font-size:40px">${fmt(c.creditos)}</b></span>
-        <button class="ic" data-a="cred" data-s="-1" aria-label="Quitar crédito">−</button><button class="ic on" data-a="cred" data-s="1" aria-label="Agregar crédito">+</button></div>
-      <p class="ayuda">Jugadas registradas: ${fmt(c.jugadas)}</p>
+      <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)}</p>
       <h2>Pantalla de la máquina</h2>
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
       <h2>General</h2>
       <div class="seg"><button data-a="tema" data-v="neon" class="${aj.tema !== 'tv' ? 'on' : ''}">Tema Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Tema Transmisión</button></div>
       <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
       ${selk('idioma', 'Idioma', [['es', 'Español'], ['en', 'English'], ['fr', 'Français']])}
-      ${selk('cobro', 'Cobro', [['gratis', 'Gratis'], ['cobrando', 'Cobrando']])}
-      <div class="fila"><span class="t">Valor de juego</span><input type="text" value="${esc(aj.valorJuego)}" placeholder="$" data-a="texto" data-k="valorJuego" style="width:110px"></div>
-      ${num('creditosPorPartida', 'Créditos por partida')}${num('maxJugadores', 'Máximo de jugadores')}${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}
+      ${num('maxJugadores', 'Máximo de jugadores')}${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}
       <h2>Reglas configurables</h2>
       ${selk('ruletaBonus', 'Ruleta de bonus', [['rana', 'Al caer en la rana'], ['nunca', 'Apagada']])}
       ${tog('ruletaRanitas', 'Ruleta de ranas pequeñas')}
@@ -346,7 +383,7 @@
         <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:1">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
         <button class="ic on" data-a="aprenderH" data-i="${i}" aria-label="Aprender tecla">${IC.play}</button><button class="ic" data-a="borrarH" data-i="${i}" aria-label="Quitar hueco">${IC.del}</button></div></div>`).join('')}
       <button class="btn2" data-a="nuevoH">+ Agregar hueco</button>
-      ${teclas('A', 'Botón A (moverse)')}${teclas('B', 'Botón B (cambiar)')}${teclas('START', 'Botón START')}${teclas('CREDITO', 'Monedero / crédito')}${teclas('FIN', 'Fin de turno (bola perdida)')}
+      ${teclas('A', 'Botón A (moverse)')}${teclas('B', 'Botón B (cambiar)')}${teclas('START', 'Botón START')}${teclas('FIN', 'Fin de turno (bola perdida)')}
       ${selk('modoTeclado', 'Modo teclado', [['estandar', 'Estándar'], ['combos', 'Combos de huecos']])}
       ${vActualizaciones()}
       <h2>Máquina</h2>
@@ -408,11 +445,13 @@
       case 'tog': aj[d.k] = !aj[d.k]; guardar(); pintar(); break;
       case 'start': {
         if (!seleccion.length) { toast('Elige al menos un jugador'); break; }
+        if (B.WEB && !pantallaAbierta()) window.open(B.RAIZ + '/juego/', 'bolirana-juego');
         const sel = seleccion.map((id) => cfg.jugadores.find((j) => j.id === id)).filter(Boolean);
         cfg.jugadores = sel.concat(cfg.jugadores.filter((j) => !seleccion.includes(j.id)));
         aj.nJugadores = sel.length; await guardar(true); cmd('iniciar'); toast('Partida iniciada'); break;
       }
       case 'c': cmd(d.c); break;
+      case 'abrirJuego': window.open(B.RAIZ + '/juego/', 'bolirana-juego'); break;
       case 'ajustar': { const v = parseInt(prompt('¿Cuántos puntos ' + (d.s > 0 ? 'sumar' : 'restar') + '?', '10'), 10); if (v > 0) cmd('ajustar', { id: d.id, delta: v * Number(d.s) }); break; }
       case 'ruleta': abrirModal(`<h3>Ruleta manual</h3><button class="btn" data-a="rul" data-v="bonus">Bonus</button><button class="btn2" data-a="rul" data-v="ranitas">Ranas pequeñas</button><button class="btn2" data-a="rul" data-v="descuento">Descuento</button>`); break;
       case 'rul': cerrarModal(); cmd('ruleta', { tipo: d.v }); break;
@@ -425,7 +464,12 @@
       case 'terminar': if (confirm('¿Terminar la partida?')) cmd('terminar'); break;
       case 'revancha': cmd('revancha', { si: d.v === '1' }); break;
       // jugadores
-      case 'foto': fotoJugador(cfg.jugadores[d.i]); break;
+      case 'foto': menuFoto(Number(d.i)); break;
+      case 'fotoCam': { const j = cfg.jugadores[d.i]; cerrarModal(); fotoJugador(j, 'user'); break; }
+      case 'fotoGal': { const j = cfg.jugadores[d.i]; cerrarModal(); fotoJugador(j, null); break; }
+      case 'fotoRana': { const j = cfg.jugadores[d.i]; j.av = Number(d.v); cerrarModal(); if (cfg.media['foto_' + j.id]) { await api.borrar('foto_' + j.id); } guardar(true); await recargar(); toast('Rana elegida'); break; }
+      case 'fotoQuitar': { const j = cfg.jugadores[d.i]; cerrarModal(); await api.borrar('foto_' + j.id); await recargar(); toast('Foto quitada'); break; }
+      case 'irPerfiles': e.preventDefault(); tab = 'jugadores'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'jugadores')); window.scrollTo(0, 0); pintar(); break;
       case 'grabNombre': { const j = cfg.jugadores[d.i]; grabar('nombre_' + j.id, 'Nombre de ' + j.nombre); break; }
       case 'rana': { const j = cfg.jugadores[d.i]; j.av = (Number(j.av) % B.N_RANAS) + 1; guardar(); pintar(); break; }
       case 'liga': { const j = cfg.jugadores[d.i]; j.invitado = !j.invitado; guardar(); pintar(); break; }
@@ -443,9 +487,10 @@
       case 'borrarPaq': if (confirm('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
       case 'asignar': modalAsignar(d.s, d.e); break;
       case 'fabrica': if (confirm('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
-      case 'oirAqui': oirAqui(d.c); break;
-      case 'probarClip': e.preventDefault(); cmd('probar', { clip: d.c }); break;
-      case 'probar': cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); break;
+      case 'oirAqui': e.preventDefault(); oirAqui(d.c); break;
+      case 'oir': e.preventDefault(); sonarAqui(d.s, d.o, d.p); break;
+      case 'probarClip': e.preventDefault(); if (!enBolirana()) break; cmd('probar', { clip: d.c }); toast('Sonando en la bolirana', 1200); break;
+      case 'probar': if (!enBolirana()) break; cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); toast('Sonando en la bolirana', 1200); break;
       case 'grabar': grabar(d.s, d.e, d.p); break;
       case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'borrarSon': if (confirm('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
@@ -501,14 +546,25 @@
   function quitarTecla(k) { cfg.tablero.forEach((h) => { if (h.tecla === k) h.tecla = ''; }); Object.keys(cfg.teclas).forEach((a) => { cfg.teclas[a] = cfg.teclas[a].filter((x) => x !== k); }); }
 
   // ------------------------------------------------------------ foto
-  function fotoJugador(j) {
+  function menuFoto(i) {
+    const j = cfg.jugadores[i], tiene = !!cfg.media['foto_' + j.id];
+    abrirModal(`<h3>Foto de ${esc(j.nombre)}</h3><div class="sub">Queda guardada en el perfil para todas las partidas</div>
+      <button class="btn" data-a="fotoCam" data-i="${i}">${IC.cam} Tomar foto</button>
+      <button class="btn2" data-a="fotoGal" data-i="${i}">${IC.file} Subir desde la galería</button>
+      <div class="ayuda" style="margin:8px 0 6px">O usa una rana:</div>
+      <div class="ranas">${Array.from({ length: B.N_RANAS }, (_, k) => `<button class="av${!tiene && Number(j.av) === k + 1 ? ' on' : ''}" data-a="fotoRana" data-i="${i}" data-v="${k + 1}" aria-label="Rana ${k + 1}"><img src="../img/ranas/${k + 1}.jpg" alt=""></button>`).join('')}</div>
+      ${tiene ? `<button class="btn2 peligro" data-a="fotoQuitar" data-i="${i}">Quitar la foto</button>` : ''}
+      <button class="btn2" id="fotoCancel">Cancelar</button>`);
+    $('fotoCancel').onclick = cerrarModal;
+  }
+  function fotoJugador(j, captura) {
     elegirArchivo('image/*', async (file) => {
       try {
         toast('Procesando foto…', 5000);
         const blob = await reducir(file, 1280);
-        await api.subir('foto_' + j.id, blob, 'jpg'); toast('Foto guardada'); recargar();
+        await api.subir('foto_' + j.id, blob, 'jpg'); toast('Foto guardada en el perfil'); recargar();
       } catch (e) { toast('No se pudo subir la foto'); }
-    }, 'user');
+    }, captura);
   }
   function reducir(file, max) {
     return new Promise((ok, mal) => {

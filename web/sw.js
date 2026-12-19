@@ -176,6 +176,7 @@ async function api(req, u, a) {
 }
 
 async function agregarCmd(o) {
+  o.t = Date.now();
   const c = await leer('cmds', { base: 0, lista: [] });
   c.lista.push(o); while (c.lista.length > 200) { c.lista.shift(); c.base++; }
   await guardar('cmds', c);
