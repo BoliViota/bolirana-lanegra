@@ -41,6 +41,19 @@
   let toastT = null;
   function toast(t, ms) { const el = $('toast'); el.textContent = t; el.classList.remove('oculto'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('oculto'), ms || 2200); }
   let guardarT = null;
+  // Respuesta visual al tocar: todo botón se hunde mientras el dedo está encima y destella al soltarlo.
+  // (En iPhone :active casi no se ve sin esto.) En Android además vibra un instante.
+  const TOCABLE = 'button, [data-a], summary, .tabs button, a.btn, a.btn2';
+  let hundido = null;
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest(TOCABLE); if (!b || b.disabled) return; hundido = b; b.classList.add('hundido'); }, { passive: true });
+  const soltar = () => { if (!hundido) return; const b = hundido; hundido = null; setTimeout(() => b.classList.remove('hundido'), 90); };
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => document.addEventListener(ev, soltar, { passive: true }));
+  document.addEventListener('touchstart', () => { }, { passive: true });
+  function pulsar(b) {
+    b.classList.remove('pulso'); void b.offsetWidth; b.classList.add('pulso');
+    setTimeout(() => b.classList.remove('pulso'), 420);
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { }
+  }
   function guardar(ya) {
     clearTimeout(guardarT);
     const f = () => api.guardar(cfg).then(() => toast('Guardado', 900)).catch(() => toast('No se pudo guardar'));
@@ -233,6 +246,24 @@
   }
   function pantallaAbierta() { return !!(estado && estado.vivo && Date.now() - estado.vivo < 12000); }
   function deudaDe(n) { const x = B.deudasLiga(cfg.liga).find((d) => d.nombre === n); return x ? x.total : 0; }
+  // Selector de modo: íconos compactos en dos grupos (Partida / Competencia) y una línea con lo que hace el modo elegido
+  const sv = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const MODOS = {
+    normal: [sv('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'), 'Gana el primero que llega a la meta'],
+    profesional: [sv('<path d="M12 3c1 3 5 5 5 10a5 5 0 01-10 0c0-2 1-3.5 2-4.5.3 1.5 1 2.5 2 3 0-3 0-5.5 1-8.5z"/>'), 'Hay que llegar exacto a la meta; si se pasa, pierde lo del turno'],
+    loteria: [sv('<path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2a2 2 0 000-4z"/><path d="M14 5v12" stroke-dasharray="2 2"/>'), 'Se sortea un número: quien lo haga exacto en un turno gana'],
+    campeonato: [sv('<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 015 5.8"/>'), 'Se juega hasta definir todos los puestos'],
+    liga: [sv('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path d="M17 6h3a3 3 0 01-3 4M7 6H4a3 3 0 003 4"/>'), 'Suma puntos de liga a los 5 primeros. Los invitados no suman'],
+    torneo: [sv('<path d="M3 5h5v4H3zM3 15h5v4H3zM16 10h5v4h-5z"/><path d="M8 7h3v10H8M11 12h5"/>'), 'Uno contra uno por llaves hasta la final'],
+    desafio: [sv('<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'), 'Reto corto con tabla de récords']
+  };
+  function selectorModo(aj) {
+    const tile = (k) => { const t = TIPOS.find((x) => x[0] === k); return `<button class="modo${aj.tipoJuego === k ? ' on' : ''}" data-a="tipo" data-v="${k}" aria-pressed="${aj.tipoJuego === k}">${MODOS[k][0]}<span>${t[1]}</span></button>`; };
+    const sel = TIPOS.find((x) => x[0] === aj.tipoJuego) || TIPOS[0];
+    return `<h2>Partida</h2><div class="modos m3">${['normal', 'profesional', 'loteria'].map(tile).join('')}</div>
+      <h2>Competencia</h2><div class="modos m4">${['campeonato', 'liga', 'torneo', 'desafio'].map(tile).join('')}</div>
+      <p class="ayuda modo-desc"><b>${sel[1]}</b> · ${(MODOS[sel[0]] || MODOS.normal)[1]}.</p>`;
+  }
   function vNueva() {
     const aj = cfg.ajustes;
     const avisoWeb = B.WEB && !pantallaAbierta() ? `<div class="card on"><b>La pantalla del juego no está abierta</b><p class="ayuda">Ábrela en este mismo navegador (en el televisor o el computador). Al tocar Start se abre sola.</p><button class="btn2" data-a="abrirJuego" style="margin:6px 0 0">Abrir la pantalla del juego</button></div>` : '';
@@ -241,7 +272,7 @@
     const selk = (k, lb, ops) => `<div class="fila"><span class="t">${lb}</span><select data-a="sel" data-k="${k}">${ops.map((o) => `<option value="${o[0]}"${String(aj[k]) === String(o[0]) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
     const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
     return `<h1>Nueva partida</h1>${avisoWeb}
-      <div class="seg dos">${TIPOS.map((t) => `<button data-a="tipo" data-v="${t[0]}" class="${aj.tipoJuego === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      ${selectorModo(aj)}
       <h2>Quién juega (${seleccion.length})</h2><p class="ayuda" style="margin-top:-6px">Tus perfiles guardados. <a href="#" data-a="irPerfiles" style="color:var(--ac2)">Crear o editar perfiles</a></p>
       ${cfg.jugadores.map((j) => { const on = seleccion.includes(j.id); return `<div class="fila"><span class="av" style="width:40px;height:40px">${img(j)}</span><span class="t">${esc(j.nombre)}${aj.tipoJuego !== 'liga' && j.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}${aj.tipoJuego === 'liga' && deudaDe(j.nombre) ? `<small style="color:var(--ac)">Debe ${B.pesos(deudaDe(j.nombre))}</small>` : ''}</span>${aj.tipoJuego === 'liga' ? `<button class="chipliga${j.invitado ? ' inv' : ''}" data-a="ligaInv" data-id="${esc(j.id)}">${j.invitado ? 'Invitado' : 'Liga'}</button>` : ''}${sw(on, 'juega', `data-id="${esc(j.id)}"`)}</div>`; }).join('')}
       <button class="btn2" data-a="nuevoRonda">+ Agregar jugador nuevo${aj.tipoJuego === 'liga' ? ' a la ronda' : ''}</button>
@@ -530,7 +561,8 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
 
   // ============================================================ EVENTOS
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-a]'); if (!t || t.tagName === 'SELECT' || t.tagName === 'INPUT') return;
+    const t = e.target.closest('[data-a]');
+    if (t) pulsar(t); if (!t || t.tagName === 'SELECT' || t.tagName === 'INPUT') return;
     const d = t.dataset, a = d.a, aj = cfg.ajustes;
     switch (a) {
       case 'vc': vistaConexion = d.v; encontradas = []; pintar(); break;
@@ -621,7 +653,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'nuevaRonda': cfg.liga.rondas.push({ n: cfg.liga.rondas.length + 1, fecha: '', resultados: cfg.jugadores.slice(0, cfg.liga.puntos.length).map((j) => j.nombre), pagaron: cfg.jugadores.filter((j) => !j.invitado).length, aporte: Number(cfg.liga.aporte) || 0 }); guardar(); pintar(); break;
       // más
       case 'cred': api.contador(Number(d.s), false).then((c) => { cfg.contador = c; pintar(); }); break;
-      case 'pant': cmd('pantalla', { nombre: d.v }); break;
+      case 'pant': cmd('pantalla', { nombre: d.v }); toast('En la pantalla: ' + t.textContent.trim(), 1200); break;
       case 'tema': aj.tema = d.v; aplicarTema(); guardar(true); pintar(); break;
       case 'limpiarTecla': cfg.teclas[d.k] = []; guardar(); pintar(); break;
       case 'aprenderAct': aprender(d.e, (k) => { quitarTecla(k); cfg.teclas[d.k].push(k); }); break;
