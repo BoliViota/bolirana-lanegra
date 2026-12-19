@@ -125,3 +125,45 @@ button:active, .ic:active, .btn:active, .btn2:active, .seg button:active, .acc:a
 .ic.sonando { border-color: var(--ac); color: var(--ac); background: rgba(255,61,139,.14); animation: sonando 0.9s ease-in-out infinite; }
 .tema-tv .ic.sonando { border-color: var(--ac2); color: var(--ac2); }
 @keyframes sonando { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,61,139,.55); } 50% { box-shadow: 0 0 0 8px rgba(255,61,139,0); } }
+
+/* Pozo de la liga */
+.pozo { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.pozo .lb2 { font-family: var(--fd); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--ac2); }
+.pozo .num { font-size: 40px; line-height: 1.05; }
+.pago { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ln); font-size: 14px; }
+.pago .paso { display: flex; align-items: center; gap: 8px; }
+.pago .paso b { min-width: 22px; text-align: center; }
+.pago .num { margin-left: auto; font-size: 18px; }
+
+/* Deslizadores de volumen */
+.vol { padding: 12px 0 6px; border-bottom: 1px solid var(--ln); }
+.vol-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.vol-top .t { flex: 1; font-weight: 600; }
+.vol-ic { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(255,61,139,.12); color: var(--ac); flex: none; }
+.tema-tv .vol-ic { background: rgba(232,17,45,.14); color: var(--ac); }
+.tema-tv input[type=range].rango::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgba(232,17,45,.3), 0 3px 10px rgba(0,0,0,.55); border-radius: 4px; }
+.vol-ic svg { width: 20px; height: 20px; }
+.vol-v { font-family: var(--fd); font-size: 20px; min-width: 56px; text-align: right; color: var(--tx); }
+.vol-ctl { display: flex; align-items: center; gap: 10px; }
+.ic.mini { width: 38px; height: 38px; min-width: 38px; font-size: 20px; font-weight: 700; }
+input[type=range].rango { -webkit-appearance: none; appearance: none; flex: 1; width: 100%; height: 40px; background: transparent; margin: 0; touch-action: pan-y; }
+input[type=range].rango:focus { outline: none; }
+input[type=range].rango::-webkit-slider-runnable-track { height: 12px; border-radius: 999px; background: linear-gradient(90deg, var(--ac) 0%, var(--ac2) var(--p, 50%), rgba(255,255,255,.1) var(--p, 50%)); }
+input[type=range].rango::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 30px; height: 30px; border-radius: 50%; margin-top: -9px; background: #fff; border: 0; box-shadow: 0 0 0 5px rgba(255,61,139,.28), 0 3px 10px rgba(0,0,0,.55); transition: transform .1s; }
+input[type=range].rango:active::-webkit-slider-thumb { transform: scale(1.15); }
+input[type=range].rango::-moz-range-track { height: 12px; border-radius: 999px; background: rgba(255,255,255,.1); }
+input[type=range].rango::-moz-range-progress { height: 12px; border-radius: 999px; background: linear-gradient(90deg, var(--ac), var(--ac2)); }
+input[type=range].rango::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 0 0 5px rgba(255,61,139,.28), 0 3px 10px rgba(0,0,0,.55); }
+
+/* Secciones plegables del Operador */
+details.sec { background: var(--s1); border: 1px solid var(--ln); border-radius: var(--rd); margin: 10px 0; overflow: hidden; }
+details.sec > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+details.sec > summary b { font-size: 16px; }
+details.sec > summary small { color: var(--mu); font-size: 13px; }
+details.sec > summary:active { background: rgba(255,255,255,.05); }
+details.sec .flecha { width: 10px; height: 10px; border-right: 2px solid var(--mu); border-bottom: 2px solid var(--mu); transform: rotate(45deg); transition: transform .2s; margin-right: 4px; }
+details.sec[open] .flecha { transform: rotate(225deg); }
+details.sec[open] > summary { border-bottom: 1px solid var(--ln); }
+.sec-c { padding: 4px 14px 14px; }

@@ -301,8 +301,8 @@ public class Servidor {
                     JSONObject liga = cfg.optJSONObject("liga");
                     if (liga == null) {
                         liga = new JSONObject("{\"nombre\":\"Liga familiar\",\"puntos\":[1000,800,600,400,400],\"rondas\":["
-                                + "{\"n\":1,\"fecha\":\"17 dic\",\"resultados\":[\"Brian\",\"Abuela\",\"Nadya\",\"Juan\",\"Caro\"]},"
-                                + "{\"n\":2,\"fecha\":\"\",\"resultados\":[\"Nadya\",\"Erika\",\"Juan\",\"Brian\",\"Luisfer\"]}]}");
+                                + "{\"n\":1,\"fecha\":\"17 dic\",\"resultados\":[\"Brian\",\"Abuela\",\"Nadya\",\"Juan\",\"Caro\"],\"pagaron\":9,\"aporte\":2000},"
+                                + "{\"n\":2,\"fecha\":\"\",\"resultados\":[\"Nadya\",\"Erika\",\"Juan\",\"Brian\",\"Luisfer\"],\"pagaron\":8,\"aporte\":2000}],\"aporte\":2000}");
                         cfg.put("liga", liga);
                     }
                     JSONArray rondas = liga.optJSONArray("rondas");

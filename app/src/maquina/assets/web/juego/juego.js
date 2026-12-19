@@ -421,6 +421,14 @@
     return '<div class="fj row" data-id="' + esc(c.id) + '"><span class="disp pos"></span><span class="av">' + foto(m) + '</span><span class="fc fl"><span class="nm"></span><span class="bar"><i></i></span></span><span class="num pt"></span></div>';
   }
 
+  // Guardar la ronda con reintentos: no se puede perder un resultado de la liga
+  function guardarRonda(ronda, intento) {
+    api.ronda(ronda).then(function () { cargarConfig(); }).catch(function () {
+      if (intento < 5) setTimeout(function () { guardarRonda(ronda, intento + 1); }, 2000 * (intento + 1));
+      else aviso('No se pudo guardar la ronda de la liga');
+    });
+  }
+
   // ------------------------------------------------------------ anuncio del jugador que lanza (como el original)
   var turnoT = null;
   function anunciarTurno(comp, j) {
@@ -467,7 +475,11 @@
     } else if (tipo === 'fin') {
       if (motor.st.tipo === 'liga' && motor.st.ligaRes) {
         var hoy = new Date(), mes = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][hoy.getMonth()];
-        api.ronda({ fecha: hoy.getDate() + ' ' + mes, resultados: motor.st.ligaRes }).catch(function () { aviso('No se pudo guardar la ronda de la liga'); });
+        // Pagan todos los jugadores de la liga que jugaron la ronda (aunque solo 5 sumen puntos); el invitado no paga
+        var pagaron = 0; motor.st.comps.forEach(function (c) { (c.miembros || [c]).forEach(function (m) { if (!m.invitado && !c.invitado) pagaron++; }); });
+        var ronda = { fecha: hoy.getDate() + ' ' + mes, resultados: motor.st.ligaRes, pagaron: pagaron, aporte: Number(cfg.liga.aporte) || 0 };
+        motor.st.ligaPago = ronda;
+        guardarRonda(ronda, 0);
       }
       var g = d.orden[0];
       setTimeout(function () { mostrarGanador(g, true); }, 900);
@@ -552,18 +564,32 @@
     capa = { tipo: 'ganador', fin: fin, sel: 0 };
     var el = $('capa'); el.className = 'capa velo';
     var cuerpo = '<div class="fc ac" style="position:absolute;left:0;right:0;top:46px"><span class="acc">' + ICO.trofeo + '</span><span class="lb" style="font-size:22px;margin-top:6px">' + esc(fin ? T.chicoTerminado : c.puesto + '° ' + T.puesto) + '</span>' +
-      '<h1 class="h1" style="font-size:124px;margin-top:8px">' + esc(c.nombre) + '</h1><span class="num" style="font-size:54px;margin-top:6px">' + fmt(c.puntos) + ' puntos</span></div>';
+      '<h1 class="h1 corta" style="font-size:' + (c.nombre.length > 12 ? 92 : 124) + 'px;margin-top:8px">' + esc(c.nombre) + '</h1><span class="num" style="font-size:54px;margin-top:6px">' + fmt(c.puntos) + ' puntos</span></div>';
     if (fin) {
       var orden = st.comps.slice().sort(function (a, b) { return a.puesto - b.puesto; });
       if (st.tipo === 'liga') {
+        // Diseño en columna (flex): encabezado, tabla + pozo, revancha. Nada usa posiciones fijas que puedan pisarse.
         var P = cfg.liga.puntos || [], k = 0;
         var lista = [], sum = 0;
         orden.forEach(function (x) { if (sum < P.length && lista.length < 7) { lista.push(x); if (!x.invitado) sum++; } });
-        cuerpo = cuerpo.replace('font-size:124px', 'font-size:96px').replace('font-size:54px', 'font-size:42px');
-        cuerpo += '<div class="ligares" style="position:absolute;left:460px;right:460px;top:378px">' + lista.map(function (x, i) {
-          var pts = x.invitado ? T.noSuma : (k < P.length ? '+' + fmt(P[k++]) : '—');
-          return '<div class="fr row' + (i === 0 ? ' on' : '') + '" style="height:62px;margin-bottom:8px"><b class="disp acc" style="width:80px;font-size:32px">' + x.puesto + '°</b><span class="av" style="width:46px;height:46px;margin-right:16px">' + foto(x.miembros[0]) + '</span><b class="fl">' + esc(x.nombre) + (x.invitado ? ' <span class="mu" style="font-size:18px">· ' + esc(T.invitado) + '</span>' : '') + '</b><b class="num" style="font-size:34px">' + esc(pts) + '</b></div>';
-        }).join('') + '</div>';
+        var fila = Math.max(48, Math.min(62, Math.floor(470 / Math.max(1, lista.length)) - 8));
+        var pg = st.ligaPago, pozo = B.pozoLiga(cfg.liga).total + (pg && !cfg.liga.rondas.some(function (r) { return r.resultados && r.resultados.join() === pg.resultados.join() && r.fecha === pg.fecha; }) ? pg.pagaron * pg.aporte : 0);
+        cuerpo = '<div class="fc ac" style="position:absolute;left:60px;right:60px;top:36px;bottom:70px;gap:26px">' +
+          '<div class="fc ac" style="flex:none;max-width:100%"><span class="acc">' + ICO.trofeo + '</span><span class="lb" style="font-size:22px;margin-top:6px">' + esc(T.chicoTerminado) + '</span>' +
+          '<h1 class="h1 corta" style="font-size:' + (c.nombre.length > 12 ? 72 : 96) + 'px;margin-top:6px">' + esc(c.nombre) + '</h1><span class="num" style="font-size:40px;margin-top:4px">' + fmt(c.puntos) + ' puntos</span></div>' +
+          '<div class="f" style="flex:1;min-height:0;gap:40px;align-items:flex-start;justify-content:center;width:100%">' +
+          '<div class="ligares" style="width:1000px;flex:none">' + lista.map(function (x, i) {
+            var pts = x.invitado ? T.noSuma : (k < P.length ? '+' + fmt(P[k++]) : '—');
+            return '<div class="fr row' + (i === 0 ? ' on' : '') + '" style="height:' + fila + 'px;margin-bottom:8px"><b class="disp acc" style="width:80px;font-size:30px;flex:none">' + x.puesto + '°</b><span class="av" style="width:' + (fila - 16) + 'px;height:' + (fila - 16) + 'px;margin-right:16px;flex:none">' + foto(x.miembros[0]) + '</span><b class="fl corta">' + esc(x.nombre) + (x.invitado ? ' <span class="mu" style="font-size:18px">· ' + esc(T.invitado) + '</span>' : '') + '</b><b class="num" style="font-size:32px;flex:none;margin-left:20px">' + esc(pts) + '</b></div>';
+          }).join('') + '</div>' +
+          (pg && pg.aporte ? '<div class="card on fc" style="width:360px;flex:none;padding:24px 28px"><span class="lb">Pozo de la liga</span><span class="num" style="font-size:60px;line-height:1.1">' + B.pesos(pozo) + '</span><span class="mu" style="font-size:20px;margin-top:10px">Esta ronda: ' + pg.pagaron + ' × ' + B.pesos(pg.aporte) + '</span><b style="font-size:26px;margin-top:4px">+' + B.pesos(pg.pagaron * pg.aporte) + '</b></div>' : '') +
+          '</div>' +
+          '<div class="f ac jc" style="flex:none"><span class="disp" style="font-size:44px;margin-right:28px">' + esc(T.revancha) + '</span>' +
+          '<span id="revSi" class="btn" style="font-size:30px;padding:18px 70px;margin-right:24px">' + esc(T.si) + '</span><span id="revNo" class="btn2" style="font-size:30px;padding:18px 70px">' + esc(T.no) + '</span></div></div>';
+        el.innerHTML = cuerpo; el.classList.remove('oculto');
+        confeti(9000); Sonido.ganador(m);
+        pie([['B', T.cambiar], ['START', T.confirmar]]); publicar();
+        return;
       } else {
         var pod = [orden[1], orden[0], orden[2]].filter(Boolean);
         cuerpo += '<div class="podio" style="position:absolute;left:0;right:0;top:440px">' + pod.map(function (x) {
@@ -726,11 +752,12 @@
           '<span class="fl f ac"><span class="av" style="width:' + (alto - 28) + 'px;height:' + (alto - 28) + 'px;margin-right:18px">' + foto(j) + '</span><b style="font-size:32px">' + esc(x.nombre) + '</b>' + (x.empate ? '<span class="mu" style="font-size:16px;margin-left:12px">Empate</span>' : '') + '</span>' +
           '<span style="width:140px;text-align:center;font-size:28px">' + x.rondas + '</span><span style="width:140px;text-align:center;font-size:28px">' + x.pos[0] + '</span><span class="num" style="width:200px;text-align:right;font-size:52px">' + fmt(x.puntos) + '</span></div>';
       }).join('') + '</div>' +
-      '<div class="fc"><div class="card fc" style="padding:30px"><span class="lb">Puntos por puesto</span>' + P.map(function (p, i) {
-        return '<div class="f jb" style="align-items:baseline;border-bottom:1px solid var(--ln);padding:8px 0"><span class="disp" style="font-size:32px">' + (i + 1) + '°</span><span class="num" style="font-size:36px">' + fmt(p) + '</span></div>';
-      }).join('') + '<span class="mu" style="font-size:19px;line-height:1.45;margin-top:12px">Solo cuenta el puesto. Los invitados juegan pero no suman.</span></div>' +
-      (ult ? '<div class="card fc" style="padding:30px;margin-top:22px;flex:1"><span class="lb">Última · ' + esc(T.ronda) + ' ' + ult.n + (ult.fecha ? ' · ' + esc(ult.fecha) : '') + '</span>' +
-        ult.resultados.map(function (nm, i) { return '<div class="f jb" style="font-size:24px;margin-top:10px"><span><b class="acc">' + (i + 1) + '°</b> ' + esc(nm) + '</span><b>+' + fmt(P[i]) + '</b></div>'; }).join('') + '</div>' : '') + '</div></div>';
+      '<div class="fc">' + (function () { var pz = B.pozoLiga(cfg.liga); return pz.total ? '<div class="card on fc" style="padding:20px 30px;margin-bottom:18px"><span class="lb">Pozo de la liga</span><span class="num" style="font-size:64px;line-height:1.05">' + B.pesos(pz.total) + '</span><span class="mu" style="font-size:19px">' + (function () { var rv = pz.rondas.filter(function (r) { return r.valor; }); return (rv.length > 3 ? rv.length + ' rondas · ' : '') + rv.slice(-3).map(function (r) { return 'R' + r.n + ': ' + r.pagaron + ' × ' + B.pesos(r.aporte); }).join(' · '); })() + '</span></div>' : ''; })() +
+      '<div class="card fc" style="padding:20px 30px"><span class="lb">Puntos por puesto</span>' + P.map(function (p, i) {
+        return '<div class="f jb" style="align-items:baseline;border-bottom:1px solid var(--ln);padding:3px 0"><span class="disp" style="font-size:26px">' + (i + 1) + '°</span><span class="num" style="font-size:28px">' + fmt(p) + '</span></div>';
+      }).join('') + '<span class="mu" style="font-size:17px;line-height:1.4;margin-top:8px">Solo cuenta el puesto. Los invitados no suman ni pagan.</span></div>' +
+      (ult ? '<div class="card fc" style="padding:18px 30px;margin-top:18px"><span class="lb">Última · ' + esc(T.ronda) + ' ' + ult.n + (ult.fecha ? ' · ' + esc(ult.fecha) : '') + '</span>' +
+        ult.resultados.map(function (nm, i) { return '<div class="f jb" style="font-size:21px;margin-top:4px"><span><b class="acc">' + (i + 1) + '°</b> ' + esc(nm) + '</span><b>+' + fmt(P[i]) + '</b></div>'; }).join('') + '</div>' : '') + '</div></div>';
     pie([['START', T.presiona], ['ATRAS', T.atras]]);
   }
 

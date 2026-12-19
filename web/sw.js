@@ -45,7 +45,7 @@ async function medio(ruta) {
   return r || new Response('', { status: 404 });
 }
 
-const LIGA = { nombre: 'Liga familiar', puntos: [1000, 800, 600, 400, 400], rondas: [{ n: 1, fecha: '17 dic', resultados: ['Brian', 'Abuela', 'Nadya', 'Juan', 'Caro'] }, { n: 2, fecha: '', resultados: ['Nadya', 'Erika', 'Juan', 'Brian', 'Luisfer'] }] };
+const LIGA = { nombre: 'Liga familiar', puntos: [1000, 800, 600, 400, 400], rondas: [{ n: 1, fecha: '17 dic', resultados: ['Brian', 'Abuela', 'Nadya', 'Juan', 'Caro'], pagaron: 9, aporte: 2000 }, { n: 2, fecha: '', resultados: ['Nadya', 'Erika', 'Juan', 'Brian', 'Luisfer'], pagaron: 8, aporte: 2000 }], aporte: 2000 };
 const limpio = (v, re) => (v && re.test(v.toLowerCase()) ? v.toLowerCase() : null);
 
 // ------------------------------------------------------------------ API

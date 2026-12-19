@@ -207,3 +207,7 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 .ligero *, .ligero *::before, .ligero *::after { text-shadow: none !important; }
 .ligero .card.on, .ligero .row.on, .ligero .btn, .ligero .bar i, .ligero #c-turno .ct-av { box-shadow: none !important; }
 .ligero .card.on { outline: 2px solid var(--ac); }
+
+/* Textos largos: nunca se salen ni pisan a otros */
+.corta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; min-width: 0; }
+.capa h1.corta { max-width: 1700px; }

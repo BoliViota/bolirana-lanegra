@@ -65,9 +65,10 @@
       nombre: 'Liga familiar',
       puntos: [1000, 800, 600, 400, 400],
       invitados: [],
+      aporte: 2000,                 // lo que pone cada jugador de la liga por ronda (el invitado no pone)
       rondas: [
-        { n: 1, fecha: '17 dic', resultados: ['Brian', 'Abuela', 'Nadya', 'Juan', 'Caro'] },
-        { n: 2, fecha: '', resultados: ['Nadya', 'Erika', 'Juan', 'Brian', 'Luisfer'] }
+        { n: 1, fecha: '17 dic', resultados: ['Brian', 'Abuela', 'Nadya', 'Juan', 'Caro'], pagaron: 9, aporte: 2000 },
+        { n: 2, fecha: '', resultados: ['Nadya', 'Erika', 'Juan', 'Brian', 'Luisfer'], pagaron: 8, aporte: 2000 }
       ]
     },
     contador: { creditos: 0, jugadas: 0 },
@@ -88,6 +89,14 @@
     if (Array.isArray(c.tablero) && c.tablero.length) r.tablero = c.tablero.filter(function (h) { return h && h.id; });
     if (c.teclas) Object.keys(r.teclas).forEach(function (k) { if (Array.isArray(c.teclas[k])) r.teclas[k] = c.teclas[k]; });
     if (c.liga) Object.keys(c.liga).forEach(function (k) { r.liga[k] = c.liga[k]; });
+    // Rondas guardadas antes de existir el pozo: las dos primeras de la liga familiar fueron 9 y 8 jugadores
+    (r.liga.rondas || []).forEach(function (ro) {
+      if (ro.pagaron == null) {
+        if (ro.n === 1 && ro.resultados && ro.resultados[0] === 'Brian') ro.pagaron = 9;
+        else if (ro.n === 2 && ro.resultados && ro.resultados[0] === 'Nadya') ro.pagaron = 8;
+      }
+    });
+    if (r.liga.aporte == null) r.liga.aporte = 2000;
     if (c.contador) r.contador = c.contador;
     if (c.media) r.media = c.media;
     r.tablero.forEach(function (h) { h.valor = Number(h.valor) || 0; });
@@ -306,6 +315,18 @@
     return L;
   }
 
+  /** Pozo de la liga: suma de lo que pagaron los jugadores de la liga en cada ronda (el invitado no paga). */
+  function pozoLiga(liga) {
+    var total = 0;
+    var rondas = (liga.rondas || []).map(function (ro) {
+      var pagaron = Number(ro.pagaron) || 0, aporte = ro.aporte != null ? Number(ro.aporte) || 0 : Number(liga.aporte) || 0;
+      total += pagaron * aporte;
+      return { n: ro.n, pagaron: pagaron, aporte: aporte, valor: pagaron * aporte };
+    });
+    return { total: total, rondas: rondas };
+  }
+  function pesos(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-CO'); }
+
   // ------------------------------------------------------------------ comunicación
   // En el celular (app de control) las peticiones pasan por el puente nativo (WiFi o Bluetooth).
   var pendientes = {}, nPet = 0;
@@ -412,6 +433,7 @@
     clonar: clonar, fusionar: fusionar, textos: textos, textoVoz: textoVoz, rellenar: rellenar,
     valoresUnicos: valoresUnicos, slots: slots, tablaLiga: tablaLiga, api: api, urlMedia: urlMedia, fotoJugador: fotoJugador,
     RAIZ: RAIZ, WEB: WEB,
+    pozoLiga: pozoLiga, pesos: pesos,
     BIBLIOTECA: BIBLIOTECA, CATEGORIAS: CATEGORIAS, clipBiblioteca: clipBiblioteca, urlBiblioteca: urlBiblioteca,
     asignacion: asignacion, asignacionFabrica: asignacionFabrica, urlPaquete: urlPaquete,
     b64aBytes: b64aBytes, bytesAb64: bytesAb64

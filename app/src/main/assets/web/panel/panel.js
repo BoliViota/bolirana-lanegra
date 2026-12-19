@@ -19,10 +19,13 @@
     wheel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>',
     stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg>',
     mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>',
+    voz: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>',
+    nota: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
     cel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
     rana: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M4 14c2 5 14 5 16 0"/></svg>'
   };
 
+  let arrancando = false;
   let cfg = B.fusionar({});
   let estado = {};
   let tab = 'juego';
@@ -175,7 +178,7 @@
       <h2>Quién juega (${seleccion.length})</h2><p class="ayuda" style="margin-top:-6px">Tus perfiles guardados. <a href="#" data-a="irPerfiles" style="color:var(--ac2)">Crear o editar perfiles</a></p>
       ${cfg.jugadores.map((j) => { const on = seleccion.includes(j.id); return `<div class="fila"><span class="av" style="width:40px;height:40px">${img(j)}</span><span class="t">${esc(j.nombre)}${aj.tipoJuego !== 'liga' && j.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span>${aj.tipoJuego === 'liga' ? `<button class="chipliga${j.invitado ? ' inv' : ''}" data-a="ligaInv" data-id="${esc(j.id)}">${j.invitado ? 'Invitado' : 'Liga'}</button>` : ''}${sw(on, 'juega', `data-id="${esc(j.id)}"`)}</div>`; }).join('')}
       <button class="btn2" data-a="nuevoRonda">+ Agregar jugador nuevo${aj.tipoJuego === 'liga' ? ' a la ronda' : ''}</button>
-      ${aj.tipoJuego === 'liga' ? '<p class="ayuda">Toca <b>Liga</b> / <b>Invitado</b> para cambiarlo. El invitado juega la ronda pero no suma puntos en la liga.</p>' : ''}
+      ${aj.tipoJuego === 'liga' ? (() => { const pagan = seleccion.map((id) => cfg.jugadores.find((j) => j.id === id)).filter((j) => j && !j.invitado).length, ap = Number(cfg.liga.aporte) || 0, pz = B.pozoLiga(cfg.liga).total; return `<div class="card pozo"><span class="lb2">Ronda ${cfg.liga.rondas.length + 1}</span><span>${pagan} de la liga × ${B.pesos(ap)} = <b>${B.pesos(pagan * ap)}</b></span><span class="ayuda" style="margin:0">Pozo al terminar la ronda: <b style="color:var(--tx)">${B.pesos(pz + pagan * ap)}</b> · Suman puntos solo los ${cfg.liga.puntos.length} primeros, pero ponen todos los de la liga.</span></div><p class="ayuda">Toca <b>Liga</b> / <b>Invitado</b> para cambiarlo. El invitado juega la ronda pero no pone dinero ni suma puntos.</p>`; })() : ''}
       <h2>Reglas</h2>
       ${paso('puntosMeta', fmt(aj.puntosMeta), 'Puntos para ganar')}
       ${tog('equipos', 'Jugar por equipos')}${aj.equipos ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}
@@ -237,9 +240,9 @@
       <h2>General</h2>
       <div class="card"><div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Música en las celebraciones<small>${f === 'biblioteca' ? 'Los sonidos de fábrica ya traen su música' : f === 'paquete' ? 'Usa la música del paquete' : 'Música generada'}</small></span>${sw(aj.musicaCelebracion, 'tog', 'data-k="musicaCelebracion"')}</div>
       <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Anunciar el turno</span>${sw(aj.decirTurno, 'tog', 'data-k="decirTurno"')}</div>
-      <label class="fila" style="border:0;padding-left:0;background:none"><span class="t">Volumen voces</span><input type="range" min="0" max="1" step="0.05" value="${aj.volVoz}" data-a="rango" data-k="volVoz" style="width:50%"></label>
-      <label class="fila" style="border:0;padding-left:0;background:none"><span class="t">Volumen música</span><input type="range" min="0" max="1" step="0.05" value="${aj.volMusica}" data-a="rango" data-k="volMusica" style="width:50%"></label>
-      <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Celebrar tiros desde</span><input type="number" value="${aj.celebrarDesde}" data-a="numero" data-k="celebrarDesde" style="width:110px"></div></div>
+      ${deslizador('volVoz', 'Volumen de las voces', IC.voz)}
+      ${deslizador('volMusica', 'Volumen de la música', IC.nota)}
+      <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Celebrar tiros desde<small>Los tiros de este puntaje o más tienen celebración</small></span><select data-a="sel" data-k="celebrarDesde">${B.valoresUnicos(cfg).slice().sort((a, b) => a - b).map((v) => `<option value="${v}"${Number(aj.celebrarDesde) === v ? ' selected' : ''}>${v} puntos</option>`).join('')}</select></div></div>
       <h2>Qué suena en cada momento</h2>
       <p class="ayuda">${IC.cel.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} suena en el celular · ${IC.play.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} suena en la bolirana.</p>
       <p class="ayuda">Biblioteca preestablecida: los 40 sonidos de la APK original. Toca un momento para elegir sus sonidos; si eliges varios, suena uno al azar.</p>
@@ -249,6 +252,14 @@
       <h2>Escuchar la biblioteca</h2>
       ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card"><summary><span class="t"><b>${esc(B.CATEGORIAS[c])}</b><small>${B.BIBLIOTECA.filter((x) => x.cat === c).length} ${B.BIBLIOTECA.filter((x) => x.cat === c).length === 1 ? 'sonido' : 'sonidos'}</small></span></summary>
         ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${x.dur.toFixed(1)} s</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la bolirana">${IC.play}</button></div>`).join('')}</details>`).join('')}`;
+  }
+  /** Deslizador de volumen: barra con relleno, porcentaje visible y botones − / + */
+  function deslizador(k, titulo, icono) {
+    const v = Math.round((Number(cfg.ajustes[k]) || 0) * 100);
+    return `<div class="vol"><div class="vol-top"><span class="vol-ic">${icono}</span><span class="t">${titulo}</span><b class="vol-v" id="v-${k}">${v}%</b></div>
+      <div class="vol-ctl"><button class="ic mini" data-a="volPaso" data-k="${k}" data-s="-1" aria-label="Bajar">−</button>
+      <input type="range" class="rango" min="0" max="1" step="0.05" value="${v / 100}" data-a="rango" data-k="${k}" style="--p:${v}%" aria-label="${titulo}">
+      <button class="ic mini" data-a="volPaso" data-k="${k}" data-s="1" aria-label="Subir">+</button></div></div>`;
   }
   function vPaquete(p) {
     const L = B.slots(cfg), aj = cfg.ajustes;
@@ -346,15 +357,20 @@
   // ============================================================ LIGA
   function vLiga() {
     const lg = cfg.liga, L = B.tablaLiga(lg), nombres = Array.from(new Set(cfg.jugadores.map((j) => j.nombre).concat(...lg.rondas.map((r) => r.resultados))));
+    const pz = B.pozoLiga(lg);
     return `<h1>${esc(lg.nombre || 'Liga')}</h1>
-      ${L.map((x, i) => `<div class="fila${i === 0 ? ' card on' : ''}" style="${i === 0 ? 'margin-bottom:8px;padding:6px 8px 6px 14px' : ''}"><b class="num" style="width:34px;font-size:18px">${x.lugar}°</b><span class="t">${esc(x.nombre)}<small>${x.rondas} rondas · ${x.pos[0]} primeros${x.empate ? ' · empate' : ''}</small></span><b class="num" style="font-size:20px">${fmt(x.puntos)}</b></div>`).join('') || '<p class="ayuda">Aún no hay rondas.</p>'}
+      <div class="card on pozo"><span class="lb2">Pozo de la liga</span><b class="num">${B.pesos(pz.total)}</b>
+        <span class="ayuda" style="margin:0">${(() => { const rv = pz.rondas.filter((r) => r.valor); return rv.length ? rv.length + (rv.length === 1 ? ' ronda' : ' rondas') + ' · cada ronda suma lo que pagaron los jugadores de la liga' : 'Aún no hay aportes registrados'; })()}</span></div>
+      ${L.map((x, i) => `<div class="fila${i === 0 ? ' card on' : ''}" style="${i === 0 ? 'margin-bottom:8px;padding:6px 8px 6px 14px' : ''}"><b class="num" style="width:34px;font-size:18px">${x.lugar}°</b><span class="t">${esc(x.nombre)}<small>${x.rondas} ${x.rondas === 1 ? 'ronda' : 'rondas'} · ${x.pos[0]} ${x.pos[0] === 1 ? 'primer puesto' : 'primeros puestos'}${x.empate ? ' · empate' : ''}</small></span><b class="num" style="font-size:20px">${fmt(x.puntos)}</b></div>`).join('') || '<p class="ayuda">Aún no hay rondas.</p>'}
       <button class="btn" data-a="jugarLiga">Jugar ronda ${lg.rondas.length + 1}</button>
       <h2>Rondas</h2>
       ${lg.rondas.map((r, ri) => `<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1">Ronda ${r.n}</b><input type="text" value="${esc(r.fecha || '')}" placeholder="Fecha" data-a="fecha" data-r="${ri}" style="width:120px"><button class="ic" data-a="borrarRonda" data-r="${ri}" aria-label="Borrar ronda">${IC.del}</button></div>
-        ${r.resultados.map((n, pi) => `<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><b style="width:30px" class="num">${pi + 1}°</b><select data-a="resultado" data-r="${ri}" data-p="${pi}" style="flex:1">${nombres.map((x) => `<option${x === n ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="ayuda" style="width:60px;text-align:right">+${fmt(lg.puntos[pi])}</span></div>`).join('')}</div>`).join('')}
+        ${r.resultados.map((n, pi) => `<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><b style="width:30px" class="num">${pi + 1}°</b><select data-a="resultado" data-r="${ri}" data-p="${pi}" style="flex:1">${nombres.map((x) => `<option${x === n ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="ayuda" style="width:60px;text-align:right">+${fmt(lg.puntos[pi])}</span></div>`).join('')}
+        <div class="pago"><span>Pagaron</span><span class="paso"><button class="ic" data-a="pagaron" data-r="${ri}" data-s="-1" aria-label="Menos">−</button><b>${Number(r.pagaron) || 0}</b><button class="ic" data-a="pagaron" data-r="${ri}" data-s="1" aria-label="Más">+</button></span><span class="mu">× ${B.pesos(r.aporte != null ? r.aporte : lg.aporte)}</span><b class="num">${B.pesos((Number(r.pagaron) || 0) * (r.aporte != null ? Number(r.aporte) : Number(lg.aporte) || 0))}</b></div></div>`).join('')}
       <button class="btn2" data-a="nuevaRonda">+ Anotar una ronda a mano</button>
       <h2>Puntos por puesto</h2>
       <div class="card" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${lg.puntos.map((p, i) => `<label style="font-size:12px;color:var(--mu);text-align:center">${i + 1}°<input type="number" value="${p}" data-a="ptsLiga" data-i="${i}" style="width:100%;margin-top:4px;text-align:center;padding:8px 2px"></label>`).join('')}</div>
+      <div class="fila"><span class="t">Aporte por jugador<small>Lo pone cada jugador de la liga en cada ronda; el invitado no pone</small></span><input type="number" inputmode="numeric" step="500" min="0" value="${Number(lg.aporte) || 0}" data-a="aporteLiga" style="width:120px"></div>
       <div class="fila"><span class="t">Nombre de la liga</span><input type="text" value="${esc(lg.nombre)}" data-a="nombreLiga" style="width:55%"></div>
       <p class="ayuda">Empates: se desempata por más primeros puestos, luego más segundos, y así.</p>`;
   }
@@ -367,15 +383,15 @@
     const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
     const teclas = (act, lb) => `<div class="fila"><span class="t">${lb}<small class="tecla${cfg.teclas[act].length ? '' : ' vacia'}">${cfg.teclas[act].length ? esc(cfg.teclas[act].join(' · ').replace(/KEYCODE_/g, '')) : 'sin asignar'}</small></span>${cfg.teclas[act].length ? `<button class="ic" data-a="limpiarTecla" data-k="${act}" aria-label="Quitar">${IC.del}</button>` : ''}<button class="ic on" data-a="aprenderAct" data-k="${act}" data-e="${esc(lb)}" aria-label="Aprender">${IC.play}</button></div>`;
     return `<h1>Operador</h1>
-      <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)}</p>
-      <h2>Pantalla de la máquina</h2>
+      <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)} · Toca una sección para abrirla.</p>
+      <h2>Mostrar en la pantalla</h2>
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
-      <h2>General</h2>
+${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
       <div class="seg"><button data-a="tema" data-v="neon" class="${aj.tema !== 'tv' ? 'on' : ''}">Tema Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Tema Transmisión</button></div>
       <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
       ${selk('idioma', 'Idioma', [['es', 'Español'], ['en', 'English'], ['fr', 'Français']])}
       ${num('maxJugadores', 'Máximo de jugadores')}${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}
-      <h2>Reglas configurables</h2>
+${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y lotería')}
       ${selk('ruletaBonus', 'Ruleta de bonus', [['rana', 'Al caer en la rana'], ['nunca', 'Apagada']])}
       ${tog('ruletaRanitas', 'Ruleta de ranas pequeñas')}
       ${num('limiteBlanqueos', 'Blanqueos para descuento')}${num('puntosDescuento', 'Puntos del descuento fijo')}
@@ -387,7 +403,7 @@
       <div class="fila"><span class="t">Valores ranas pequeñas</span><input type="text" value="${esc(aj.valoresRanitas.join(','))}" data-a="lista" data-k="valoresRanitas" style="width:45%"></div>
       <div class="fila"><span class="t">Valores del descuento</span><input type="text" value="${esc(aj.valoresDescuento.join(','))}" data-a="lista" data-k="valoresDescuento" style="width:45%"></div>
       <div class="fila"><span class="t">Números de lotería</span><input type="text" value="${esc(aj.loteriaValores.join(','))}" data-a="lista" data-k="loteriaValores" style="width:45%"></div>
-      <h2>Tablero y teclas</h2>
+${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máquina')}
       <p class="ayuda">Toca ▶ y lanza una bola en ese hueco: la máquina reconoce la tecla. Para botones por combo, presiona dos huecos a la vez.</p>
       ${selk('tablero', 'Tablero de juego', [['clasico', 'Clásico'], ['rana', 'Rana']])}
       ${cfg.tablero.map((h, i) => `<div class="card" style="padding:10px"><div style="display:flex;gap:6px"><input type="text" value="${esc(h.nombre)}" data-a="hNombre" data-i="${i}" style="flex:1;min-width:0"><input type="number" value="${h.valor}" data-a="hValor" data-i="${i}" style="width:84px"></div>
@@ -397,16 +413,23 @@
       <button class="btn2" data-a="nuevoH">+ Agregar hueco</button>
       ${teclas('A', 'Botón A (moverse)')}${teclas('B', 'Botón B (cambiar)')}${teclas('START', 'Botón START')}${teclas('FIN', 'Fin de turno (bola perdida)')}
       ${selk('modoTeclado', 'Modo teclado', [['estandar', 'Estándar'], ['combos', 'Combos de huecos']])}
-      ${vActualizaciones()}
-      <h2>Máquina</h2>
+${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
+      ${vActualizaciones()}${FIN}${sec('maquina', 'Máquina', 'Publicidad, red propia y pantalla de inicio')}
       ${tog('publicidad', 'Publicidad en la pantalla de espera')}
       <button class="btn2" data-a="subirPub">${IC.file} Subir imagen o video de publicidad</button>
       <div class="seg"><button data-a="red" data-v="1">Encender red propia</button><button data-a="red" data-v="0">Apagar red propia</button></div>
       <button class="btn2" data-a="kiosco" data-v="1">Usar el juego como pantalla de inicio</button>
       <button class="btn2" data-a="kiosco" data-v="0">Quitar como pantalla de inicio</button>
       <button class="btn2 peligro" data-a="salirMaq">Cerrar el juego en la máquina</button>
-      ${N ? '<button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button>' : ''}`;
+      ${N ? '<button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button>' : ''}${FIN}`;
   }
+  // Secciones plegables del Operador: recuerdan cuáles están abiertas entre repintados
+  const abiertas = new Set();
+  const FIN = '</div></details>';
+  function sec(id, titulo, desc) {
+    return `<details class="sec" data-sec="${id}"${abiertas.has(id) ? ' open' : ''}><summary><span><b>${titulo}</b><small>${desc}</small></span><i class="flecha"></i></summary><div class="sec-c">`;
+  }
+  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches && d.matches('details[data-sec]')) { if (d.open) abiertas.add(d.dataset.sec); else abiertas.delete(d.dataset.sec); } }, true);
 
   // ------------------------------------------------------------ actualizaciones
   function textoFase(a, propia) {
@@ -459,10 +482,14 @@
       case 'tog': aj[d.k] = !aj[d.k]; guardar(); pintar(); break;
       case 'start': {
         if (!seleccion.length) { toast('Elige al menos un jugador'); break; }
+        if (arrancando) break;                 // evita doble toque: una sola partida
+        arrancando = true; setTimeout(() => { arrancando = false; }, 3000);
         if (B.WEB && !pantallaAbierta()) window.open(B.RAIZ + '/juego/', 'bolirana-juego');
         const sel = seleccion.map((id) => cfg.jugadores.find((j) => j.id === id)).filter(Boolean);
         cfg.jugadores = sel.concat(cfg.jugadores.filter((j) => !seleccion.includes(j.id)));
-        aj.nJugadores = sel.length; await guardar(true); cmd('iniciar'); toast('Partida iniciada'); break;
+        aj.nJugadores = sel.length;
+        try { await guardar(true); cmd('iniciar'); toast('Partida iniciada'); } catch (e) { arrancando = false; toast('No se pudo iniciar: revisa la conexión'); }
+        break;
       }
       case 'c': cmd(d.c); break;
       case 'abrirJuego': window.open(B.RAIZ + '/juego/', 'bolirana-juego'); break;
@@ -475,7 +502,7 @@
         abrirModal('<h3>Agregar a la partida</h3>' + fuera.map((j) => `<button class="btn2" data-a="agregarId" data-id="${esc(j.id)}">${esc(j.nombre)}</button>`).join('')); break;
       }
       case 'agregarId': cerrarModal(); cmd('agregar', { id: d.id }); break;
-      case 'terminar': if (confirm('¿Terminar la partida?')) cmd('terminar'); break;
+      case 'terminar': if (confirm('¿Terminar la partida? Se pierden los puntos de esta partida.')) cmd('terminar'); break;
       case 'revancha': cmd('revancha', { si: d.v === '1' }); break;
       // jugadores
       case 'foto': menuFoto(Number(d.i)); break;
@@ -509,9 +536,11 @@
       case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'borrarSon': if (confirm('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
       // liga
-      case 'jugarLiga': aj.tipoJuego = 'liga'; guardar(); tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); pintar(); break;
+      case 'jugarLiga': aj.tipoJuego = 'liga'; seleccion = cfg.jugadores.slice(0, Number(aj.maxJugadores) || 99).map((j) => j.id); toast('Todos marcados: quita a quien no juegue hoy'); guardar(); tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); pintar(); break;
+      case 'volPaso': { const v = Math.max(0, Math.min(1, Math.round(((Number(aj[d.k]) || 0) + Number(d.s) * 0.05) * 100) / 100)); aj[d.k] = v; const r = document.querySelector(`input[data-a="rango"][data-k="${d.k}"]`); if (r) { r.value = v; r.style.setProperty('--p', Math.round(v * 100) + '%'); } const lb = $('v-' + d.k); if (lb) lb.textContent = Math.round(v * 100) + '%'; guardar(); break; }
+      case 'pagaron': { const r = cfg.liga.rondas[d.r]; r.pagaron = Math.max(0, (Number(r.pagaron) || 0) + Number(d.s)); if (r.aporte == null) r.aporte = Number(cfg.liga.aporte) || 0; guardar(); pintar(); break; }
       case 'borrarRonda': if (confirm('¿Borrar esta ronda?')) { cfg.liga.rondas.splice(d.r, 1); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; }); guardar(); pintar(); } break;
-      case 'nuevaRonda': cfg.liga.rondas.push({ n: cfg.liga.rondas.length + 1, fecha: '', resultados: cfg.jugadores.slice(0, cfg.liga.puntos.length).map((j) => j.nombre) }); guardar(); pintar(); break;
+      case 'nuevaRonda': cfg.liga.rondas.push({ n: cfg.liga.rondas.length + 1, fecha: '', resultados: cfg.jugadores.slice(0, cfg.liga.puntos.length).map((j) => j.nombre), pagaron: cfg.jugadores.filter((j) => !j.invitado).length, aporte: Number(cfg.liga.aporte) || 0 }); guardar(); pintar(); break;
       // más
       case 'cred': api.contador(Number(d.s), false).then((c) => { cfg.contador = c; pintar(); }); break;
       case 'pant': cmd('pantalla', { nombre: d.v }); break;
@@ -536,12 +565,13 @@
     if (d.a === 'nombre') cfg.jugadores[d.i].nombre = t.value;
     else if (d.a === 'numero') aj[d.k] = Number(t.value) || 0;
     else if (d.a === 'texto') aj[d.k] = t.value;
-    else if (d.a === 'rango') aj[d.k] = Number(t.value);
+    else if (d.a === 'rango') { aj[d.k] = Number(t.value); const pc = Math.round(aj[d.k] * 100); t.style.setProperty('--p', pc + '%'); const lb = $('v-' + d.k); if (lb) lb.textContent = pc + '%'; }
     else if (d.a === 'lista') aj[d.k] = t.value.split(/[,\s]+/).map(Number).filter((x) => x > 0);
     else if (d.a === 'sala') cfg.nombreSala = t.value;
     else if (d.a === 'fecha') cfg.liga.rondas[d.r].fecha = t.value;
     else if (d.a === 'ptsLiga') cfg.liga.puntos[d.i] = Number(t.value) || 0;
     else if (d.a === 'nombreLiga') cfg.liga.nombre = t.value;
+    else if (d.a === 'aporteLiga') cfg.liga.aporte = Math.max(0, Number(t.value) || 0);
     else if (d.a === 'nombrePaq') { const id = d.id, v = t.value; clearTimeout(window.__renT); window.__renT = setTimeout(() => api.renombrarPaquete(id, v).then(() => { const p = paqs.find((x) => x.id === id); if (p) p.nombre = v; toast('Guardado', 900); }), 700); return; }
     else if (d.a === 'hNombre') cfg.tablero[d.i].nombre = t.value;
     else if (d.a === 'hValor') cfg.tablero[d.i].valor = Number(t.value) || 0;
