@@ -1,0 +1,11 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+APKs/
+COMPILAR/compilacion.log
+_to_delete/
+firma/
+GITHUB/publicar.log

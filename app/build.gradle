@@ -1,0 +1,70 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Firma fija (carpeta firma/, no se sube a GitHub). Sin ella las actualizaciones no se pueden instalar encima.
+def firma = new Properties()
+def archivoFirma = rootProject.file('firma/firma.properties')
+if (archivoFirma.exists()) archivoFirma.withInputStream { firma.load(it) }
+
+android {
+    namespace 'com.lanegra.bolirana'
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 34
+        versionCode Integer.parseInt(project.property('VERSION_CODE'))
+        versionName project.property('VERSION_NAME')
+        resValue 'string', 'repo_github', project.property('BOLIRANA_REPO')
+    }
+
+    signingConfigs {
+        propia {
+            if (archivoFirma.exists()) {
+                storeFile rootProject.file('firma/' + firma['storeFile'])
+                storePassword firma['storePassword']
+                keyAlias firma['keyAlias']
+                keyPassword firma['keyPassword']
+            }
+        }
+    }
+
+    // Dos APK por separado: la de la máquina y la del celular
+    flavorDimensions 'aparato'
+    productFlavors {
+        maquina {
+            dimension 'aparato'
+            applicationId 'com.lanegra.bolirana'
+            resValue 'string', 'app_name', 'Bolirana LaNegra'
+        }
+        control {
+            dimension 'aparato'
+            applicationId 'com.lanegra.bolirana.control'
+            resValue 'string', 'app_name', 'Bolirana Operador'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Firma propia si existe firma/firma.properties; si no, la de depuración (no sirve para actualizar).
+            signingConfig archivoFirma.exists() ? signingConfigs.propia : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    // No comprimir los audios/imágenes del juego
+    androidResources {
+        noCompress 'mp3', 'm4a', 'ogg', 'wav'
+    }
+}

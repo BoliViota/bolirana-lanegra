@@ -1,0 +1,414 @@
+/* Bolirana LaNegra — motor de sonido
+ *
+ * Capas que suenan en cada tiro:
+ *   1) VOZ BASE: canta el puntaje ("doscientos")
+ *   2) VOZ DE CELEBRACIÓN: celebra el tiro ("¡Rana! ¡Qué tiro!")
+ *   3) MÚSICA: acompaña la celebración (se puede apagar)
+ *
+ * Fuentes (se eligen desde el celular):
+ *   biblioteca  sonidos de fábrica que vienen en la APK de la máquina (algunos ya traen música)
+ *   paquete     paquete personalizado; lo que no tenga puede sonar con la biblioteca
+ *   sintetica   voz del Android + música generada
+ */
+(function () {
+  'use strict';
+  var B = window.BLBase;
+  var cfg = B.fusionar({});
+  var paquetes = {};   // id -> paquete.json
+  var android = window.AndroidBL || null;
+
+  var ctx = null;
+  function audioCtx() {
+    if (!ctx) {
+      var C = window.AudioContext || window.webkitAudioContext;
+      if (C) ctx = new C();
+    }
+    if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { } }
+    return ctx;
+  }
+
+  function txt(slot, vars) { return B.textoVoz(slot, vars, cfg.ajustes.idioma); }
+  function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // ------------------------------------------------------------ voz sintetizada (TTS)
+  var vozId = 0;
+  var pendientesVoz = {};
+  function tts(texto, tono, velocidad, volumen) {
+    return new Promise(function (resolver) {
+      if (!texto) { resolver(); return; }
+      var id = 'v' + (++vozId);
+      var listo = false;
+      function fin() { if (!listo) { listo = true; delete pendientesVoz[id]; resolver(); } }
+      pendientesVoz[id] = fin;
+      // Por si el aviso de fin nunca llega
+      setTimeout(fin, 1500 + texto.length * 110);
+      if (android && android.hablar) {
+        android.hablar(texto, id, tono || 1, velocidad || 1, volumen == null ? 1 : volumen);
+      } else if (window.speechSynthesis) {
+        var u = new SpeechSynthesisUtterance(texto);
+        u.lang = ({ es: 'es-ES', en: 'en-US', fr: 'fr-FR' })[cfg.ajustes.idioma] || 'es-ES'; u.pitch = tono || 1; u.rate = velocidad || 1; u.volume = volumen == null ? 1 : volumen;
+        u.onend = fin; u.onerror = fin;
+        speechSynthesis.speak(u);
+      } else {
+        setTimeout(fin, 600);
+      }
+    });
+  }
+  function vozFin(id) { if (pendientesVoz[id]) pendientesVoz[id](); }
+  function callarTts() {
+    if (android && android.callar) android.callar();
+    else if (window.speechSynthesis) speechSynthesis.cancel();
+    Object.keys(pendientesVoz).forEach(function (k) { pendientesVoz[k](); });
+  }
+
+  // ------------------------------------------------------------ archivos de audio
+  var clipsActivos = [];
+  function clip(url, volumen, maxMs) {
+    return new Promise(function (resolver) {
+      var a = new Audio(url);
+      a.volume = Math.max(0, Math.min(1, volumen == null ? 1 : volumen));
+      var listo = false;
+      function fin() {
+        if (listo) return; listo = true;
+        clipsActivos = clipsActivos.filter(function (x) { return x !== a; });
+        resolver();
+      }
+      a.onended = fin; a.onerror = fin;
+      a._fin = fin;
+      clipsActivos.push(a);
+      var p = a.play();
+      if (p && p.catch) p.catch(fin);
+      setTimeout(function () { try { a.pause(); } catch (e) { } fin(); }, maxMs || 20000);
+    });
+  }
+
+  function fuente() { return cfg.ajustes.fuenteSonido || 'biblioteca'; }
+  function volVoz() { return Number(cfg.ajustes.volVoz); }
+  function volMus() { return Number(cfg.ajustes.volMusica); }
+  function azar(L) { return L[Math.floor(Math.random() * L.length)]; }
+
+  /**
+   * ¿Qué archivo suena para este evento?
+   * Devuelve { url, dur, origen } o null (entonces se usa la voz sintética o el silencio).
+   * origen forzado (para probar): 'biblioteca' | 'paquete' | 'sintetica'; paqId: paquete a usar.
+   */
+  function resolver(slot, vars, origen, paqId) {
+    var f = origen || fuente();
+    if (f === 'sintetica') return null;
+    if (f === 'paquete') {
+      var paq = paquetes[paqId || cfg.ajustes.paqueteSonidos];
+      var u = B.urlPaquete(paq, slot);
+      if (u) return { url: u, dur: 0, origen: 'paquete' };
+      if (origen === 'paquete' || !cfg.ajustes.completarConBiblioteca) return null;
+    }
+    var ids = B.asignacion(cfg, slot).map(function (id) {
+      if (id === '@jugador') { var n = vars && vars.n; return n >= 1 && n <= 16 ? 'jugadores_' + n : null; }
+      return id;
+    }).filter(function (id) { return id && B.clipBiblioteca(id); });
+    if (!ids.length) return null;
+    var id = azar(ids);
+    return { url: B.urlBiblioteca(id), dur: B.clipBiblioteca(id).dur, origen: 'biblioteca' };
+  }
+
+  /** Reproduce un evento de voz. Resuelve con lo que sonó: { dur } (dur 0 = voz sintética o grabación) o null si no sonó nada. */
+  function voz(slot, vars, estilo, origen, paqId) {
+    var r = resolver(slot, vars, origen, paqId);
+    if (r) return clip(r.url, volVoz(), 16000).then(function () { return r; });
+    var f = origen || fuente();
+    // Celebraciones sin sonido asignado: en biblioteca/paquete se quedan en silencio
+    if (f !== 'sintetica' && estilo === 'cel') return Promise.resolve(null);
+    var celebra = estilo === 'cel';
+    return tts(txt(slot, vars), celebra ? 1.3 : 1.0, celebra ? 1.12 : 0.95, volVoz()).then(function () { return { dur: 0, origen: 'sintetica' }; });
+  }
+  /** Los clips largos de la biblioteca ya traen su música y su celebración. */
+  function traeMusica(r) { return r && r.origen === 'biblioteca' && r.dur >= 7; }
+
+  // ------------------------------------------------------------ música
+  var musicas = [];
+
+  /** Música incluida, generada en el momento (no usa archivos). */
+  function musicaSintetica(tipo, volumen) {
+    var c = audioCtx();
+    if (!c) return { bajar: function () { }, subir: function () { }, parar: function () { } };
+    var master = c.createGain();
+    master.gain.value = 0;
+    master.connect(c.destination);
+    master.gain.linearRampToValueAtTime(volumen * 0.5, c.currentTime + 0.08);
+
+    var ganador = tipo === 'ganador';
+    var tempo = ganador ? 132 : 150;
+    var corchea = 60 / tempo / 2;
+    // Melodía (semitonos sobre Do5) y bajo (sobre Do3)
+    var mel = ganador
+      ? [0, 4, 7, 12, null, 12, 11, 12, 14, null, 12, 7, 9, 11, 12, null]
+      : [0, 4, 7, 12, 7, 12, 16, null, 14, 12, 7, 4, 7, 12, null, null];
+    var bajo = ganador ? [0, null, 7, null, 5, null, 7, null] : [0, null, 7, null, 0, null, 7, 9];
+    var paso = 0;
+    var siguiente = c.currentTime + 0.05;
+    var activo = true;
+    var ruido = c.createBuffer(1, Math.floor(c.sampleRate * 0.08), c.sampleRate);
+    var d = ruido.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+
+    function nota(freq, t, dur, forma, vol) {
+      var o = c.createOscillator();
+      var g = c.createGain();
+      o.type = forma; o.frequency.value = freq;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + dur + 0.05);
+    }
+    function guacharaca(t, vol) {
+      var s = c.createBufferSource(); s.buffer = ruido;
+      var f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6000; f.Q.value = 1.2;
+      var g = c.createGain(); g.gain.value = vol;
+      s.connect(f); f.connect(g); g.connect(master); s.start(t);
+    }
+    function bombo(t) {
+      var o = c.createOscillator(); var g = c.createGain();
+      o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+      g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.3);
+    }
+    function programar() {
+      if (!activo) return;
+      while (siguiente < c.currentTime + 0.25) {
+        var m = mel[paso % mel.length];
+        if (m != null) {
+          var f = 523.25 * Math.pow(2, m / 12);
+          nota(f, siguiente, corchea * 1.6, 'square', 0.16);
+          nota(f * 2, siguiente, corchea * 1.2, 'triangle', 0.08);
+        }
+        var bj = bajo[paso % bajo.length];
+        if (bj != null) nota(130.81 * Math.pow(2, bj / 12), siguiente, corchea * 1.8, 'sawtooth', 0.14);
+        if (paso % 4 === 0) bombo(siguiente);
+        guacharaca(siguiente, paso % 2 ? 0.25 : 0.45);
+        siguiente += corchea;
+        paso++;
+      }
+    }
+    var timer = setInterval(programar, 60);
+    programar();
+    var h = {
+      bajar: function () { master.gain.cancelScheduledValues(c.currentTime); master.gain.linearRampToValueAtTime(volumen * 0.18, c.currentTime + 0.15); },
+      subir: function () { master.gain.cancelScheduledValues(c.currentTime); master.gain.linearRampToValueAtTime(volumen * 0.5, c.currentTime + 0.3); },
+      parar: function (ms) {
+        if (!activo) return; activo = false; clearInterval(timer);
+        var t = (ms == null ? 700 : ms) / 1000;
+        master.gain.cancelScheduledValues(c.currentTime);
+        master.gain.setValueAtTime(master.gain.value, c.currentTime);
+        master.gain.linearRampToValueAtTime(0, c.currentTime + t);
+        setTimeout(function () { try { master.disconnect(); } catch (e) { } }, t * 1000 + 300);
+        musicas = musicas.filter(function (x) { return x !== h; });
+      }
+    };
+    musicas.push(h);
+    return h;
+  }
+
+  /** Música desde archivo subido (modo personalizado). */
+  function musicaArchivo(url, volumen) {
+    var a = new Audio(url);
+    a.volume = volumen;
+    var p = a.play(); if (p && p.catch) p.catch(function () { });
+    var fade = null;
+    function rampa(destino, ms, alFinal) {
+      clearInterval(fade);
+      var ini = a.volume, pasos = Math.max(1, Math.round(ms / 40)), n = 0;
+      fade = setInterval(function () {
+        n++; a.volume = Math.max(0, Math.min(1, ini + (destino - ini) * n / pasos));
+        if (n >= pasos) { clearInterval(fade); if (alFinal) alFinal(); }
+      }, 40);
+    }
+    var h = {
+      bajar: function () { rampa(volumen * 0.35, 150); },
+      subir: function () { rampa(volumen, 300); },
+      parar: function (ms) {
+        rampa(0, ms == null ? 700 : ms, function () { try { a.pause(); } catch (e) { } });
+        musicas = musicas.filter(function (x) { return x !== h; });
+      }
+    };
+    musicas.push(h);
+    return h;
+  }
+
+  /** Música de celebración: la del paquete si la trae; si no, la generada. */
+  function musica(slot, tipo, origen, paqId) {
+    var f = origen || fuente();
+    var u = f === 'paquete' ? B.urlPaquete(paquetes[paqId || cfg.ajustes.paqueteSonidos], slot) : null;
+    return u ? musicaArchivo(u, volMus()) : musicaSintetica(tipo, volMus());
+  }
+  /** ¿Se agrega música a esta celebración? */
+  function conMusica(slot) {
+    if (!cfg.ajustes.musicaCelebracion) return false;
+    if (fuente() === 'sintetica') return true;
+    // En biblioteca los clips ya traen música; solo se agrega la del paquete si existe
+    return fuente() === 'paquete' && !!B.urlPaquete(paquetes[cfg.ajustes.paqueteSonidos], slot);
+  }
+
+  // ------------------------------------------------------------ cola de sonidos
+  var cola = [];
+  var corriendo = false;
+  function encolar(tarea) {
+    cola.push(tarea);
+    if (!corriendo) correr();
+  }
+  function correr() {
+    corriendo = true;
+    var t = cola.shift();
+    if (!t) { corriendo = false; return; }
+    Promise.resolve().then(function () { return t(cola.length); }).catch(function (e) { console.warn(e); }).then(correr);
+  }
+  function esperarLibre(maxMs) {
+    var ini = Date.now();
+    return new Promise(function (r) {
+      (function revisar() {
+        if ((!corriendo && cola.length === 0) || Date.now() - ini > maxMs) r();
+        else setTimeout(revisar, 120);
+      })();
+    });
+  }
+
+  /** ¿Qué espacio de celebración le toca a este tiro? */
+  function slotCelebracion(hueco) {
+    var porValor = 'cel_v' + hueco.valor;
+    if (fuente() === 'paquete' && B.urlPaquete(paquetes[cfg.ajustes.paqueteSonidos], porValor)) return porValor;
+    if (hueco.tipo === 'rana') return 'cel_rana';
+    if (hueco.tipo === 'botella') return 'cel_botella';
+    if (hueco.tipo === 'ranita') return 'cel_ranita';
+    if (hueco.valor >= Number(cfg.ajustes.celebrarDesde)) return 'cel_alto';
+    return null;
+  }
+
+  /** Celebración con música opcional que baja mientras habla la voz. */
+  function celebrar(slot, vars, musSlot, tipoMus, durMus) {
+    var m = conMusica(musSlot) ? musica(musSlot, tipoMus) : null;
+    if (m) m.bajar();
+    return voz(slot, vars, 'cel').then(function () {
+      if (m) { m.subir(); return esperar(durMus).then(function () { m.parar(1200); }); }
+    });
+  }
+
+  var Sonido = {
+    configurar: function (c) { cfg = c; },
+    /** Lista de paquetes de la máquina (para el paquete activo y para probar otros). */
+    paquetes: function (lista) { paquetes = {}; (lista || []).forEach(function (p) { paquetes[p.id] = p; }); },
+    desbloquear: audioCtx,
+    vozFin: vozFin,
+    esperarLibre: esperarLibre,
+
+    /** Un tiro: voz del puntaje + (celebración + música). Devuelve true si hubo celebración. */
+    tiro: function (hueco, jugador) {
+      var celSlot = slotCelebracion(hueco);
+      encolar(function (pendientes) {
+        // Si caen varias bolas seguidas, se canta solo el puntaje para no atrasarse
+        var celebra = celSlot && pendientes === 0;
+        var m = null, ini = Date.now();
+        var rPuntos = resolver('voz_v' + hueco.valor, { valor: hueco.valor });
+        if (traeMusica(rPuntos)) {
+          // El clip de fábrica ya celebra; si el paquete trae su propia celebración, también suena
+          var rCel = celebra ? resolver(celSlot, { nombre: jugador.nombre, valor: hueco.valor }) : null;
+          return clip(rPuntos.url, volVoz(), 16000).then(function () { if (rCel && rCel.origen === 'paquete') return clip(rCel.url, volVoz(), 16000); });
+        }
+        if (celebra && conMusica('mus_cel')) { m = musica('mus_cel', 'cel'); m.bajar(); }
+        var p = rPuntos ? clip(rPuntos.url, volVoz(), 16000) : voz('voz_v' + hueco.valor, { valor: hueco.valor }, 'base');
+        return p
+          .then(function () { if (celebra) return voz(celSlot, { nombre: jugador.nombre, valor: hueco.valor }, 'cel'); })
+          .then(function () {
+            if (!m) return;
+            m.subir();
+            var resta = 3200 - (Date.now() - ini);
+            return esperar(Math.max(600, resta)).then(function () { m.parar(900); });
+          });
+      });
+      return !!celSlot;
+    },
+
+    /** Cambio de turno. n = número del jugador en la partida (1…16), para la biblioteca. */
+    turno: function (jugador, n) {
+      if (!cfg.ajustes.decirTurno) return;
+      encolar(function () {
+        var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id);
+        if (nombre && fuente() !== 'sintetica') {
+          // Nombre grabado: "Turno de" (del paquete o voz) + el nombre
+          var r = fuente() === 'paquete' ? resolver('turno', {}, 'paquete') : null;
+          var antes = r ? clip(r.url, volVoz()) : tts(txt('turno', { nombre: '' }).replace(/\s+$/, ''), 1, 0.95, volVoz());
+          return antes.then(function () { return clip(nombre, volVoz()); });
+        }
+        return voz('turno', { nombre: jugador.nombre, n: n }, 'base');
+      });
+    },
+
+    inicio: function () {
+      encolar(function () { return voz('inicio', {}, 'base'); });
+    },
+
+    monona: function (jugador) {
+      encolar(function () { return celebrar('cel_monona', { nombre: jugador.nombre }, 'mus_cel', 'cel', 2500); });
+    },
+
+    ganador: function (jugador) {
+      Sonido.detenerTodo();
+      encolar(function () {
+        return esperar(400).then(function () { return celebrar('cel_ganador', { nombre: jugador.nombre }, 'mus_ganador', 'ganador', 6000); });
+      });
+    },
+
+    credito: function () {
+      var r = resolver('credito', {});
+      if (r) { clip(r.url, volVoz(), 4000); return; }
+      Sonido.efecto('credito');
+      if (fuente() === 'sintetica') encolar(function () { return voz('credito', {}, 'base'); });
+    },
+
+    /**
+     * Probar desde el celular.
+     *   origen 'biblioteca' | 'paquete' | 'sintetica' (+ paquete: id)   suena el evento con esa fuente
+     *   clip: id                                                       suena un clip de la biblioteca
+     */
+    probar: function (slot, origen, vars, paqId, clipId) {
+      Sonido.detenerTodo();
+      encolar(function () {
+        if (clipId) return B.clipBiblioteca(clipId) ? clip(B.urlBiblioteca(clipId), volVoz(), 16000) : null;
+        if (origen === 'media') { var um = B.urlMedia(cfg, slot); return um ? clip(um, volVoz(), 16000) : null; }
+        if (/^mus_/.test(slot)) {
+          var m = musica(slot, slot === 'mus_ganador' ? 'ganador' : 'cel', origen, paqId);
+          return esperar(5000).then(function () { m.parar(800); });
+        }
+        var estilo = /^cel_/.test(slot) ? 'cel' : 'base';
+        var v = vars || {}; if (v.n == null) v.n = 1; if (v.valor == null) { var mm = /^voz_v(\d+)$/.exec(slot); v.valor = mm ? mm[1] : ''; }
+        return voz(slot, v, estilo, origen, paqId);
+      });
+    },
+
+    /** Evento simple con voz (y música opcional): blanqueo, se pasó, lotería… */
+    evento: function (slot, vars, musicaExtra) {
+      encolar(function () {
+        if (musicaExtra) return celebrar(slot, vars, 'mus_cel', 'cel', 2200);
+        return voz(slot, vars, slot === 'blanqueo' ? 'cel' : 'base');
+      });
+    },
+    /** Sonido corto inmediato (crédito, menú) sin hacer cola */
+    efecto: function (tipo) {
+      if (tipo === 'menu') { var r = resolver('menu', {}); if (r) { clip(r.url, volMus() * 0.8 + 0.2, 3000); return; } }
+      var c = audioCtx(); if (!c) return;
+      var o = c.createOscillator(), g = c.createGain(); o.type = 'triangle';
+      var t = c.currentTime; var notas = tipo === 'credito' ? [988, 1319, 1760] : tipo === 'error' ? [220, 180] : [660];
+      notas.forEach(function (f, i) { o.frequency.setValueAtTime(f, t + i * 0.08); });
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25 * volMus() + 0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12 + notas.length * 0.08);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.2 + notas.length * 0.08);
+    },
+    ocupado: function () { return corriendo || cola.length > 0; },
+
+    detenerTodo: function () {
+      cola.length = 0;
+      callarTts();
+      clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
+      musicas.slice().forEach(function (m) { m.parar(200); });
+    }
+  };
+
+  window.Sonido = Sonido;
+})();

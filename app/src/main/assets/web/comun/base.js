@@ -1,0 +1,419 @@
+/* Bolirana LaNegra — base compartida por la máquina (juego) y el control (panel) */
+(function () {
+  'use strict';
+
+  var TABLEROS = {
+    clasico: [
+      { id: 'rana', nombre: 'Rana', valor: 200, tipo: 'rana', tecla: '' },
+      { id: 'botella', nombre: 'Botella', valor: 150, tipo: 'botella', tecla: '' },
+      { id: 'ranita1', nombre: 'Ranita izquierda', valor: 100, tipo: 'ranita', tecla: '' },
+      { id: 'ranita2', nombre: 'Ranita derecha', valor: 100, tipo: 'ranita', tecla: '' },
+      { id: 'h50', nombre: 'Hueco 50', valor: 50, tipo: 'hueco', tecla: '' },
+      { id: 'h40', nombre: 'Hueco 40', valor: 40, tipo: 'hueco', tecla: '' },
+      { id: 'h25', nombre: 'Hueco 25', valor: 25, tipo: 'hueco', tecla: '' },
+      { id: 'h20', nombre: 'Hueco 20', valor: 20, tipo: 'hueco', tecla: '' },
+      { id: 'h10', nombre: 'Hueco 10', valor: 10, tipo: 'hueco', tecla: '' },
+      { id: 'h5', nombre: 'Hueco 5', valor: 5, tipo: 'hueco', tecla: '' }
+    ],
+    rana: [
+      { id: 'rana', nombre: 'Rana', valor: 200, tipo: 'rana', tecla: '' },
+      { id: 'botella', nombre: 'Botella', valor: 100, tipo: 'botella', tecla: '' },
+      { id: 'h50', nombre: 'Hueco 50', valor: 50, tipo: 'hueco', tecla: '' },
+      { id: 'h40', nombre: 'Hueco 40', valor: 40, tipo: 'hueco', tecla: '' },
+      { id: 'h20', nombre: 'Hueco 20', valor: 20, tipo: 'hueco', tecla: '' },
+      { id: 'h10', nombre: 'Hueco 10', valor: 10, tipo: 'hueco', tecla: '' }
+    ]
+  };
+
+  var DEF = {
+    nombreSala: 'LaNegra',
+    jugadores: [
+      { id: 'j1', nombre: 'Brian', av: 1 }, { id: 'j2', nombre: 'Abuela', av: 2 }, { id: 'j3', nombre: 'Nadya', av: 3 },
+      { id: 'j4', nombre: 'Juan', av: 4 }, { id: 'j5', nombre: 'Caro', av: 5 }, { id: 'j6', nombre: 'Erika', av: 6 },
+      { id: 'j7', nombre: 'Luisfer', av: 7 }
+    ],
+    ajustes: {
+      tema: 'neon', idioma: 'es',
+      tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga
+      nJugadores: 2, equipos: false, nEquipos: 2, porEquipo: 2,
+      puntosMeta: 1500, foto: false, sorteoSalida: true, cambioAutomatico: true, bolasPorTurno: 6,
+      monona: '1rana',                // sin | 1rana | 2ranas | 2ranas1bot
+      efectoMonona: 'gana', bonusMonona: 500,
+      descuento: 'ruleta',            // ninguno | ruleta | puntos | cero
+      puntosDescuento: 200, limiteBlanqueos: 3,
+      ruletaBonus: 'rana',            // rana | nunca
+      ruletaRanitas: true,
+      valoresRuleta: [50, 100, 200, 180, 250, 80, 150, 120],
+      valoresRanitas: [10, 20, 30, 40, 50, 60],
+      valoresDescuento: [50, 100, 150, 200, 250, 300],
+      exactoProfesional: true,
+      loteriaValores: [150, 200, 250, 300, 350, 400], premioLoteria: 'gana', bonusLoteria: 500,
+      terminar: 'primero',            // primero | todos (Normal / Profesional / Lotería)
+      cobro: 'gratis', valorJuego: '', creditosPorPartida: 1,
+      maxJugadores: 8, puntajeMaximo: 3000, tablero: 'clasico', publicidad: false,
+      // Sonidos (se configuran solo desde el celular)
+      fuenteSonido: 'biblioteca',     // biblioteca | paquete | sintetica
+      paqueteSonidos: '',             // id del paquete personalizado activo
+      completarConBiblioteca: true,   // lo que el paquete no tenga suena con la biblioteca
+      asignacion: {},                 // evento -> clips de la biblioteca (vacío = lo de fábrica)
+      musicaCelebracion: true, celebrarDesde: 100, decirTurno: true, volVoz: 1, volMusica: 0.6,
+      modoTeclado: 'estandar'          // estandar | combos
+    },
+    tablero: JSON.parse(JSON.stringify(TABLEROS.clasico)),
+    teclas: { A: [], B: [], START: [], CREDITO: [], FIN: [] },
+    liga: {
+      nombre: 'Liga familiar',
+      puntos: [1000, 800, 600, 400, 400],
+      invitados: [],
+      rondas: [
+        { n: 1, fecha: '17 dic', resultados: ['Brian', 'Abuela', 'Nadya', 'Juan', 'Caro'] },
+        { n: 2, fecha: '', resultados: ['Nadya', 'Erika', 'Juan', 'Brian', 'Luisfer'] }
+      ]
+    },
+    contador: { creditos: 0, jugadas: 0 },
+    media: {}
+  };
+
+  var TIPOS_HUECO = [['hueco', 'Hueco'], ['rana', 'Rana'], ['ranita', 'Ranita'], ['botella', 'Botella']];
+  var N_RANAS = 19;
+
+  function clonar(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function fusionar(c) {
+    c = c || {};
+    var r = clonar(DEF);
+    if (typeof c.nombreSala === 'string') r.nombreSala = c.nombreSala;
+    if (Array.isArray(c.jugadores)) r.jugadores = c.jugadores.filter(function (j) { return j && j.id; });
+    if (c.ajustes) Object.keys(c.ajustes).forEach(function (k) { r.ajustes[k] = c.ajustes[k]; });
+    if (Array.isArray(c.tablero) && c.tablero.length) r.tablero = c.tablero.filter(function (h) { return h && h.id; });
+    if (c.teclas) Object.keys(r.teclas).forEach(function (k) { if (Array.isArray(c.teclas[k])) r.teclas[k] = c.teclas[k]; });
+    if (c.liga) Object.keys(c.liga).forEach(function (k) { r.liga[k] = c.liga[k]; });
+    if (c.contador) r.contador = c.contador;
+    if (c.media) r.media = c.media;
+    r.tablero.forEach(function (h) { h.valor = Number(h.valor) || 0; });
+    r.jugadores.forEach(function (j, i) { if (!j.av) j.av = (i % N_RANAS) + 1; });
+    return r;
+  }
+
+  // ------------------------------------------------------------------ idiomas
+  var TX = {
+    es: {
+      presiona: 'Presiona START para jugar', credito: 'o inserta un crédito', insertaCredito: 'Inserta un crédito para jugar',
+      config: 'Configuración del juego', empezar: 'Empezar', resumen: 'Resumen de la partida',
+      tipoJuego: 'Tipo de juego', nJugadores: 'N° de jugadores', jugEq: 'Jugadores / Equipos', nEquipos: 'N° de equipos', porEquipo: 'Jugadores por equipo',
+      puntosGanar: 'Puntos para ganar', foto: 'Foto para jugador', monona: 'Bonus o moñona', descuento: 'Tipo de descuento',
+      sorteo: 'Sorteo de salida', cambioAuto: 'Cambio automático de jugador',
+      normal: 'Normal', profesional: 'Profesional', campeonato: 'Campeonato', loteria: 'Lotería', liga: 'Liga por rondas',
+      jugadores: 'Jugadores', equipos: 'Equipos', si: 'Sí', no: 'No',
+      sin: 'Sin moñona', r1: '1 rana y esferas adentro', r2: '2 ranas y esferas adentro', r2b: '2 ranas + 1 botella y esferas',
+      ninguno: 'Ninguno', ruleta: 'Ruleta', puntos: 'Puntos fijos', cero: 'Volver a cero',
+      siguiente: 'Siguiente opción', cambiar: 'Cambiar valor', moverse: 'Moverse', elegir: 'Elegir', confirmar: 'Confirmar', atras: 'Atrás',
+      lanzando: 'Lanzando', faltan: 'Faltan', turno: 'Turno', ronda: 'Ronda', meta: 'Meta', esferas: 'Esferas', blanqueos: 'Blanqueos',
+      fotoJugador: 'Foto del jugador', tomarFoto: 'Tomar foto', aceptar: 'Aceptar', repetir: 'Repetir', omitir: 'Omitir',
+      sorteoSalida: 'Sorteo de salida', sorteador: 'Sorteador', salePuesto: 'Sale en el puesto', sorteoEquipos: 'Sorteo de equipos',
+      equipo: 'Equipo', menu: 'Menú', continuar: 'Continuar', agregar: 'Agregar jugador', pasarTurno: 'Pasar turno', deshacer: 'Deshacer última bola',
+      terminarJuego: 'Terminar juego', chicoTerminado: '¡Chico terminado!', revancha: '¿Revancha?', ganador: '¡Ganador!', perdiste: 'Perdiste',
+      rana: '¡Rana!', botella: '¡Botella!', ranita: '¡Ranita!', queTiro: '¡Qué tiro!', mononaT: '¡Moñona!', sePaso: '¡Se pasó!', blanqueo: 'Blanqueo',
+      ruletaBonus: 'Ruleta de bonus', ruletaRanitas: 'Ruleta de ranas pequeñas', ruletaDescuento: 'Ruleta de descuento', resultado: 'Resultado',
+      operador: 'Menú del operador', creditos: 'Créditos', modo: 'Modo', gratis: 'Gratis', cobrando: 'Cobrando',
+      ligaT: 'Tabla de la liga', invitado: 'Invitado', noSuma: 'No suma', lugar: 'Lugar', rondas: 'Rondas', primeros: '1° lugar',
+      puesto: 'Puesto', controlCel: 'Control desde el celular', tambienCel: 'También desde el celular', loteriaNum: 'Número de lotería',
+      ganaLoteria: '¡Ganó la lotería!', sinCreditos: 'Sin créditos', esperando: 'Esperando…'
+    },
+    en: {
+      presiona: 'Press START to play', credito: 'or insert a credit', insertaCredito: 'Insert a credit to play',
+      config: 'Game setup', empezar: 'Start', resumen: 'Game summary',
+      tipoJuego: 'Game type', nJugadores: 'Players', jugEq: 'Players / Teams', nEquipos: 'Teams', porEquipo: 'Players per team',
+      puntosGanar: 'Points to win', foto: 'Player photo', monona: 'Bonus or moñona', descuento: 'Penalty type',
+      sorteo: 'Starting draw', cambioAuto: 'Automatic player change',
+      normal: 'Normal', profesional: 'Professional', campeonato: 'Championship', loteria: 'Lottery', liga: 'Round league',
+      jugadores: 'Players', equipos: 'Teams', si: 'Yes', no: 'No',
+      sin: 'No moñona', r1: '1 frog, all balls in', r2: '2 frogs, all balls in', r2b: '2 frogs + 1 bottle, all in',
+      ninguno: 'None', ruleta: 'Wheel', puntos: 'Fixed points', cero: 'Back to zero',
+      siguiente: 'Next option', cambiar: 'Change value', moverse: 'Move', elegir: 'Select', confirmar: 'Confirm', atras: 'Back',
+      lanzando: 'Throwing', faltan: 'To go', turno: 'Turn', ronda: 'Round', meta: 'Goal', esferas: 'Balls', blanqueos: 'Blanks',
+      fotoJugador: 'Player photo', tomarFoto: 'Take photo', aceptar: 'Accept', repetir: 'Retake', omitir: 'Skip',
+      sorteoSalida: 'Starting draw', sorteador: 'Draw', salePuesto: 'Starts in position', sorteoEquipos: 'Team draw',
+      equipo: 'Team', menu: 'Menu', continuar: 'Continue', agregar: 'Add player', pasarTurno: 'Next turn', deshacer: 'Undo last ball',
+      terminarJuego: 'End game', chicoTerminado: 'Game over!', revancha: 'Rematch?', ganador: 'Winner!', perdiste: 'You lost',
+      rana: 'Frog!', botella: 'Bottle!', ranita: 'Little frog!', queTiro: 'Great shot!', mononaT: 'Moñona!', sePaso: 'Over the goal!', blanqueo: 'Blank',
+      ruletaBonus: 'Bonus wheel', ruletaRanitas: 'Little frogs wheel', ruletaDescuento: 'Penalty wheel', resultado: 'Result',
+      operador: 'Operator menu', creditos: 'Credits', modo: 'Mode', gratis: 'Free', cobrando: 'Paid',
+      ligaT: 'League table', invitado: 'Guest', noSuma: 'No points', lugar: 'Place', rondas: 'Rounds', primeros: '1st places',
+      puesto: 'Place', controlCel: 'Phone control', tambienCel: 'Also from your phone', loteriaNum: 'Lottery number',
+      ganaLoteria: 'Lottery won!', sinCreditos: 'No credits', esperando: 'Waiting…'
+    },
+    fr: {
+      presiona: 'Appuyez sur START pour jouer', credito: 'ou insérez un crédit', insertaCredito: 'Insérez un crédit pour jouer',
+      config: 'Configuration du jeu', empezar: 'Commencer', resumen: 'Résumé de la partie',
+      tipoJuego: 'Type de jeu', nJugadores: 'Joueurs', jugEq: 'Joueurs / Équipes', nEquipos: 'Équipes', porEquipo: 'Joueurs par équipe',
+      puntosGanar: 'Points pour gagner', foto: 'Photo du joueur', monona: 'Bonus ou moñona', descuento: 'Type de pénalité',
+      sorteo: 'Tirage de départ', cambioAuto: 'Changement automatique',
+      normal: 'Normal', profesional: 'Professionnel', campeonato: 'Championnat', loteria: 'Loterie', liga: 'Ligue par manches',
+      jugadores: 'Joueurs', equipos: 'Équipes', si: 'Oui', no: 'Non',
+      sin: 'Sans moñona', r1: '1 grenouille, boules dedans', r2: '2 grenouilles, boules dedans', r2b: '2 grenouilles + 1 bouteille',
+      ninguno: 'Aucun', ruleta: 'Roue', puntos: 'Points fixes', cero: 'Retour à zéro',
+      siguiente: 'Option suivante', cambiar: 'Changer', moverse: 'Déplacer', elegir: 'Choisir', confirmar: 'Confirmer', atras: 'Retour',
+      lanzando: 'Au lancer', faltan: 'Reste', turno: 'Tour', ronda: 'Manche', meta: 'Objectif', esferas: 'Boules', blanqueos: 'Blancs',
+      fotoJugador: 'Photo du joueur', tomarFoto: 'Prendre la photo', aceptar: 'Accepter', repetir: 'Reprendre', omitir: 'Passer',
+      sorteoSalida: 'Tirage de départ', sorteador: 'Tirage', salePuesto: 'Part en position', sorteoEquipos: 'Tirage des équipes',
+      equipo: 'Équipe', menu: 'Menu', continuar: 'Continuer', agregar: 'Ajouter un joueur', pasarTurno: 'Tour suivant', deshacer: 'Annuler la dernière boule',
+      terminarJuego: 'Terminer', chicoTerminado: 'Partie terminée !', revancha: 'Revanche ?', ganador: 'Gagnant !', perdiste: 'Perdu',
+      rana: 'Grenouille !', botella: 'Bouteille !', ranita: 'Petite grenouille !', queTiro: 'Beau tir !', mononaT: 'Moñona !', sePaso: 'Dépassé !', blanqueo: 'Blanc',
+      ruletaBonus: 'Roue bonus', ruletaRanitas: 'Roue petites grenouilles', ruletaDescuento: 'Roue de pénalité', resultado: 'Résultat',
+      operador: 'Menu opérateur', creditos: 'Crédits', modo: 'Mode', gratis: 'Gratuit', cobrando: 'Payant',
+      ligaT: 'Classement de la ligue', invitado: 'Invité', noSuma: 'Sans points', lugar: 'Place', rondas: 'Manches', primeros: '1res places',
+      puesto: 'Place', controlCel: 'Contrôle depuis le téléphone', tambienCel: 'Aussi depuis le téléphone', loteriaNum: 'Numéro de loterie',
+      ganaLoteria: 'Loterie gagnée !', sinCreditos: 'Pas de crédits', esperando: 'En attente…'
+    }
+  };
+  function textos(idioma) { return TX[idioma] || TX.es; }
+
+  // Textos de la voz por defecto
+  var VOZ = {
+    es: { cel_rana: '¡Rana! ¡Qué tiro tan bonito!', cel_botella: '¡Botella! ¡Eso es puntería!', cel_ranita: '¡Ranita!', cel_alto: '¡Uy, qué tiro!',
+          cel_monona: '¡Moñona! ¡Moñona!', cel_ganador: '¡Tenemos ganador! ¡Felicitaciones, {nombre}!', turno: 'Turno de {nombre}',
+          blanqueo: 'Blanqueo', se_paso: '¡Se pasó!', loteria: '¡Ganó la lotería!', credito: 'Crédito', inicio: '¿Preparados? ¡A jugar!' },
+    en: { cel_rana: 'Frog! What a shot!', cel_botella: 'Bottle! Nice aim!', cel_ranita: 'Little frog!', cel_alto: 'Great shot!',
+          cel_monona: 'Moñona! Moñona!', cel_ganador: 'We have a winner! Congratulations, {nombre}!', turno: '{nombre}, your turn',
+          blanqueo: 'Blank', se_paso: 'Over the goal!', loteria: 'Lottery won!', credito: 'Credit', inicio: 'Ready? Let\'s play!' },
+    fr: { cel_rana: 'Grenouille ! Quel tir !', cel_botella: 'Bouteille ! Bien visé !', cel_ranita: 'Petite grenouille !', cel_alto: 'Beau tir !',
+          cel_monona: 'Moñona ! Moñona !', cel_ganador: 'Nous avons un gagnant ! Bravo, {nombre} !', turno: 'Au tour de {nombre}',
+          blanqueo: 'Blanc', se_paso: 'Dépassé !', loteria: 'Loterie gagnée !', credito: 'Crédit', inicio: 'Prêts ? On joue !' }
+  };
+
+  // ------------------------------------------------------------------ biblioteca preestablecida
+  // Sonidos de fábrica. Vienen dentro de la APK de la máquina (sonidos/biblioteca/<id>.m4a).
+  var BIBLIOTECA = [
+    { id: 'puntos_20', cat: 'puntos', nombre: '20 puntos', dur: 12.0 },
+    { id: 'puntos_25', cat: 'puntos', nombre: '25 puntos', dur: 1.2 },
+    { id: 'puntos_40', cat: 'puntos', nombre: '40 puntos', dur: 12.0 },
+    { id: 'puntos_50', cat: 'puntos', nombre: '50 puntos', dur: 1.1 },
+    { id: 'puntos_100', cat: 'puntos', nombre: '100 puntos', dur: 1.8 },
+    { id: 'puntos_150', cat: 'puntos', nombre: '150 puntos', dur: 14.0 },
+    { id: 'puntos_200', cat: 'puntos', nombre: '200 puntos', dur: 14.0 },
+    { id: 'rana_1', cat: 'rana', nombre: 'Rana 1', dur: 4.7 },
+    { id: 'rana_2', cat: 'rana', nombre: 'Rana 2', dur: 7.3 },
+    { id: 'rana_3', cat: 'rana', nombre: 'Rana 3', dur: 4.2 },
+    { id: 'ranita_1', cat: 'ranita', nombre: 'Ranita 1', dur: 4.4 },
+    { id: 'ranita_2', cat: 'ranita', nombre: 'Ranita 2', dur: 3.7 },
+    { id: 'ganador_1', cat: 'ganador', nombre: 'Ganador 1', dur: 7.6 },
+    { id: 'ganador_2', cat: 'ganador', nombre: 'Ganador 2', dur: 5.0 },
+    { id: 'ganador_3', cat: 'ganador', nombre: 'Ganador 3', dur: 5.4 },
+    { id: 'ganador_4', cat: 'ganador', nombre: 'Ganador 4', dur: 5.5 },
+    { id: 'ganador_5', cat: 'ganador', nombre: 'Ganador 5', dur: 5.5 },
+    { id: 'blanqueo_1', cat: 'blanqueo', nombre: 'Blanqueo 1', dur: 7.7 },
+    { id: 'blanqueo_2', cat: 'blanqueo', nombre: 'Blanqueo 2', dur: 6.4 },
+    { id: 'blanqueo_3', cat: 'blanqueo', nombre: 'Blanqueo 3', dur: 5.4 },
+    { id: 'blanqueo_4', cat: 'blanqueo', nombre: 'Blanqueo 4', dur: 5.1 },
+    { id: 'jugadores_1', cat: 'jugadores', nombre: 'Jugador 1', dur: 5.4 },
+    { id: 'jugadores_2', cat: 'jugadores', nombre: 'Jugador 2', dur: 4.4 },
+    { id: 'jugadores_3', cat: 'jugadores', nombre: 'Jugador 3', dur: 5.7 },
+    { id: 'jugadores_4', cat: 'jugadores', nombre: 'Jugador 4', dur: 5.1 },
+    { id: 'jugadores_5', cat: 'jugadores', nombre: 'Jugador 5', dur: 6.4 },
+    { id: 'jugadores_6', cat: 'jugadores', nombre: 'Jugador 6', dur: 5.7 },
+    { id: 'jugadores_7', cat: 'jugadores', nombre: 'Jugador 7', dur: 5.8 },
+    { id: 'jugadores_8', cat: 'jugadores', nombre: 'Jugador 8', dur: 5.6 },
+    { id: 'jugadores_9', cat: 'jugadores', nombre: 'Jugador 9', dur: 5.4 },
+    { id: 'jugadores_10', cat: 'jugadores', nombre: 'Jugador 10', dur: 5.9 },
+    { id: 'jugadores_11', cat: 'jugadores', nombre: 'Jugador 11', dur: 4.4 },
+    { id: 'jugadores_12', cat: 'jugadores', nombre: 'Jugador 12', dur: 5.6 },
+    { id: 'jugadores_13', cat: 'jugadores', nombre: 'Jugador 13', dur: 6.7 },
+    { id: 'jugadores_14', cat: 'jugadores', nombre: 'Jugador 14', dur: 6.3 },
+    { id: 'jugadores_15', cat: 'jugadores', nombre: 'Jugador 15', dur: 6.2 },
+    { id: 'jugadores_16', cat: 'jugadores', nombre: 'Jugador 16', dur: 5.8 },
+    { id: 'preparados_1', cat: 'preparados', nombre: '¿Preparados?', dur: 7.9 },
+    { id: 'creditos_credito', cat: 'creditos', nombre: 'Crédito', dur: 0.9 },
+    { id: 'menu_efectomenu', cat: 'menu', nombre: 'Efecto de menú', dur: 0.9 }
+  ];
+  var CATEGORIAS = { puntos: 'Puntos', rana: 'Rana', ranita: 'Ranita', ganador: 'Ganador', blanqueo: 'Blanqueo', jugadores: 'Turno de jugador', preparados: 'Inicio de partida', creditos: 'Crédito', menu: 'Menú' };
+  function clipBiblioteca(id) { for (var i = 0; i < BIBLIOTECA.length; i++) if (BIBLIOTECA[i].id === id) return BIBLIOTECA[i]; return null; }
+  function urlBiblioteca(id) { return RAIZ + '/sonidos/biblioteca/' + id + '.m4a'; }
+  function deCategoria(c) { return BIBLIOTECA.filter(function (x) { return x.cat === c; }).map(function (x) { return x.id; }); }
+  /** Clips de fábrica para cada evento. '@jugador' = el aviso del número del jugador que lanza. */
+  function asignacionFabrica(slot) {
+    var m = /^voz_v(\d+)$/.exec(slot);
+    if (m) return clipBiblioteca('puntos_' + m[1]) ? ['puntos_' + m[1]] : [];
+    switch (slot) {
+      case 'cel_rana': return deCategoria('rana');
+      case 'cel_ranita': return deCategoria('ranita');
+      case 'cel_monona': return deCategoria('rana');
+      case 'cel_ganador': return deCategoria('ganador');
+      case 'blanqueo': return deCategoria('blanqueo');
+      case 'turno': return ['@jugador'];
+      case 'inicio': return ['preparados_1'];
+      case 'credito': return ['creditos_credito'];
+      case 'menu': return ['menu_efectomenu'];
+      default: return [];
+    }
+  }
+  function asignacion(cfg, slot) {
+    var a = cfg.ajustes.asignacion && cfg.ajustes.asignacion[slot];
+    return Array.isArray(a) ? a : asignacionFabrica(slot);
+  }
+
+  function rellenar(t, v) { return String(t).replace(/\{(\w+)\}/g, function (_, k) { return v && v[k] != null ? v[k] : ''; }); }
+
+  function textoVoz(slot, vars, idioma) {
+    var V = VOZ[idioma] || VOZ.es;
+    var m = /^voz_v(\d+)$/.exec(slot); if (m) return m[1];
+    if (/^cel_v\d+$/.test(slot)) return V.cel_alto;
+    if (/^nombre_/.test(slot)) return vars && vars.nombre || '';
+    return rellenar(V[slot] || '', vars);
+  }
+
+  function valoresUnicos(cfg) {
+    var s = {}; cfg.tablero.forEach(function (h) { s[h.valor] = 1; });
+    return Object.keys(s).map(Number).sort(function (a, b) { return b - a; });
+  }
+
+  /** Espacios de sonido que se pueden grabar */
+  function slots(cfg) {
+    var L = [];
+    valoresUnicos(cfg).forEach(function (v) {
+      L.push({ slot: 'voz_v' + v, grupo: 'voz', etiqueta: v + ' puntos', detalle: cfg.tablero.filter(function (h) { return h.valor === v; }).map(function (h) { return h.nombre; }).join(', ') });
+    });
+    [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador'],
+     ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería'], ['credito', 'Crédito']]
+      .forEach(function (x) { L.push({ slot: x[0], grupo: 'cel', etiqueta: x[1] }); });
+    valoresUnicos(cfg).forEach(function (v) { L.push({ slot: 'cel_v' + v, grupo: 'celv', etiqueta: 'Celebración de ' + v, opcional: true }); });
+    L.push({ slot: 'mus_cel', grupo: 'mus', etiqueta: 'Música de celebración', musica: true });
+    L.push({ slot: 'mus_ganador', grupo: 'mus', etiqueta: 'Música del ganador', musica: true });
+    return L;
+  }
+
+  // ------------------------------------------------------------------ liga
+  /** Tabla general: suma puntos por puesto, desempata por más 1°, luego más 2°… */
+  function tablaLiga(liga) {
+    var P = liga.puntos || [1000, 800, 600, 400, 400];
+    var t = {};
+    (liga.rondas || []).forEach(function (r) {
+      (r.resultados || []).forEach(function (n, i) {
+        if (i >= P.length) return;
+        if (!t[n]) t[n] = { nombre: n, puntos: 0, pos: P.map(function () { return 0; }), rondas: 0 };
+        t[n].puntos += P[i]; t[n].pos[i]++; t[n].rondas++;
+      });
+    });
+    function cmp(a, b) {
+      if (b.puntos !== a.puntos) return b.puntos - a.puntos;
+      for (var i = 0; i < a.pos.length; i++) if (b.pos[i] !== a.pos[i]) return b.pos[i] - a.pos[i];
+      return 0;
+    }
+    var L = Object.keys(t).map(function (k) { return t[k]; }).sort(cmp);
+    var lugar = 0;
+    L.forEach(function (x, i) { if (i === 0 || cmp(L[i - 1], x) !== 0) lugar = i + 1; x.lugar = lugar; });
+    L.forEach(function (x) { x.empate = L.filter(function (y) { return y.lugar === x.lugar; }).length > 1; });
+    return L;
+  }
+
+  // ------------------------------------------------------------------ comunicación
+  // En el celular (app de control) las peticiones pasan por el puente nativo (WiFi o Bluetooth).
+  var pendientes = {}, nPet = 0;
+  window.__nativoRespuesta = function (id, estado, tipo, b64) {
+    var p = pendientes[id]; if (!p) return; delete pendientes[id];
+    p({ estado: estado, tipo: tipo || '', b64: b64 || '' });
+  };
+  function b64aBytes(b64) { var s = atob(b64 || ''); var u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function bytesAb64(buf) {
+    var u = new Uint8Array(buf), s = '', CH = 0x8000;
+    for (var i = 0; i < u.length; i += CH) s += String.fromCharCode.apply(null, u.subarray(i, i + CH));
+    return btoa(s);
+  }
+  function nativo() { return window.Nativo && window.Nativo.pedir ? window.Nativo : null; }
+
+  // Raíz del sitio: '' en la máquina; '/repositorio' en la versión web de GitHub Pages
+  var RAIZ = (function () {
+    if (window.Nativo || !/^https?:/.test(location.protocol)) return '';
+    var m = /^(.*?)\/(juego|panel)\//.exec(location.pathname);
+    return m ? m[1] : '';
+  })();
+  // Versión web (GitHub Pages): un service worker hace de máquina dentro del navegador
+  var WEB = false;
+  try { WEB = !window.Nativo && (/github\.io$/.test(location.hostname) || /[?&]web\b/.test(location.search) || localStorage.getItem('blweb') === '1'); if (WEB) localStorage.setItem('blweb', '1'); } catch (e) { }
+  if (WEB && 'serviceWorker' in navigator) {
+    var recargado = false;
+    navigator.serviceWorker.register(RAIZ + '/sw.js', { scope: RAIZ + '/' }).then(function () { return navigator.serviceWorker.ready; }).then(function () {
+      if (!navigator.serviceWorker.controller && !recargado) { recargado = true; location.reload(); }
+    }).catch(function (e) { console.warn('Sin service worker', e); });
+  }
+  var api = {
+    base: RAIZ,
+    pedir: function (metodo, ruta, cuerpo, tipo) {
+      var N = nativo();
+      if (N) {
+        var prep = cuerpo == null ? Promise.resolve('') :
+          (cuerpo instanceof Blob ? cuerpo.arrayBuffer().then(bytesAb64) :
+            Promise.resolve(btoa(unescape(encodeURIComponent(typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo))))));
+        return prep.then(function (b64) {
+          return new Promise(function (ok, mal) {
+            var id = 'p' + (++nPet);
+            var t = setTimeout(function () { delete pendientes[id]; mal(new Error('tiempo agotado')); }, 30000);
+            pendientes[id] = function (r) { clearTimeout(t); if (r.estado >= 200 && r.estado < 300) ok(r); else mal(new Error('HTTP ' + r.estado)); };
+            N.pedir(id, metodo, ruta, b64, tipo || (cuerpo instanceof Blob ? (cuerpo.type || 'application/octet-stream') : 'application/json'));
+          });
+        });
+      }
+      var op = { method: metodo, cache: 'no-store' };
+      if (cuerpo != null) { op.body = (typeof cuerpo === 'string' || cuerpo instanceof Blob) ? cuerpo : JSON.stringify(cuerpo); op.headers = { 'Content-Type': tipo || 'application/json' }; }
+      return fetch(this.base + ruta, op).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer().then(function (ab) { return { estado: r.status, tipo: r.headers.get('Content-Type') || '', ab: ab }; });
+      });
+    },
+    json: function (r) {
+      var txt = r.ab ? new TextDecoder('utf-8').decode(r.ab) : decodeURIComponent(escape(atob(r.b64 || '')));
+      return txt ? JSON.parse(txt) : {};
+    },
+    get: function (ruta) { var s = this; return this.pedir('GET', ruta).then(function (r) { return s.json(r); }); },
+    post: function (ruta, cuerpo, tipo) { var s = this; return this.pedir('POST', ruta, cuerpo == null ? '{}' : cuerpo, tipo).then(function (r) { return s.json(r); }); },
+    config: function () { return this.get('/api/config').then(fusionar); },
+    guardar: function (cfg) { var c = clonar(cfg); delete c.media; delete c.contador; return this.post('/api/config', c); },
+    cmd: function (accion, datos) { var o = { accion: accion }; if (datos) Object.keys(datos).forEach(function (k) { o[k] = datos[k]; }); return this.post('/api/cmd', o); },
+    subir: function (slot, blob, ext) { return this.post('/api/subir?slot=' + encodeURIComponent(slot) + '&ext=' + encodeURIComponent(ext), blob, blob.type || 'application/octet-stream'); },
+    borrar: function (slot) { return this.post('/api/borrar?slot=' + encodeURIComponent(slot), '{}'); },
+    // Paquetes de sonidos personalizados
+    paquetes: function () { return this.get('/api/paquetes'); },
+    crearPaquete: function (nombre) { return this.post('/api/paquetes/crear', { nombre: nombre }); },
+    renombrarPaquete: function (id, nombre) { return this.post('/api/paquetes/renombrar', { id: id, nombre: nombre }); },
+    borrarPaquete: function (id) { return this.post('/api/paquetes/borrar?id=' + encodeURIComponent(id), '{}'); },
+    subirAPaquete: function (id, slot, blob, ext) { return this.post('/api/subir?paquete=' + encodeURIComponent(id) + '&slot=' + encodeURIComponent(slot) + '&ext=' + encodeURIComponent(ext), blob, blob.type || 'application/octet-stream'); },
+    borrarDePaquete: function (id, slot) { return this.post('/api/borrar?paquete=' + encodeURIComponent(id) + '&slot=' + encodeURIComponent(slot), '{}'); },
+    exportarPaquete: function (id) {
+      return this.pedir('GET', '/api/paquetes/exportar?id=' + encodeURIComponent(id)).then(function (r) {
+        return r.ab ? new Uint8Array(r.ab) : b64aBytes(r.b64);
+      });
+    },
+    importarPaquete: function (blob) { return this.post('/api/paquetes/importar', blob, 'application/zip'); },
+    contador: function (delta, jugada) { return this.post('/api/contador', { delta: delta || 0, jugada: !!jugada }); },
+    ronda: function (r) { return this.post('/api/liga/ronda', r); },
+    /** URL lista para <img>/<audio>. En el celular nativo descarga por el puente y devuelve una URL blob. */
+    _cache: {},
+    medio: function (ruta) {
+      if (!nativo()) return Promise.resolve(ruta.indexOf(RAIZ + '/') === 0 && RAIZ ? ruta : this.base + ruta);
+      var s = this; if (s._cache[ruta]) return Promise.resolve(s._cache[ruta]);
+      return this.pedir('GET', ruta).then(function (r) {
+        var u = URL.createObjectURL(new Blob([b64aBytes(r.b64)], { type: r.tipo }));
+        s._cache[ruta] = u; return u;
+      });
+    }
+  };
+
+  function urlMedia(cfg, slot) { var f = cfg.media && cfg.media[slot]; return f ? RAIZ + '/media/' + f : null; }
+  function urlPaquete(paq, slot) { var f = paq && paq.sonidos && paq.sonidos[slot]; return f ? RAIZ + '/media/paquetes/' + paq.id + '/' + f : null; }
+  /** Foto del jugador: la suya o la rana por defecto */
+  function fotoJugador(cfg, j, raiz) {
+    var u = urlMedia(cfg, 'foto_' + j.id);
+    if (u) return { url: u, remota: true };
+    return { url: (raiz == null ? RAIZ + '/' : raiz) + 'img/ranas/' + (((Number(j.av) || 1) - 1) % N_RANAS + 1) + '.jpg', remota: false };
+  }
+
+  window.BLBase = {
+    DEF: DEF, TABLEROS: TABLEROS, TIPOS_HUECO: TIPOS_HUECO, N_RANAS: N_RANAS, TX: TX,
+    clonar: clonar, fusionar: fusionar, textos: textos, textoVoz: textoVoz, rellenar: rellenar,
+    valoresUnicos: valoresUnicos, slots: slots, tablaLiga: tablaLiga, api: api, urlMedia: urlMedia, fotoJugador: fotoJugador,
+    RAIZ: RAIZ, WEB: WEB,
+    BIBLIOTECA: BIBLIOTECA, CATEGORIAS: CATEGORIAS, clipBiblioteca: clipBiblioteca, urlBiblioteca: urlBiblioteca,
+    asignacion: asignacion, asignacionFabrica: asignacionFabrica, urlPaquete: urlPaquete,
+    b64aBytes: b64aBytes, bytesAb64: bytesAb64
+  };
+})();

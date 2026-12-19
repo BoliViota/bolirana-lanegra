@@ -1,0 +1,94 @@
+# Publica Bolirana LaNegra cada vez que se sube un cambio a main:
+#  1) La versión web en GitHub Pages (juego + panel en el navegador).
+#  2) Si VERSION_NAME de gradle.properties es nueva, compila las dos APK firmadas y crea el Release
+#     con Bolirana-Maquina.apk, Bolirana-Operador.apk y version.json. Las apps lo detectan solas
+#     y muestran "Actualización disponible".
+# Necesita los secretos FIRMA_JKS (keystore en base64) y FIRMA_CLAVE, y Pages con fuente "GitHub Actions".
+name: Publicar
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Armar el sitio
+        run: |
+          mkdir -p sitio
+          cp -r app/src/main/assets/web/* sitio/
+          cp -r app/src/maquina/assets/web/* sitio/
+          cp -r web/* sitio/
+          touch sitio/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  apks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ¿Hay versión nueva?
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOMBRE=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          CODIGO=$(grep '^VERSION_CODE=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          echo "nombre=$NOMBRE" >> $GITHUB_OUTPUT
+          echo "codigo=$CODIGO" >> $GITHUB_OUTPUT
+          if gh release view "v$NOMBRE" >/dev/null 2>&1; then echo "nueva=no" >> $GITHUB_OUTPUT; echo "La versión $NOMBRE ya está publicada."; else echo "nueva=si" >> $GITHUB_OUTPUT; fi
+      - name: Firma
+        if: steps.ver.outputs.nueva == 'si'
+        env:
+          FIRMA_JKS: ${{ secrets.FIRMA_JKS }}
+          FIRMA_CLAVE: ${{ secrets.FIRMA_CLAVE }}
+        run: |
+          if [ -z "$FIRMA_JKS" ] || [ -z "$FIRMA_CLAVE" ]; then
+            echo "::error::Faltan los secretos FIRMA_JKS y FIRMA_CLAVE (Settings > Secrets and variables > Actions)."; exit 1
+          fi
+          mkdir -p firma
+          echo "$FIRMA_JKS" | base64 -d > firma/bolirana.jks
+          printf 'storeFile=bolirana.jks\nstorePassword=%s\nkeyAlias=bolirana\nkeyPassword=%s\n' "$FIRMA_CLAVE" "$FIRMA_CLAVE" > firma/firma.properties
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.nueva == 'si'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        if: steps.ver.outputs.nueva == 'si'
+      - name: Compilar las dos APK
+        if: steps.ver.outputs.nueva == 'si'
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -PBOLIRANA_REPO=${{ github.repository }} assembleMaquinaRelease assembleControlRelease
+          mkdir -p salida
+          cp app/build/outputs/apk/maquina/release/app-maquina-release.apk salida/Bolirana-Maquina.apk
+          cp app/build/outputs/apk/control/release/app-control-release.apk salida/Bolirana-Operador.apk
+          NOTAS=$(git log -1 --pretty=%B | head -c 1500)
+          python3 -c "import json,sys; json.dump({'versionCode': int(sys.argv[1]), 'versionName': sys.argv[2], 'notas': sys.argv[3]}, open('salida/version.json','w'), ensure_ascii=False)" "${{ steps.ver.outputs.codigo }}" "${{ steps.ver.outputs.nombre }}" "$NOTAS"
+      - name: Crear el Release
+        if: steps.ver.outputs.nueva == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.ver.outputs.nombre }}" salida/* \
+            --title "Bolirana LaNegra ${{ steps.ver.outputs.nombre }}" \
+            --notes "$(git log -1 --pretty=%B)"

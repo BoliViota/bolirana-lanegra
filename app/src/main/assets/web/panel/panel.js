@@ -1,0 +1,606 @@
+/* Bolirana LaNegra — control desde el celular */
+(function () {
+  'use strict';
+  const B = window.BLBase, api = B.api, N = window.Nativo || null;
+  const $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => Number(n || 0).toLocaleString('es-CO');
+  const IC = {
+    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg>',
+    cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
+    file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
+    skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',
+    pm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 8h6M8 5v6M13 16h6"/><path d="M19 5L5 19"/></svg>',
+    wheel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>',
+    cel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
+    rana: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M4 14c2 5 14 5 16 0"/></svg>'
+  };
+
+  let cfg = B.fusionar({});
+  let estado = {};
+  let tab = 'juego';
+  let conectado = !N;               // en el navegador de la máquina ya está conectado
+  let conexion = { tipo: N ? '' : 'wifi', nombre: '' };
+  let vistaConexion = N ? 'wifi' : null;
+  let encontradas = [];
+  let seleccion = null;             // ids que juegan la próxima partida
+  let actuCel = { fase: '' };       // actualización de la app del celular
+  let infoMaq = null;               // versión de la máquina
+
+  // ------------------------------------------------------------ utilidades
+  let toastT = null;
+  function toast(t, ms) { const el = $('toast'); el.textContent = t; el.classList.remove('oculto'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('oculto'), ms || 2200); }
+  let guardarT = null;
+  function guardar(ya) {
+    clearTimeout(guardarT);
+    const f = () => api.guardar(cfg).then(() => toast('Guardado', 900)).catch(() => toast('No se pudo guardar'));
+    if (ya) return f(); guardarT = setTimeout(f, 650);
+  }
+  function cmd(a, d) { return api.cmd(a, d).catch(() => toast('Sin conexión con la máquina')); }
+  async function recargar() { try { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); } catch (e) { } }
+  function aplicarTema() { document.body.className = cfg.ajustes.tema === 'tv' ? 'tema-tv' : 'tema-neon'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
+  function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
+  function img(j) {
+    const f = B.fotoJugador(cfg, j, '../');
+    return f.remota ? `<img data-remota="${esc(f.url)}" alt="">` : `<img src="${esc(f.url)}" alt="">`;
+  }
+  function cargarImgs() {
+    document.querySelectorAll('img[data-remota]').forEach((el) => {
+      const r = el.getAttribute('data-remota'); el.removeAttribute('data-remota');
+      api.medio(r).then((u) => { el.src = u; }).catch(() => { });
+    });
+  }
+  function elegirArchivo(accept, cb, capture) {
+    const inp = $('archivo'); inp.value = ''; inp.accept = accept;
+    if (capture) inp.setAttribute('capture', capture); else inp.removeAttribute('capture');
+    inp.onchange = () => { if (inp.files && inp.files[0]) cb(inp.files[0]); };
+    inp.click();
+  }
+  function ext(file) {
+    const m = /\.([a-z0-9]{1,5})$/i.exec(file.name || ''); if (m) return m[1].toLowerCase();
+    const t = file.type || ''; return t.includes('mpeg') ? 'mp3' : t.includes('mp4') || t.includes('aac') ? 'm4a' : t.includes('ogg') ? 'ogg' : t.includes('webm') ? 'webm' : t.includes('wav') ? 'wav' : t.includes('jpeg') ? 'jpg' : t.includes('png') ? 'png' : 'bin';
+  }
+  function abrirModal(h) { $('modalCaja').innerHTML = h; $('modal').classList.remove('oculto'); }
+  function cerrarModal() { $('modal').classList.add('oculto'); $('modalCaja').innerHTML = ''; }
+  $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !aprendiendo) cerrarModal(); });
+
+  // ------------------------------------------------------------ pestañas
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (!conectado) { toast('Primero conecta con la máquina'); return; }
+    tab = b.dataset.tab; if (tab === 'sonidos') { paqs = null; sonVista = null; }
+    document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x === b));
+    window.scrollTo(0, 0); pintar();
+  });
+  $('conex').addEventListener('click', () => { if (N) { vistaConexion = vistaConexion || 'wifi'; conectado = false; pintar(); } });
+
+  function pintar() {
+    const m = $('main');
+    if (!conectado) { m.innerHTML = vConexion(); return; }
+    m.innerHTML = { juego: vJuego, jugadores: vJugadores, sonidos: vSonidos, liga: vLiga, mas: vMas }[tab]();
+    cargarImgs();
+  }
+
+  // ============================================================ CONEXIÓN
+  function vConexion() {
+    const v = vistaConexion;
+    let h = `<h1>Conecta tu máquina</h1>
+      <div class="seg"><button data-a="vc" data-v="wifi" class="${v === 'wifi' ? 'on' : ''}">WiFi</button><button data-a="vc" data-v="bt" class="${v === 'bt' ? 'on' : ''}">Bluetooth</button><button data-a="vc" data-v="red" class="${v === 'red' ? 'on' : ''}">Red máquina</button></div>`;
+    if (v === 'wifi') {
+      h += `<p class="ayuda">El celular y la máquina en la misma red WiFi.</p>
+        ${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}
+        <button class="btn" data-a="buscar">Buscar la máquina</button>
+        <div class="fila"><input type="text" id="ipManual" inputmode="decimal" placeholder="IP, ej. 192.168.1.50" style="flex:1;border:0;background:none" value="${esc(localStorage.getItem('ip') || '')}"><button class="ic" data-a="ipManual" aria-label="Conectar">${IC.play}</button></div>`;
+    } else if (v === 'bt') {
+      let lista = []; try { lista = JSON.parse(N.listarBluetooth() || '[]'); } catch (e) { }
+      h += `<p class="ayuda">Para usar Bluetooth, empareja primero el celular con la máquina en los ajustes de Bluetooth del celular. No necesita WiFi.</p>
+        ${lista.length ? lista.map((d) => `<div class="fila"><span class="t">${esc(d.nombre || 'Sin nombre')}<small>${esc(d.mac)}</small></span><button class="ic on" data-a="conectar" data-t="bt" data-d="${esc(d.mac)}" aria-label="Conectar">${IC.play}</button></div>`).join('') : '<div class="card ayuda">No hay aparatos emparejados.</div>'}
+        <button class="btn2" data-a="ajBt">Abrir ajustes de Bluetooth</button><button class="btn2" data-a="vc" data-v="bt">Actualizar lista</button>`;
+    } else {
+      h += `<div class="card"><p class="ayuda" style="margin:0">Si no hay WiFi en el local, la máquina crea su propia red:</p>
+        <ol class="ayuda" style="padding-left:18px;margin:8px 0 0"><li>En la máquina: Menú del operador → Red propia de la máquina → Encendida.</li><li>En el celular: conéctate a la red que aparece en la pantalla de la máquina.</li><li>Vuelve aquí y toca Buscar.</li></ol></div>
+        <button class="btn" data-a="buscar">Buscar la máquina</button>
+        ${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}`;
+    }
+    return h;
+  }
+  window.__nativoEvento = function (tipo, json) {
+    let d = {}; try { d = JSON.parse(json || '{}'); } catch (e) { }
+    if (tipo === 'wifi') { encontradas = d.ips || []; if (!encontradas.length) toast('No se encontró la máquina en esta red'); pintar(); }
+    if (tipo === 'conexion') {
+      if (d.ok) { conectado = true; conexion = { tipo: d.tipo, nombre: d.nombre }; if (d.tipo === 'wifi') localStorage.setItem('ip', d.nombre); toast('Conectado por ' + (d.tipo === 'bt' ? 'Bluetooth' : 'WiFi')); recargar(); }
+      else { conectado = false; toast(d.error || 'No se pudo conectar', 3500); pintar(); }
+      marcarConexion();
+    }
+    if (tipo === 'actualizacion') {
+      actuCel = d;
+      if (d.fase === 'disponible') toast('Actualización disponible para el celular: v' + d.version, 3500);
+      else if (d.fase === 'al_dia') toast('La app del celular está al día', 2000);
+      else if (d.fase === 'error' || d.fase === 'permiso') toast(d.error || 'No se pudo actualizar', 4000);
+      else if (d.fase === 'confirmar') toast('Confirma la instalación', 3000);
+      if (tab === 'mas') pintar();
+    }
+    if (tipo === 'perdida') { conectado = false; marcarConexion(); toast('Se perdió la conexión con la máquina', 3500); pintar(); }
+  };
+  function marcarConexion(mal) {
+    const c = $('conex'); c.className = 'conex ' + (conectado && !mal ? 'ok' : 'mal');
+    c.querySelector('span').textContent = conectado && !mal ? (conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') : 'Sin conexión';
+  }
+
+  // ============================================================ JUEGO
+  const TIPOS = [['normal', 'Normal'], ['profesional', 'Profesional'], ['campeonato', 'Campeonato'], ['loteria', 'Lotería'], ['liga', 'Liga']];
+  function vJuego() {
+    const st = estado || {};
+    if (st.pantalla === 'partida' && st.fase === 'jugando') return vEnVivo(st);
+    if (st.fase === 'fin' && st.capa === 'ganador') return vFin(st);
+    if (st.pantalla === 'sorteo' || st.pantalla === 'foto') return `<h1>Preparando partida</h1><div class="card on"><b>${st.pantalla === 'foto' ? 'Tomando las fotos en la máquina' : 'Sorteo de salida en la máquina'}</b><p class="ayuda">La partida empieza sola en unos segundos.</p></div>`;
+    return vNueva();
+  }
+  function vEnVivo(st) {
+    const act = st.comps[st.actual] || {}, t = st.turno || { bolas: 0, puntos: 0 }, lz = st.lanzador || {};
+    return `<h2>En juego · ronda ${st.ronda}${st.loteria ? ' · lotería ' + st.loteria.numero : ''}</h2>
+      <div class="card on lanza"><span class="av" style="width:60px;height:60px">${lz.id ? img(lz) : ''}</span><span><span class="ayuda" style="margin:0">Lanzando</span><br><b style="font-size:22px">${esc(act.nombre)}</b><br><span class="ayuda" style="margin:0">Turno +${fmt(t.puntos)} · bolas ${t.bolas}/${st.bolasPorTurno}</span></span><span class="num grande">${fmt(act.puntos)}</span></div>
+      ${st.comps.map((c, i) => `<div class="fila"><span class="t">${c.puesto ? c.puesto + '° ' : ''}${esc(c.nombre)}${c.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="-1" aria-label="Restar">−</button><b class="num" style="min-width:64px;text-align:right;font-size:20px">${fmt(c.puntos)}</b><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="1" aria-label="Sumar">+</button></div>`).join('')}
+      <div class="grid3" style="margin:8px 0 12px">
+        <button class="acc" data-a="c" data-c="finTurno">${IC.skip}Fin de turno</button>
+        <button class="acc" data-a="c" data-c="deshacer">${IC.undo}Deshacer</button>
+        <button class="acc" data-a="ruleta">${IC.wheel}Ruleta</button>
+        <button class="acc" data-a="agregarJ">${IC.pm}Agregar</button>
+        <button class="acc" data-a="c" data-c="callar">${IC.mute}Silenciar</button>
+        <button class="acc" data-a="terminar">${IC.stop}Terminar</button>
+      </div>`;
+  }
+  function vFin(st) {
+    const o = st.comps.slice().sort((a, b) => a.puesto - b.puesto);
+    return `<h1>Chico terminado</h1>${o.map((c) => `<div class="fila"><span class="t"><b>${c.puesto}°</b> ${esc(c.nombre)}</span><b class="num">${fmt(c.puntos)}</b></div>`).join('')}
+      <h2>¿Revancha?</h2><div class="seg"><button class="on" data-a="revancha" data-v="1">Sí</button><button data-a="revancha" data-v="0">No</button></div>`;
+  }
+  function vNueva() {
+    const aj = cfg.ajustes;
+    if (!seleccion) seleccion = cfg.jugadores.slice(0, aj.nJugadores).map((j) => j.id);
+    const paso = (k, v, lb) => `<div class="fila"><span class="t">${lb}</span><span class="paso"><button class="ic" data-a="paso" data-k="${k}" data-s="-1" aria-label="Menos">−</button><b>${esc(v)}</b><button class="ic" data-a="paso" data-k="${k}" data-s="1" aria-label="Más">+</button></span></div>`;
+    const selk = (k, lb, ops) => `<div class="fila"><span class="t">${lb}</span><select data-a="sel" data-k="${k}">${ops.map((o) => `<option value="${o[0]}"${String(aj[k]) === String(o[0]) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+    const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
+    return `<h1>Nueva partida</h1>
+      <div class="seg dos">${TIPOS.map((t) => `<button data-a="tipo" data-v="${t[0]}" class="${aj.tipoJuego === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      <h2>Quién juega (${seleccion.length})</h2>
+      ${cfg.jugadores.map((j) => { const on = seleccion.includes(j.id); return `<div class="fila"><span class="av" style="width:40px;height:40px">${img(j)}</span><span class="t">${esc(j.nombre)}${j.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span>${sw(on, 'juega', `data-id="${esc(j.id)}"`)}</div>`; }).join('')}
+      <h2>Reglas</h2>
+      ${paso('puntosMeta', fmt(aj.puntosMeta), 'Puntos para ganar')}
+      ${tog('equipos', 'Jugar por equipos')}${aj.equipos ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}
+      ${selk('monona', 'Bonus o moñona', [['sin', 'Sin moñona'], ['1rana', '1 rana y esferas'], ['2ranas', '2 ranas y esferas'], ['2ranas1bot', '2 ranas + 1 botella']])}
+      ${selk('descuento', 'Tipo de descuento', [['ninguno', 'Ninguno'], ['ruleta', 'Ruleta'], ['puntos', 'Puntos fijos'], ['cero', 'Volver a cero']])}
+      ${tog('sorteoSalida', 'Sorteo de salida')}${tog('foto', 'Foto con la cámara de la máquina')}${tog('cambioAutomatico', 'Cambio automático de jugador')}
+      <button class="btn grande" data-a="start" style="margin-top:14px">Start</button>`;
+  }
+
+  // ============================================================ JUGADORES
+  function vJugadores() {
+    return `<h1>Jugadores</h1><p class="ayuda">Toca la foto para tomarla o cambiarla. "Invitado" juega pero no suma en la liga.</p>
+      ${cfg.jugadores.map((j, i) => `<div class="card" style="padding:10px"><div style="display:flex;align-items:center;gap:10px">
+        <button class="av" data-a="foto" data-i="${i}" aria-label="Foto de ${esc(j.nombre)}">${img(j)}</button>
+        <input type="text" value="${esc(j.nombre)}" data-a="nombre" data-i="${i}" maxlength="16" style="flex:1;min-width:0">
+        <button class="ic" data-a="sube" data-i="${i}" aria-label="Subir">${IC.up}</button><button class="ic" data-a="baja" data-i="${i}" aria-label="Bajar">${IC.down}</button></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+        <button class="ic${cfg.media['nombre_' + j.id] ? ' on' : ''}" data-a="grabNombre" data-i="${i}" aria-label="Grabar nombre">${IC.mic}</button>
+        <button class="ic" data-a="rana" data-i="${i}" aria-label="Cambiar rana por defecto">${IC.rana}</button>
+        <span style="flex:1"></span><span class="ayuda">${j.invitado ? 'Invitado' : 'Liga'}</span>${sw(!j.invitado, 'liga', `data-i="${i}"`)}
+        <button class="ic" data-a="borrarJ" data-i="${i}" aria-label="Quitar">${IC.del}</button></div></div>`).join('')}
+      <button class="btn2" data-a="nuevoJ">+ Agregar jugador</button>`;
+  }
+
+  // ============================================================ SONIDOS (solo se configuran aquí)
+  let paqs = null;            // paquetes guardados en la máquina
+  let sonVista = null;        // null = principal · id = editando ese paquete
+  async function cargarPaquetes() { try { paqs = await api.paquetes(); } catch (e) { paqs = []; } if (tab === 'sonidos') pintar(); }
+  const nSon = (p) => Object.keys(p.sonidos || {}).length;
+  function nombreClip(id) { if (id === '@jugador') return 'Número del jugador'; const c = B.clipBiblioteca(id); return c ? c.nombre : id; }
+  function resumenAsig(slot) {
+    const L = B.asignacion(cfg, slot);
+    if (!L.length) return /^cel_/.test(slot) ? 'Sin sonido' : 'Voz sintética';
+    const t = L.slice(0, 3).map(nombreClip).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) : '');
+    return L.length > 1 ? t + ' · al azar' : t;
+  }
+  function vSonidos() {
+    if (paqs === null) { cargarPaquetes(); return '<h1>Sonidos</h1><p class="ayuda">Cargando…</p>'; }
+    if (sonVista) { const p = paqs.find((x) => x.id === sonVista); if (p) return vPaquete(p); sonVista = null; }
+    const aj = cfg.ajustes, f = aj.fuenteSonido || 'biblioteca';
+    const act = paqs.find((x) => x.id === aj.paqueteSonidos);
+    const ayudaF = {
+      biblioteca: 'Suenan los sonidos de fábrica de la máquina. Abajo eliges qué suena en cada momento.',
+      paquete: 'Suenan las grabaciones del paquete elegido.' + (aj.completarConBiblioteca ? ' Lo que no tenga suena con la biblioteca.' : ' Lo que no tenga suena con la voz sintética.'),
+      sintetica: 'Voz del Android de la máquina con música generada.'
+    }[f];
+    const eventos = B.slots(cfg).filter((x) => x.grupo === 'voz' || x.grupo === 'cel').concat([{ slot: 'menu', etiqueta: 'Moverse en el menú' }]);
+    return `<h1>Sonidos</h1>
+      <div class="seg"><button data-a="fuente" data-v="biblioteca" class="${f === 'biblioteca' ? 'on' : ''}">Biblioteca</button><button data-a="fuente" data-v="paquete" class="${f === 'paquete' ? 'on' : ''}">Mi paquete</button><button data-a="fuente" data-v="sintetica" class="${f === 'sintetica' ? 'on' : ''}">Voz sintética</button></div>
+      <p class="ayuda">${ayudaF}</p>
+      ${f === 'paquete' ? `<div class="card">
+        ${paqs.length ? paqs.map((p) => `<div class="fila" style="border:0;padding-left:0;background:none"><button class="radio${p.id === aj.paqueteSonidos ? ' on' : ''}" data-a="usarPaq" data-id="${esc(p.id)}" aria-label="Usar ${esc(p.nombre)}"></button><span class="t">${esc(p.nombre)}<small>${nSon(p)} sonidos${p.id === aj.paqueteSonidos ? ' · en uso' : ''}</small></span><button class="ic" data-a="editarPaq" data-id="${esc(p.id)}" aria-label="Editar">${IC.mic}</button></div>`).join('') : '<p class="ayuda" style="margin:0">Aún no hay paquetes. Crea uno y graba tus voces.</p>'}
+        ${!act && paqs.length ? '<p class="ayuda" style="color:var(--ac)">Elige qué paquete usar.</p>' : ''}
+        <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Completar con la biblioteca<small>Lo que el paquete no tenga</small></span>${sw(aj.completarConBiblioteca, 'tog', 'data-k="completarConBiblioteca"')}</div></div>` : ''}
+      <div class="grid2"><button class="btn2" data-a="nuevoPaq">+ Crear paquete</button><button class="btn2" data-a="importarPaq">${IC.file} Importar paquete</button></div>
+      <h2>General</h2>
+      <div class="card"><div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Música en las celebraciones<small>${f === 'biblioteca' ? 'Los sonidos de fábrica ya traen su música' : f === 'paquete' ? 'Usa la música del paquete' : 'Música generada'}</small></span>${sw(aj.musicaCelebracion, 'tog', 'data-k="musicaCelebracion"')}</div>
+      <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Anunciar el turno</span>${sw(aj.decirTurno, 'tog', 'data-k="decirTurno"')}</div>
+      <label class="fila" style="border:0;padding-left:0;background:none"><span class="t">Volumen voces</span><input type="range" min="0" max="1" step="0.05" value="${aj.volVoz}" data-a="rango" data-k="volVoz" style="width:50%"></label>
+      <label class="fila" style="border:0;padding-left:0;background:none"><span class="t">Volumen música</span><input type="range" min="0" max="1" step="0.05" value="${aj.volMusica}" data-a="rango" data-k="volMusica" style="width:50%"></label>
+      <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Celebrar tiros desde</span><input type="number" value="${aj.celebrarDesde}" data-a="numero" data-k="celebrarDesde" style="width:110px"></div></div>
+      <h2>Qué suena en cada momento</h2>
+      <p class="ayuda">Biblioteca preestablecida. Toca un momento para elegir sus sonidos; si eliges varios, suena uno al azar.</p>
+      ${eventos.map((e) => `<div class="fila"><span class="t" data-a="asignar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" style="cursor:pointer">${esc(e.etiqueta)}<small>${esc(resumenAsig(e.slot))}</small></span>
+        <button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la máquina">${IC.play}</button></div>`).join('')}
+      <button class="btn2" data-a="fabrica">Volver a lo de fábrica</button>
+      <h2>Escuchar la biblioteca</h2>
+      ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card"><summary><b>${esc(B.CATEGORIAS[c])}</b> <span class="ayuda">${B.BIBLIOTECA.filter((x) => x.cat === c).length}</span></summary>
+        ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${x.dur.toFixed(1)} s</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la máquina">${IC.play}</button></div>`).join('')}</details>`).join('')}`;
+  }
+  function vPaquete(p) {
+    const L = B.slots(cfg), aj = cfg.ajustes;
+    const grupo = (g, t, ayuda) => `<h2>${t}</h2><p class="ayuda">${ayuda}</p>` + L.filter((x) => x.grupo === g).map((x) => {
+      const tiene = !!(p.sonidos || {})[x.slot];
+      const sin = x.musica ? 'Música generada' : aj.completarConBiblioteca ? (B.asignacion(cfg, x.slot).length ? 'Usa la biblioteca' : x.grupo === 'voz' ? 'Voz sintética' : 'Sin sonido') : (x.grupo === 'cel' || x.grupo === 'celv' ? 'Sin sonido' : 'Voz sintética');
+      return `<div class="fila"><span class="t">${esc(x.etiqueta)}<small>${tiene ? '<span style="color:#3DDC84">Grabado</span>' : esc(sin)}${x.detalle ? ' · ' + esc(x.detalle) : ''}</small></span>
+        ${tiene ? `<button class="ic" data-a="probar" data-s="${x.slot}" data-o="paquete" data-p="${esc(p.id)}" aria-label="Escuchar en la máquina">${IC.play}</button>` : ''}
+        ${x.musica ? '' : `<button class="ic rojo" data-a="grabar" data-s="${x.slot}" data-e="${esc(x.etiqueta)}" data-p="${esc(p.id)}" aria-label="Grabar">${IC.mic}</button>`}
+        <button class="ic" data-a="subirSon" data-s="${x.slot}" data-p="${esc(p.id)}" aria-label="Subir archivo">${IC.file}</button>
+        ${tiene ? `<button class="ic" data-a="borrarSon" data-s="${x.slot}" data-p="${esc(p.id)}" aria-label="Borrar">${IC.del}</button>` : ''}</div>`;
+    }).join('');
+    return `<button class="btn2" data-a="volverSon" style="margin-top:0">← Sonidos</button>
+      <h1>Paquete</h1>
+      <div class="fila"><span class="t">Nombre</span><input type="text" value="${esc(p.nombre)}" data-a="nombrePaq" data-id="${esc(p.id)}" maxlength="40" style="width:60%"></div>
+      <p class="ayuda">${nSon(p)} sonidos grabados. Lo que no grabes ${aj.completarConBiblioteca ? 'suena con la biblioteca' : 'suena con la voz sintética'}.</p>
+      <div class="grid2"><button class="btn" data-a="usarPaq" data-id="${esc(p.id)}">${aj.fuenteSonido === 'paquete' && aj.paqueteSonidos === p.id ? 'En uso' : 'Usar este paquete'}</button><button class="btn2" data-a="exportarPaq" data-id="${esc(p.id)}">${IC.file} Exportar</button></div>
+      ${grupo('voz', 'Voz que canta el puntaje', 'Lo que se dice en cada tiro.')}
+      ${grupo('cel', 'Celebraciones y avisos', 'Suenan después del puntaje.')}
+      ${grupo('celv', 'Celebración por puntaje (opcional)', 'Si grabas una, reemplaza la celebración general de ese puntaje.')}
+      ${grupo('mus', 'Música', 'Sube una canción (mp3 o m4a). Sin canción, suena la música generada.')}
+      <button class="btn2 peligro" data-a="borrarPaq" data-id="${esc(p.id)}">Borrar este paquete</button>`;
+  }
+  function modalAsignar(slot, titulo) {
+    const sel = new Set(B.asignacion(cfg, slot));
+    const opciones = (slot === 'turno' ? [{ id: '@jugador', nombre: 'Número del jugador (Jugador 1–16)', cat: 'jugadores' }] : []).concat(B.BIBLIOTECA.filter((x) => slot !== 'turno' || x.cat !== 'jugadores'));
+    abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">Elige uno o varios sonidos. Sin ninguno: ${/^cel_/.test(slot) ? 'no suena nada' : 'habla la voz sintética'}.</div>
+      <div style="max-height:52vh;overflow:auto;margin:8px 0">${Object.keys(B.CATEGORIAS).map((c) => { const L = opciones.filter((x) => x.cat === c); return L.length ? `<div class="ayuda" style="margin:10px 0 4px"><b>${esc(B.CATEGORIAS[c])}</b></div>` + L.map((x) => `<label class="fila" style="padding:6px 8px"><input type="checkbox" value="${x.id}"${sel.has(x.id) ? ' checked' : ''} style="width:22px;height:22px;margin-right:10px"><span class="t">${esc(x.nombre)}</span>${x.id[0] === '@' ? '' : `<button type="button" class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la máquina">${IC.play}</button>`}</label>`).join('') : ''; }).join('')}</div>
+      <button class="btn" id="asigOk">Guardar</button><button class="btn2" id="asigFab">De fábrica</button><button class="btn2" id="asigCancel">Cancelar</button>`);
+    $('asigOk').onclick = () => { const L = Array.from(document.querySelectorAll('#modalCaja input[type=checkbox]:checked')).map((x) => x.value); cfg.ajustes.asignacion = Object.assign({}, cfg.ajustes.asignacion, { [slot]: L }); guardar(true); cerrarModal(); pintar(); };
+    $('asigFab').onclick = () => { const a = Object.assign({}, cfg.ajustes.asignacion); delete a[slot]; cfg.ajustes.asignacion = a; guardar(true); cerrarModal(); pintar(); };
+    $('asigCancel').onclick = cerrarModal;
+  }
+  let audioAqui = null;
+  async function oirAqui(id) {
+    try { if (audioAqui) audioAqui.pause(); toast('Cargando…', 4000); const u = await api.medio(B.urlBiblioteca(id)); audioAqui = new Audio(u); await audioAqui.play(); toast(nombreClip(id), 1500); } catch (e) { toast('No se pudo reproducir'); }
+  }
+  async function exportarPaquete(id) {
+    const p = paqs.find((x) => x.id === id); if (!p) return;
+    try {
+      toast('Preparando el paquete…', 20000);
+      const bytes = await api.exportarPaquete(id);
+      const nombre = (p.nombre || 'paquete').replace(/[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ _-]/g, '').trim().replace(/\s+/g, '-') + '.blsonidos';
+      if (N && N.guardarArchivo) { N.guardarArchivo(nombre, B.bytesAb64(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)), 'application/zip'); toast('Elige dónde guardarlo', 2500); }
+      else { const u = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' })); const el = document.createElement('a'); el.href = u; el.download = nombre; document.body.appendChild(el); el.click(); el.remove(); toast('Paquete descargado'); }
+    } catch (e) { toast('No se pudo exportar'); }
+  }
+  window.__archivoGuardado = (ok) => toast(ok ? 'Paquete guardado' : 'No se guardó el paquete', 2500);
+
+  // ============================================================ LIGA
+  function vLiga() {
+    const lg = cfg.liga, L = B.tablaLiga(lg), nombres = Array.from(new Set(cfg.jugadores.map((j) => j.nombre).concat(...lg.rondas.map((r) => r.resultados))));
+    return `<h1>${esc(lg.nombre || 'Liga')}</h1>
+      ${L.map((x, i) => `<div class="fila${i === 0 ? ' card on' : ''}" style="${i === 0 ? 'margin-bottom:8px;padding:6px 8px 6px 14px' : ''}"><b class="num" style="width:34px;font-size:18px">${x.lugar}°</b><span class="t">${esc(x.nombre)}<small>${x.rondas} rondas · ${x.pos[0]} primeros${x.empate ? ' · empate' : ''}</small></span><b class="num" style="font-size:20px">${fmt(x.puntos)}</b></div>`).join('') || '<p class="ayuda">Aún no hay rondas.</p>'}
+      <button class="btn" data-a="jugarLiga">Jugar ronda ${lg.rondas.length + 1}</button>
+      <h2>Rondas</h2>
+      ${lg.rondas.map((r, ri) => `<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1">Ronda ${r.n}</b><input type="text" value="${esc(r.fecha || '')}" placeholder="Fecha" data-a="fecha" data-r="${ri}" style="width:120px"><button class="ic" data-a="borrarRonda" data-r="${ri}" aria-label="Borrar ronda">${IC.del}</button></div>
+        ${r.resultados.map((n, pi) => `<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><b style="width:30px" class="num">${pi + 1}°</b><select data-a="resultado" data-r="${ri}" data-p="${pi}" style="flex:1">${nombres.map((x) => `<option${x === n ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="ayuda" style="width:60px;text-align:right">+${fmt(lg.puntos[pi])}</span></div>`).join('')}</div>`).join('')}
+      <button class="btn2" data-a="nuevaRonda">+ Anotar una ronda a mano</button>
+      <h2>Puntos por puesto</h2>
+      <div class="card" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${lg.puntos.map((p, i) => `<label style="font-size:12px;color:var(--mu);text-align:center">${i + 1}°<input type="number" value="${p}" data-a="ptsLiga" data-i="${i}" style="width:100%;margin-top:4px;text-align:center;padding:8px 2px"></label>`).join('')}</div>
+      <div class="fila"><span class="t">Nombre de la liga</span><input type="text" value="${esc(lg.nombre)}" data-a="nombreLiga" style="width:55%"></div>
+      <p class="ayuda">Empates: se desempata por más primeros puestos, luego más segundos, y así.</p>`;
+  }
+
+  // ============================================================ MÁS (operador, tablero, máquina)
+  function vMas() {
+    const aj = cfg.ajustes, c = cfg.contador || {};
+    const selk = (k, lb, ops) => `<div class="fila"><span class="t">${lb}</span><select data-a="sel" data-k="${k}">${ops.map((o) => `<option value="${o[0]}"${String(aj[k]) === String(o[0]) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+    const num = (k, lb) => `<div class="fila"><span class="t">${lb}</span><input type="number" value="${esc(aj[k])}" data-a="numero" data-k="${k}" style="width:110px"></div>`;
+    const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
+    const teclas = (act, lb) => `<div class="fila"><span class="t">${lb}<small class="tecla${cfg.teclas[act].length ? '' : ' vacia'}">${cfg.teclas[act].length ? esc(cfg.teclas[act].join(' · ').replace(/KEYCODE_/g, '')) : 'sin asignar'}</small></span>${cfg.teclas[act].length ? `<button class="ic" data-a="limpiarTecla" data-k="${act}" aria-label="Quitar">${IC.del}</button>` : ''}<button class="ic on" data-a="aprenderAct" data-k="${act}" data-e="${esc(lb)}" aria-label="Aprender">${IC.play}</button></div>`;
+    return `<h1>Operador</h1>
+      <div class="card on" style="display:flex;align-items:center;gap:10px"><span style="flex:1"><span class="ayuda" style="margin:0">Créditos</span><br><b class="num" style="font-size:40px">${fmt(c.creditos)}</b></span>
+        <button class="ic" data-a="cred" data-s="-1" aria-label="Quitar crédito">−</button><button class="ic on" data-a="cred" data-s="1" aria-label="Agregar crédito">+</button></div>
+      <p class="ayuda">Jugadas registradas: ${fmt(c.jugadas)}</p>
+      <h2>Pantalla de la máquina</h2>
+      <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
+      <h2>General</h2>
+      <div class="seg"><button data-a="tema" data-v="neon" class="${aj.tema !== 'tv' ? 'on' : ''}">Tema Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Tema Transmisión</button></div>
+      <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
+      ${selk('idioma', 'Idioma', [['es', 'Español'], ['en', 'English'], ['fr', 'Français']])}
+      ${selk('cobro', 'Cobro', [['gratis', 'Gratis'], ['cobrando', 'Cobrando']])}
+      <div class="fila"><span class="t">Valor de juego</span><input type="text" value="${esc(aj.valorJuego)}" placeholder="$" data-a="texto" data-k="valorJuego" style="width:110px"></div>
+      ${num('creditosPorPartida', 'Créditos por partida')}${num('maxJugadores', 'Máximo de jugadores')}${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}
+      <h2>Reglas configurables</h2>
+      ${selk('ruletaBonus', 'Ruleta de bonus', [['rana', 'Al caer en la rana'], ['nunca', 'Apagada']])}
+      ${tog('ruletaRanitas', 'Ruleta de ranas pequeñas')}
+      ${num('limiteBlanqueos', 'Blanqueos para descuento')}${num('puntosDescuento', 'Puntos del descuento fijo')}
+      ${selk('efectoMonona', 'La moñona…', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusMonona', 'Bonus de moñona')}
+      ${tog('exactoProfesional', 'Profesional: llegar exacto')}
+      ${selk('premioLoteria', 'Lotería: premio', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusLoteria', 'Bonus de lotería')}
+      ${selk('terminar', 'Normal: fin de la partida', [['primero', 'Cuando gana el primero'], ['todos', 'Jugar todos los puestos']])}
+      <div class="fila"><span class="t">Valores de la ruleta<small>separados por coma</small></span><input type="text" value="${esc(aj.valoresRuleta.join(','))}" data-a="lista" data-k="valoresRuleta" style="width:45%"></div>
+      <div class="fila"><span class="t">Valores ranas pequeñas</span><input type="text" value="${esc(aj.valoresRanitas.join(','))}" data-a="lista" data-k="valoresRanitas" style="width:45%"></div>
+      <div class="fila"><span class="t">Valores del descuento</span><input type="text" value="${esc(aj.valoresDescuento.join(','))}" data-a="lista" data-k="valoresDescuento" style="width:45%"></div>
+      <div class="fila"><span class="t">Números de lotería</span><input type="text" value="${esc(aj.loteriaValores.join(','))}" data-a="lista" data-k="loteriaValores" style="width:45%"></div>
+      <h2>Tablero y teclas</h2>
+      <p class="ayuda">Toca ▶ y lanza una bola en ese hueco: la máquina reconoce la tecla. Para botones por combo, presiona dos huecos a la vez.</p>
+      ${selk('tablero', 'Tablero de juego', [['clasico', 'Clásico'], ['rana', 'Rana']])}
+      ${cfg.tablero.map((h, i) => `<div class="card" style="padding:10px"><div style="display:flex;gap:6px"><input type="text" value="${esc(h.nombre)}" data-a="hNombre" data-i="${i}" style="flex:1;min-width:0"><input type="number" value="${h.valor}" data-a="hValor" data-i="${i}" style="width:84px"></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px"><select data-a="hTipo" data-i="${i}">${B.TIPOS_HUECO.map((t) => `<option value="${t[0]}"${t[0] === h.tipo ? ' selected' : ''}>${t[1]}</option>`).join('')}</select>
+        <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:1">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
+        <button class="ic on" data-a="aprenderH" data-i="${i}" aria-label="Aprender tecla">${IC.play}</button><button class="ic" data-a="borrarH" data-i="${i}" aria-label="Quitar hueco">${IC.del}</button></div></div>`).join('')}
+      <button class="btn2" data-a="nuevoH">+ Agregar hueco</button>
+      ${teclas('A', 'Botón A (moverse)')}${teclas('B', 'Botón B (cambiar)')}${teclas('START', 'Botón START')}${teclas('CREDITO', 'Monedero / crédito')}${teclas('FIN', 'Fin de turno (bola perdida)')}
+      ${selk('modoTeclado', 'Modo teclado', [['estandar', 'Estándar'], ['combos', 'Combos de huecos']])}
+      ${vActualizaciones()}
+      <h2>Máquina</h2>
+      ${tog('publicidad', 'Publicidad en la pantalla de espera')}
+      <button class="btn2" data-a="subirPub">${IC.file} Subir imagen o video de publicidad</button>
+      <div class="seg"><button data-a="red" data-v="1">Encender red propia</button><button data-a="red" data-v="0">Apagar red propia</button></div>
+      <button class="btn2" data-a="kiosco" data-v="1">Usar el juego como pantalla de inicio</button>
+      <button class="btn2" data-a="kiosco" data-v="0">Quitar como pantalla de inicio</button>
+      <button class="btn2 peligro" data-a="salirMaq">Cerrar el juego en la máquina</button>
+      ${N ? '<button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button>' : ''}`;
+  }
+
+  // ------------------------------------------------------------ actualizaciones
+  function textoFase(a, propia) {
+    switch (a && a.fase) {
+      case 'buscando': return 'Buscando…';
+      case 'disponible': return 'Disponible v' + a.version;
+      case 'al_dia': return 'Al día';
+      case 'descargando': return 'Descargando ' + (a.pct || 0) + '%';
+      case 'instalando': case 'confirmar': return propia ? 'Confirma la instalación' : 'Instalando en la máquina';
+      case 'permiso': return 'Falta permiso para instalar';
+      case 'error': return a.error || 'Error';
+      default: return '';
+    }
+  }
+  function vActualizaciones() {
+    if (B.WEB) return '';
+    if (!infoMaq) api.get('/api/info').then((i) => { infoMaq = i; if (tab === 'mas') pintar(); }).catch(() => { infoMaq = {}; });
+    const am = (estado && estado.actualizacion) || {};
+    const filaCel = N && N.actualizacionBuscar ? `<div class="fila"><span class="t">App del celular<small>v${esc(N.versionApp ? N.versionApp() : '')}${textoFase(actuCel, true) ? ' · ' + esc(textoFase(actuCel, true)) : ''}</small></span>
+        ${actuCel.fase === 'disponible' ? '<button class="ic on" data-a="actCelInstalar" aria-label="Instalar">' + IC.down + '</button>' : '<button class="ic" data-a="actCelBuscar" aria-label="Buscar actualización">' + IC.undo + '</button>'}</div>` : '';
+    return `<h2>Actualizaciones</h2>
+      <p class="ayuda">Las versiones nuevas se descargan de internet. Android pide confirmar la instalación.</p>
+      ${filaCel}
+      <div class="fila"><span class="t">Máquina<small>${infoMaq && infoMaq.version ? 'v' + esc(infoMaq.version) : 'versión desconocida'}${textoFase(am) ? ' · ' + esc(textoFase(am)) : ''}</small></span>
+        ${am.fase === 'disponible' ? '<button class="ic on" data-a="actMaqInstalar" aria-label="Actualizar la máquina">' + IC.down + '</button>' : '<button class="ic" data-a="actMaqBuscar" aria-label="Buscar actualización en la máquina">' + IC.undo + '</button>'}</div>`;
+  }
+
+  // ============================================================ EVENTOS
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-a]'); if (!t || t.tagName === 'SELECT' || t.tagName === 'INPUT') return;
+    const d = t.dataset, a = d.a, aj = cfg.ajustes;
+    switch (a) {
+      case 'vc': vistaConexion = d.v; encontradas = []; pintar(); break;
+      case 'buscar': toast('Buscando…', 15000); N.buscarWifi(); break;
+      case 'conectar': toast('Conectando…', 10000); N.conectar(d.t, d.d); break;
+      case 'ipManual': { const ip = $('ipManual').value.trim(); if (ip) { toast('Conectando…', 10000); N.conectar('wifi', ip); } break; }
+      case 'ajBt': N.abrirAjustesBluetooth(); break;
+      case 'desconectar': N.desconectar(); conectado = false; marcarConexion(); pintar(); break;
+      // juego
+      case 'tipo': aj.tipoJuego = d.v; guardar(); pintar(); break;
+      case 'juega': { const i = seleccion.indexOf(d.id); if (i >= 0) seleccion.splice(i, 1); else seleccion.push(d.id); pintar(); break; }
+      case 'paso': {
+        const k = d.k, s = Number(d.s);
+        if (k === 'puntosMeta') aj.puntosMeta = Math.max(100, Math.min(Number(aj.puntajeMaximo) || 99999, aj.puntosMeta + s * 100));
+        else if (k === 'nEquipos') aj.nEquipos = Math.max(2, Math.min(8, aj.nEquipos + s));
+        guardar(); pintar(); break;
+      }
+      case 'tog': aj[d.k] = !aj[d.k]; guardar(); pintar(); break;
+      case 'start': {
+        if (!seleccion.length) { toast('Elige al menos un jugador'); break; }
+        const sel = seleccion.map((id) => cfg.jugadores.find((j) => j.id === id)).filter(Boolean);
+        cfg.jugadores = sel.concat(cfg.jugadores.filter((j) => !seleccion.includes(j.id)));
+        aj.nJugadores = sel.length; await guardar(true); cmd('iniciar'); toast('Partida iniciada'); break;
+      }
+      case 'c': cmd(d.c); break;
+      case 'ajustar': { const v = parseInt(prompt('¿Cuántos puntos ' + (d.s > 0 ? 'sumar' : 'restar') + '?', '10'), 10); if (v > 0) cmd('ajustar', { id: d.id, delta: v * Number(d.s) }); break; }
+      case 'ruleta': abrirModal(`<h3>Ruleta manual</h3><button class="btn" data-a="rul" data-v="bonus">Bonus</button><button class="btn2" data-a="rul" data-v="ranitas">Ranas pequeñas</button><button class="btn2" data-a="rul" data-v="descuento">Descuento</button>`); break;
+      case 'rul': cerrarModal(); cmd('ruleta', { tipo: d.v }); break;
+      case 'agregarJ': {
+        const fuera = cfg.jugadores.filter((j) => !(estado.comps || []).some((c) => c.id === j.id));
+        if (!fuera.length) { toast('No hay más jugadores en la lista'); break; }
+        abrirModal('<h3>Agregar a la partida</h3>' + fuera.map((j) => `<button class="btn2" data-a="agregarId" data-id="${esc(j.id)}">${esc(j.nombre)}</button>`).join('')); break;
+      }
+      case 'agregarId': cerrarModal(); cmd('agregar', { id: d.id }); break;
+      case 'terminar': if (confirm('¿Terminar la partida?')) cmd('terminar'); break;
+      case 'revancha': cmd('revancha', { si: d.v === '1' }); break;
+      // jugadores
+      case 'foto': fotoJugador(cfg.jugadores[d.i]); break;
+      case 'grabNombre': { const j = cfg.jugadores[d.i]; grabar('nombre_' + j.id, 'Nombre de ' + j.nombre); break; }
+      case 'rana': { const j = cfg.jugadores[d.i]; j.av = (Number(j.av) % B.N_RANAS) + 1; guardar(); pintar(); break; }
+      case 'liga': { const j = cfg.jugadores[d.i]; j.invitado = !j.invitado; guardar(); pintar(); break; }
+      case 'sube': case 'baja': { const i = Number(d.i), k = a === 'sube' ? i - 1 : i + 1, L = cfg.jugadores; if (k < 0 || k >= L.length) break; [L[i], L[k]] = [L[k], L[i]]; guardar(); pintar(); break; }
+      case 'borrarJ': { const L = cfg.jugadores; if (L.length <= 1) break; if (!confirm('¿Quitar a ' + L[d.i].nombre + '?')) break; L.splice(d.i, 1); seleccion = null; guardar(); pintar(); break; }
+      case 'nuevoJ': { const n = cfg.jugadores.length + 1; cfg.jugadores.push({ id: 'j' + Date.now().toString(36), nombre: 'Jugador ' + n, av: (n % B.N_RANAS) + 1 }); seleccion = null; guardar(); pintar(); break; }
+      // sonidos
+      case 'fuente': aj.fuenteSonido = d.v; if (d.v === 'paquete' && !aj.paqueteSonidos && paqs && paqs[0]) aj.paqueteSonidos = paqs[0].id; guardar(true); pintar(); break;
+      case 'usarPaq': aj.fuenteSonido = 'paquete'; aj.paqueteSonidos = d.id; guardar(true); toast('Paquete en uso'); pintar(); break;
+      case 'editarPaq': sonVista = d.id; window.scrollTo(0, 0); pintar(); break;
+      case 'volverSon': sonVista = null; window.scrollTo(0, 0); pintar(); break;
+      case 'nuevoPaq': { const n = prompt('Nombre del paquete', 'Mi paquete'); if (!n) break; try { const p = await api.crearPaquete(n); await cargarPaquetes(); sonVista = p.id; pintar(); } catch (er) { toast('No se pudo crear'); } break; }
+      case 'importarPaq': elegirArchivo('', async (f) => { toast('Importando…', 20000); try { const p = await api.importarPaquete(f); await cargarPaquetes(); toast('Paquete "' + p.nombre + '" importado', 2500); } catch (er) { toast('Ese archivo no es un paquete de sonidos', 3000); } }); break;
+      case 'exportarPaq': exportarPaquete(d.id); break;
+      case 'borrarPaq': if (confirm('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
+      case 'asignar': modalAsignar(d.s, d.e); break;
+      case 'fabrica': if (confirm('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
+      case 'oirAqui': oirAqui(d.c); break;
+      case 'probarClip': e.preventDefault(); cmd('probar', { clip: d.c }); break;
+      case 'probar': cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); break;
+      case 'grabar': grabar(d.s, d.e, d.p); break;
+      case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
+      case 'borrarSon': if (confirm('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
+      // liga
+      case 'jugarLiga': aj.tipoJuego = 'liga'; guardar(); tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); pintar(); break;
+      case 'borrarRonda': if (confirm('¿Borrar esta ronda?')) { cfg.liga.rondas.splice(d.r, 1); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; }); guardar(); pintar(); } break;
+      case 'nuevaRonda': cfg.liga.rondas.push({ n: cfg.liga.rondas.length + 1, fecha: '', resultados: cfg.jugadores.slice(0, cfg.liga.puntos.length).map((j) => j.nombre) }); guardar(); pintar(); break;
+      // más
+      case 'cred': api.contador(Number(d.s), false).then((c) => { cfg.contador = c; pintar(); }); break;
+      case 'pant': cmd('pantalla', { nombre: d.v }); break;
+      case 'tema': aj.tema = d.v; aplicarTema(); guardar(true); pintar(); break;
+      case 'limpiarTecla': cfg.teclas[d.k] = []; guardar(); pintar(); break;
+      case 'aprenderAct': aprender(d.e, (k) => { quitarTecla(k); cfg.teclas[d.k].push(k); }); break;
+      case 'aprenderH': { const h = cfg.tablero[d.i]; aprender(h.nombre + ' (' + h.valor + ')', (k) => { quitarTecla(k); h.tecla = k; }); break; }
+      case 'borrarH': if (confirm('¿Quitar este hueco?')) { cfg.tablero.splice(d.i, 1); guardar(); pintar(); } break;
+      case 'nuevoH': cfg.tablero.push({ id: 'h' + Date.now().toString(36), nombre: 'Hueco nuevo', valor: 10, tipo: 'hueco', tecla: '' }); guardar(); pintar(); break;
+      case 'subirPub': elegirArchivo('image/*,video/*', async (f) => { toast('Subiendo…', 20000); try { await api.subir('publicidad', f, ext(f)); aj.publicidad = true; await guardar(true); toast('Publicidad guardada'); recargar(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
+      case 'kiosco': cmd('launcher', { activar: d.v === '1' }); toast(d.v === '1' ? 'En la máquina elige Bolirana LaNegra como inicio' : 'Listo', 3500); break;
+      case 'red': cmd('redPropia', { activar: d.v === '1' }); toast(d.v === '1' ? 'La máquina mostrará el nombre y la clave de su red' : 'Red propia apagada', 3500); break;
+      case 'actCelBuscar': N.actualizacionBuscar(); toast('Buscando…', 1500); break;
+      case 'actCelInstalar': N.actualizacionInstalar(); toast('Descargando…', 3000); break;
+      case 'actMaqBuscar': cmd('buscarActualizacion'); toast('La máquina está buscando…', 2500); break;
+      case 'actMaqInstalar': if (confirm('¿Actualizar la máquina? Al terminar hay que confirmar en su pantalla.')) { cmd('actualizar'); toast('La máquina está descargando la actualización', 3500); } break;
+      case 'salirMaq': if (confirm('¿Cerrar el juego en la máquina?')) cmd('salir'); break;
+    }
+  });
+  document.addEventListener('input', (e) => {
+    const t = e.target, d = t.dataset, aj = cfg.ajustes; if (!d.a) return;
+    if (d.a === 'nombre') cfg.jugadores[d.i].nombre = t.value;
+    else if (d.a === 'numero') aj[d.k] = Number(t.value) || 0;
+    else if (d.a === 'texto') aj[d.k] = t.value;
+    else if (d.a === 'rango') aj[d.k] = Number(t.value);
+    else if (d.a === 'lista') aj[d.k] = t.value.split(/[,\s]+/).map(Number).filter((x) => x > 0);
+    else if (d.a === 'sala') cfg.nombreSala = t.value;
+    else if (d.a === 'fecha') cfg.liga.rondas[d.r].fecha = t.value;
+    else if (d.a === 'ptsLiga') cfg.liga.puntos[d.i] = Number(t.value) || 0;
+    else if (d.a === 'nombreLiga') cfg.liga.nombre = t.value;
+    else if (d.a === 'nombrePaq') { const id = d.id, v = t.value; clearTimeout(window.__renT); window.__renT = setTimeout(() => api.renombrarPaquete(id, v).then(() => { const p = paqs.find((x) => x.id === id); if (p) p.nombre = v; toast('Guardado', 900); }), 700); return; }
+    else if (d.a === 'hNombre') cfg.tablero[d.i].nombre = t.value;
+    else if (d.a === 'hValor') cfg.tablero[d.i].valor = Number(t.value) || 0;
+    else return;
+    guardar();
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target, d = t.dataset, aj = cfg.ajustes; if (!d.a) return;
+    if (d.a === 'sel') {
+      aj[d.k] = t.value;
+      if (d.k === 'tablero') { const v = {}; cfg.tablero.forEach((h) => { v[h.id] = h.tecla; }); cfg.tablero = B.clonar(B.TABLEROS[t.value]); cfg.tablero.forEach((h) => { h.tecla = v[h.id] || ''; }); }
+      guardar(); pintar();
+    } else if (d.a === 'resultado') { cfg.liga.rondas[d.r].resultados[d.p] = t.value; guardar(); pintar(); }
+    else if (d.a === 'hTipo') { cfg.tablero[d.i].tipo = t.value; guardar(); }
+  });
+  function quitarTecla(k) { cfg.tablero.forEach((h) => { if (h.tecla === k) h.tecla = ''; }); Object.keys(cfg.teclas).forEach((a) => { cfg.teclas[a] = cfg.teclas[a].filter((x) => x !== k); }); }
+
+  // ------------------------------------------------------------ foto
+  function fotoJugador(j) {
+    elegirArchivo('image/*', async (file) => {
+      try {
+        toast('Procesando foto…', 5000);
+        const blob = await reducir(file, 1280);
+        await api.subir('foto_' + j.id, blob, 'jpg'); toast('Foto guardada'); recargar();
+      } catch (e) { toast('No se pudo subir la foto'); }
+    }, 'user');
+  }
+  function reducir(file, max) {
+    return new Promise((ok, mal) => {
+      const im = new Image(), u = URL.createObjectURL(file);
+      im.onload = () => { const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob((b) => (b ? ok(b) : mal()), 'image/jpeg', 0.86); };
+      im.onerror = () => mal(); im.src = u;
+    });
+  }
+
+  // ------------------------------------------------------------ grabadora
+  function grabar(slot, titulo, paqId) {
+    const subirA = (b, ex2) => paqId ? api.subirAPaquete(paqId, slot, b, ex2) : api.subir(slot, b, ex2);
+    const refrescar = () => paqId ? cargarPaquetes() : recargar();
+    const puedeWeb = navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && window.isSecureContext;
+    if (!(N && N.grabarIniciar) && !puedeWeb) {
+      return elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 6000); try { await subirA(f, ext(f)); toast('Guardado'); refrescar(); } catch (e) { toast('No se pudo subir'); } }, 'user');
+    }
+    let rec = null, trozos = [], flujo = null, ini = 0, reloj = null, blob = null, ex = 'm4a';
+    const inicial = () => {
+      abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">Graba la voz tal como quieres que suene en la máquina</div><button class="rec" id="recBtn">GRABAR</button><div class="reloj" id="recReloj">0:00</div><button class="btn2" id="recCancel">Cancelar</button>`);
+      $('recBtn').onclick = empezar; $('recCancel').onclick = cancelar;
+    };
+    async function empezar() {
+      if (N && N.grabarIniciar) {
+        const r = N.grabarIniciar();
+        if (r === 'permiso') return toast('Permite el micrófono y vuelve a tocar GRABAR', 3500);
+        if (r !== 'ok') return toast('No se pudo grabar: ' + r, 3500);
+      } else {
+        try { flujo = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return toast('Permite el micrófono'); }
+        trozos = []; rec = new MediaRecorder(flujo); ex = (rec.mimeType || '').includes('mp4') ? 'm4a' : 'webm';
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) trozos.push(ev.data); }; rec.start();
+      }
+      ini = Date.now(); const b = $('recBtn'); b.textContent = 'DETENER'; b.classList.add('grabando'); b.onclick = detener;
+      reloj = setInterval(() => { const s = Math.floor((Date.now() - ini) / 1000); $('recReloj').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (s >= 60) detener(); }, 200);
+    }
+    async function detener() {
+      clearInterval(reloj);
+      if (N && N.grabarDetener) {
+        const b64 = N.grabarDetener(); if (!b64) { toast('La grabación salió vacía'); return inicial(); }
+        blob = new Blob([B.b64aBytes(b64)], { type: 'audio/mp4' }); ex = 'm4a';
+      } else {
+        await new Promise((ok) => { rec.onstop = ok; rec.stop(); }); flujo.getTracks().forEach((x) => x.stop());
+        blob = new Blob(trozos, { type: rec.mimeType || 'audio/webm' });
+      }
+      const u = URL.createObjectURL(blob);
+      abrirModal(`<h3>¿Así está bien?</h3><div class="sub">${esc(titulo)}</div><audio controls src="${u}"></audio><button class="btn" id="recOk">Guardar en la máquina</button><button class="btn2" id="recProbar">Guardar y escuchar en la máquina</button><button class="btn2" id="recOtra">Repetir</button><button class="btn2" id="recCancel">Cancelar</button>`);
+      const subir = async (probar) => { try { toast('Guardando…', 6000); await subirA(blob, ex); cerrarModal(); toast('Guardado'); await refrescar(); if (probar) cmd('probar', paqId ? { slot, origen: 'paquete', paquete: paqId } : { slot, origen: 'media' }); } catch (e) { toast('No se pudo guardar'); } };
+      $('recOk').onclick = () => subir(false); $('recProbar').onclick = () => subir(true); $('recOtra').onclick = inicial; $('recCancel').onclick = cancelar;
+    }
+    function cancelar() { clearInterval(reloj); try { if (N && N.grabarCancelar) N.grabarCancelar(); else if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { } if (flujo) flujo.getTracks().forEach((x) => x.stop()); cerrarModal(); }
+    inicial();
+  }
+
+  // ------------------------------------------------------------ aprender teclas
+  let aprendiendo = false;
+  async function aprender(nombre, asignar) {
+    let n0; try { n0 = (await api.get('/api/tecla')).n; } catch (e) { return toast('Sin conexión con la máquina'); }
+    aprendiendo = true; await cmd('aprender', { nombre });
+    abrirModal(`<h3>Lanza una bola o presiona</h3><div class="reloj" style="color:var(--ac)">${esc(nombre)}</div><div class="sub" style="margin-top:10px">Esperando la tecla de la máquina…</div><button class="btn2" id="aprCancel">Cancelar</button>`);
+    $('aprCancel').onclick = () => { aprendiendo = false; cmd('aprendido', {}); cerrarModal(); };
+    const t0 = Date.now();
+    while (aprendiendo && Date.now() - t0 < 90000) {
+      await new Promise((r) => setTimeout(r, 300));
+      let r; try { r = await api.get('/api/tecla'); } catch (e) { continue; }
+      if (r.n !== n0 && r.tecla) {
+        await new Promise((ok) => setTimeout(ok, 450));           // por si es un combo de dos teclas
+        try { r = await api.get('/api/tecla'); } catch (e) { }
+        aprendiendo = false; asignar(r.tecla); await guardar(true);
+        cmd('aprendido', { tecla: r.tecla, nombre }); cerrarModal(); toast(nombre + ' = ' + r.tecla.replace(/KEYCODE_/g, ''), 2500); pintar(); return;
+      }
+    }
+    if (aprendiendo) { aprendiendo = false; cmd('aprendido', {}); cerrarModal(); toast('No llegó ninguna tecla'); }
+  }
+
+  // ------------------------------------------------------------ estado en vivo
+  let firmaEstado = '', firmaActu = '', cargada = false;
+  async function sondear() {
+    if (conectado) {
+      try {
+        estado = await api.get('/api/estado');
+        if (!cargada) { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); }
+        marcarConexion();
+        const f = JSON.stringify([estado.pantalla, estado.fase, estado.capa, estado.actual, estado.turno, estado.comps]);
+        const fa = JSON.stringify(estado.actualizacion || {});
+        if (tab === 'mas' && fa !== firmaActu && $('modal').classList.contains('oculto') && !document.activeElement.matches('input,select')) { firmaActu = fa; pintar(); }
+        if (tab === 'juego' && f !== firmaEstado && $('modal').classList.contains('oculto')) { firmaEstado = f; pintar(); }
+      } catch (e) { marcarConexion(true); }
+    }
+    setTimeout(sondear, 1000);
+  }
+
+  window.PANEL = { atras() { if (!$('modal').classList.contains('oculto')) { aprendiendo = false; cerrarModal(); return true; } if (N && conectado) { return false; } return false; } };
+  marcarConexion(!conectado); pintar(); sondear();
+  if (N && N.estado) { try { const s = JSON.parse(N.estado()); if (s.conectado) window.__nativoEvento('conexion', JSON.stringify({ ok: true, tipo: s.tipo, nombre: s.nombre })); } catch (e) { } }
+})();

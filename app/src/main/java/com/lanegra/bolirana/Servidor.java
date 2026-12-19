@@ -1,0 +1,731 @@
+package com.lanegra.bolirana;
+
+import android.content.Context;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Servidor de la máquina. La misma API se sirve por WiFi (HTTP, puerto 8080) y por Bluetooth (ServidorBT).
+ *   /juego/ /panel/ /comun/ /img/ /fuentes/   archivos de la app
+ *   /sonidos/biblioteca/...                    biblioteca de sonidos preestablecida (APK de la máquina)
+ *   /media/...                                 fotos y nombres grabados
+ *   /media/paquetes/<id>/...                   paquetes de sonidos personalizados
+ *   /api/...                                   configuración, comandos, estado, teclas, créditos, liga
+ */
+public class Servidor {
+
+    public static final int PUERTO = 8080;
+    private static final String TAG = "BoliranaServidor";
+    private static final int MAX_SUBIDA = 40 * 1024 * 1024;
+
+    public interface Oyente {
+        void accionMaquina(String accion, JSONObject datos);
+        String nombreBluetooth();
+    }
+
+    /** Respuesta completa (se usa por Bluetooth y para la API). */
+    public static class Respuesta {
+        public int estado = 200;
+        public String tipo = "application/json; charset=utf-8";
+        public byte[] cuerpo = new byte[0];
+        Respuesta(int e, String t, byte[] c) { estado = e; tipo = t; cuerpo = c; }
+        static Respuesta json(String s) { return new Respuesta(200, "application/json; charset=utf-8", s.getBytes(StandardCharsets.UTF_8)); }
+        static Respuesta json(int e, String s) { return new Respuesta(e, "application/json; charset=utf-8", s.getBytes(StandardCharsets.UTF_8)); }
+    }
+
+    private final Context ctx;
+    private final File dirMedia;
+    private final File dirPaquetes;
+    private final File archivoConfig;
+    private final Oyente oyente;
+    private ServerSocket socket;
+    private ExecutorService pool;
+    private volatile boolean activo;
+
+    private final Object candado = new Object();
+    private final List<String> comandos = new ArrayList<>();
+    private int baseComandos = 0;
+    private volatile String estado = "{}";
+    private volatile String ultimaTecla = "{\"tecla\":\"\",\"n\":0}";
+    private int contadorTeclas = 0;
+
+    public Servidor(Context ctx, Oyente oyente) {
+        this.ctx = ctx.getApplicationContext();
+        this.oyente = oyente;
+        File base = this.ctx.getExternalFilesDir(null);
+        if (base == null) base = this.ctx.getFilesDir();
+        dirMedia = new File(base, "media");
+        //noinspection ResultOfMethodCallIgnored
+        dirMedia.mkdirs();
+        dirPaquetes = new File(dirMedia, "paquetes");
+        //noinspection ResultOfMethodCallIgnored
+        dirPaquetes.mkdirs();
+        archivoConfig = new File(base, "config.json");
+    }
+
+    // ------------------------------------------------------------------ ciclo de vida
+
+    public void iniciar() {
+        if (activo) return;
+        activo = true;
+        pool = Executors.newFixedThreadPool(8);
+        Thread t = new Thread(() -> {
+            try {
+                socket = new ServerSocket();
+                socket.setReuseAddress(true);
+                socket.bind(new InetSocketAddress(PUERTO));
+                while (activo) {
+                    Socket s = socket.accept();
+                    pool.execute(() -> atender(s));
+                }
+            } catch (IOException e) {
+                if (activo) Log.e(TAG, "Servidor detenido", e);
+            }
+        }, "servidor-http");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    public void detener() {
+        activo = false;
+        try { if (socket != null) socket.close(); } catch (IOException ignored) { }
+        if (pool != null) pool.shutdownNow();
+    }
+
+    public void registrarTecla(String nombre) {
+        synchronized (candado) {
+            contadorTeclas++;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("tecla", nombre);
+                o.put("n", contadorTeclas);
+                ultimaTecla = o.toString();
+            } catch (Exception ignored) { }
+        }
+    }
+
+    // ------------------------------------------------------------------ HTTP
+
+    private static class Peticion {
+        String metodo, ruta;
+        Map<String, String> query = new HashMap<>();
+        Map<String, String> cabeceras = new HashMap<>();
+        byte[] cuerpo = new byte[0];
+    }
+
+    private void atender(Socket s) {
+        try (Socket sock = s) {
+            sock.setSoTimeout(30000);
+            InputStream in = new BufferedInputStream(sock.getInputStream());
+            OutputStream out = sock.getOutputStream();
+            Peticion p = leer(in);
+            if (p == null) return;
+            if ("OPTIONS".equals(p.metodo)) { escribir(out, new Respuesta(204, "text/plain", new byte[0]), null); return; }
+            if (p.ruta.startsWith("/media/")) { mediaConRango(p, out, p.ruta.substring(7)); return; }
+            escribir(out, procesar(p.metodo, p.ruta, p.query, p.cuerpo), null);
+        } catch (Exception e) {
+            Log.w(TAG, "Error atendiendo: " + e);
+        }
+    }
+
+    private Peticion leer(InputStream in) throws IOException {
+        String linea = leerLinea(in);
+        if (linea == null || linea.isEmpty()) return null;
+        String[] partes = linea.split(" ");
+        if (partes.length < 2) return null;
+        Peticion p = new Peticion();
+        p.metodo = partes[0].toUpperCase(Locale.ROOT);
+        separarRuta(partes[1], p.query, r -> p.ruta = r);
+        String h;
+        while ((h = leerLinea(in)) != null && !h.isEmpty()) {
+            int i = h.indexOf(':');
+            if (i > 0) p.cabeceras.put(h.substring(0, i).trim().toLowerCase(Locale.ROOT), h.substring(i + 1).trim());
+        }
+        String cl = p.cabeceras.get("content-length");
+        if (cl != null) p.cuerpo = leerN(in, Integer.parseInt(cl.trim()));
+        return p;
+    }
+
+    interface Destino { void poner(String r); }
+
+    static void separarRuta(String url, Map<String, String> query, Destino ruta) {
+        int q = url.indexOf('?');
+        ruta.poner(decodificar(q >= 0 ? url.substring(0, q) : url));
+        if (q >= 0) {
+            for (String par : url.substring(q + 1).split("&")) {
+                int i = par.indexOf('=');
+                if (i > 0) query.put(decodificar(par.substring(0, i)), decodificar(par.substring(i + 1)));
+                else if (!par.isEmpty()) query.put(decodificar(par), "");
+            }
+        }
+    }
+
+    static byte[] leerN(InputStream in, int n) throws IOException {
+        if (n > MAX_SUBIDA) throw new IOException("Archivo muy grande");
+        byte[] buf = new byte[n];
+        int leidos = 0;
+        while (leidos < n) {
+            int r = in.read(buf, leidos, n - leidos);
+            if (r < 0) throw new IOException("Conexión cortada");
+            leidos += r;
+        }
+        return buf;
+    }
+
+    static String leerLinea(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        int c;
+        while ((c = in.read()) != -1) {
+            if (c == '\n') break;
+            if (c != '\r') b.write(c);
+            if (b.size() > 65536) throw new IOException("Línea muy larga");
+        }
+        if (c == -1 && b.size() == 0) return null;
+        return b.toString("UTF-8");
+    }
+
+    private static String decodificar(String s) {
+        try { return URLDecoder.decode(s, "UTF-8"); } catch (Exception e) { return s; }
+    }
+
+    // ------------------------------------------------------------------ rutas (WiFi y Bluetooth)
+
+    /** Procesa una petición y devuelve la respuesta completa. */
+    public Respuesta procesar(String metodo, String ruta, Map<String, String> query, byte[] cuerpo) {
+        try {
+            if (ruta.equals("/") || ruta.equals("/panel")) return redirigir("/panel/");
+            if (ruta.equals("/juego")) return redirigir("/juego/");
+            if (ruta.startsWith("/api/")) return api(metodo, ruta.substring(5), query, cuerpo);
+            if (ruta.startsWith("/media/")) return mediaCompleta(ruta.substring(7));
+            if (ruta.startsWith("/juego/") || ruta.startsWith("/panel/") || ruta.startsWith("/comun/") || ruta.startsWith("/img/") || ruta.startsWith("/fuentes/") || ruta.startsWith("/sonidos/")) return estatico(ruta);
+            return new Respuesta(404, "text/plain", "No encontrado".getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Log.e(TAG, "Error en " + ruta, e);
+            return Respuesta.json(500, "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}");
+        }
+    }
+
+    /** Versión para Bluetooth: la ruta viene con su query. */
+    public Respuesta procesarUrl(String metodo, String url, byte[] cuerpo) {
+        Map<String, String> q = new HashMap<>();
+        final String[] r = new String[1];
+        separarRuta(url, q, x -> r[0] = x);
+        return procesar(metodo, r[0], q, cuerpo);
+    }
+
+    private Respuesta redirigir(String a) {
+        Respuesta r = new Respuesta(302, "text/plain", new byte[0]);
+        r.tipo = "redir:" + a;
+        return r;
+    }
+
+    private Respuesta api(String metodo, String r, Map<String, String> query, byte[] cuerpo) throws Exception {
+        boolean post = "POST".equals(metodo);
+        switch (r) {
+            case "ping":
+                return Respuesta.json("{\"app\":\"bolirana-lanegra\",\"version\":3}");
+            case "info": {
+                JSONObject o = new JSONObject();
+                o.put("ip", Red.ipLocal());
+                o.put("puerto", PUERTO);
+                o.put("bt", oyente != null ? oyente.nombreBluetooth() : "");
+                try {
+                    android.content.pm.PackageInfo pk = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+                    o.put("version", pk.versionName);
+                    o.put("versionCodigo", android.os.Build.VERSION.SDK_INT >= 28 ? pk.getLongVersionCode() : pk.versionCode);
+                } catch (Exception ignored) { }
+                return Respuesta.json(o.toString());
+            }
+            case "config": {
+                if (post) {
+                    JSONObject nuevo = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                    synchronized (candado) {
+                        JSONObject actual = leerConfig();
+                        nuevo.put("media", actual.optJSONObject("media") != null ? actual.getJSONObject("media") : new JSONObject());
+                        nuevo.put("contador", actual.optJSONObject("contador") != null ? actual.getJSONObject("contador") : new JSONObject("{\"creditos\":0,\"jugadas\":0}"));
+                        if (!nuevo.has("liga") && actual.has("liga")) nuevo.put("liga", actual.get("liga"));
+                        guardarConfig(nuevo);
+                    }
+                    encolar("{\"accion\":\"config\"}");
+                    return Respuesta.json("{\"ok\":true}");
+                }
+                return Respuesta.json(leerConfig().toString());
+            }
+            case "contador": {
+                JSONObject d = cuerpo.length > 0 ? new JSONObject(new String(cuerpo, StandardCharsets.UTF_8)) : new JSONObject();
+                JSONObject c;
+                synchronized (candado) {
+                    JSONObject cfg = leerConfig();
+                    c = cfg.optJSONObject("contador");
+                    if (c == null) { c = new JSONObject(); c.put("creditos", 0); c.put("jugadas", 0); }
+                    c.put("creditos", Math.max(0, c.optInt("creditos", 0) + d.optInt("delta", 0)));
+                    if (d.optBoolean("jugada", false)) c.put("jugadas", c.optInt("jugadas", 0) + 1);
+                    cfg.put("contador", c);
+                    guardarConfig(cfg);
+                }
+                return Respuesta.json(c.toString());
+            }
+            case "liga/ronda": {
+                JSONObject ronda = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                int n;
+                synchronized (candado) {
+                    JSONObject cfg = leerConfig();
+                    JSONObject liga = cfg.optJSONObject("liga");
+                    if (liga == null) {
+                        liga = new JSONObject("{\"nombre\":\"Liga familiar\",\"puntos\":[1000,800,600,400,400],\"rondas\":["
+                                + "{\"n\":1,\"fecha\":\"17 dic\",\"resultados\":[\"Brian\",\"Abuela\",\"Nadya\",\"Juan\",\"Caro\"]},"
+                                + "{\"n\":2,\"fecha\":\"\",\"resultados\":[\"Nadya\",\"Erika\",\"Juan\",\"Brian\",\"Luisfer\"]}]}");
+                        cfg.put("liga", liga);
+                    }
+                    JSONArray rondas = liga.optJSONArray("rondas");
+                    if (rondas == null) { rondas = new JSONArray(); liga.put("rondas", rondas); }
+                    n = rondas.length() + 1;
+                    ronda.put("n", n);
+                    rondas.put(ronda);
+                    guardarConfig(cfg);
+                }
+                encolar("{\"accion\":\"config\"}");
+                return Respuesta.json("{\"ok\":true,\"n\":" + n + "}");
+            }
+            case "subir": {
+                String slot = limpiar(query.get("slot"), "[a-z0-9_]{1,60}");
+                String ext = limpiar(query.get("ext"), "[a-z0-9]{1,5}");
+                String paq = limpiar(query.get("paquete"), "[a-z0-9]{1,24}");
+                if (slot == null || ext == null || cuerpo.length == 0) return Respuesta.json(400, "{\"ok\":false,\"error\":\"datos inválidos\"}");
+                String nombre = slot + "." + ext;
+                synchronized (candado) {
+                    if (paq != null) {
+                        File dir = new File(dirPaquetes, paq);
+                        JSONObject man = leerPaquete(paq);
+                        if (man == null) return Respuesta.json(404, "{\"ok\":false,\"error\":\"paquete no existe\"}");
+                        borrarSlot(dir, slot);
+                        try (FileOutputStream f = new FileOutputStream(new File(dir, nombre))) { f.write(cuerpo); }
+                        man.getJSONObject("sonidos").put(slot, nombre + "?v=" + System.currentTimeMillis());
+                        guardarPaquete(paq, man);
+                    } else {
+                        borrarSlot(dirMedia, slot);
+                        try (FileOutputStream f = new FileOutputStream(new File(dirMedia, nombre))) { f.write(cuerpo); }
+                        JSONObject cfg = leerConfig();
+                        JSONObject media = cfg.optJSONObject("media");
+                        if (media == null) { media = new JSONObject(); cfg.put("media", media); }
+                        media.put(slot, nombre + "?v=" + System.currentTimeMillis());
+                        guardarConfig(cfg);
+                    }
+                }
+                encolar("{\"accion\":\"config\"}");
+                return Respuesta.json("{\"ok\":true,\"archivo\":\"" + nombre + "\"}");
+            }
+            case "borrar": {
+                String slot = limpiar(query.get("slot"), "[a-z0-9_]{1,60}");
+                String paq = limpiar(query.get("paquete"), "[a-z0-9]{1,24}");
+                if (slot != null) {
+                    synchronized (candado) {
+                        if (paq != null) {
+                            JSONObject man = leerPaquete(paq);
+                            if (man != null) {
+                                borrarSlot(new File(dirPaquetes, paq), slot);
+                                man.getJSONObject("sonidos").remove(slot);
+                                guardarPaquete(paq, man);
+                            }
+                        } else {
+                            borrarSlot(dirMedia, slot);
+                            JSONObject cfg = leerConfig();
+                            JSONObject media = cfg.optJSONObject("media");
+                            if (media != null) media.remove(slot);
+                            guardarConfig(cfg);
+                        }
+                    }
+                    encolar("{\"accion\":\"config\"}");
+                }
+                return Respuesta.json("{\"ok\":true}");
+            }
+            case "paquetes": {
+                JSONArray lista = new JSONArray();
+                synchronized (candado) {
+                    File[] ds = dirPaquetes.listFiles();
+                    if (ds != null) for (File d : ds) {
+                        JSONObject man = leerPaquete(d.getName());
+                        if (man != null) lista.put(man);
+                    }
+                }
+                return Respuesta.json(lista.toString());
+            }
+            case "paquetes/crear": {
+                JSONObject d = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                String id = "p" + Long.toString(System.currentTimeMillis(), 36);
+                JSONObject man = new JSONObject();
+                man.put("id", id);
+                man.put("nombre", recortar(d.optString("nombre", "Mi paquete"), 40));
+                man.put("creado", System.currentTimeMillis());
+                man.put("sonidos", new JSONObject());
+                synchronized (candado) {
+                    //noinspection ResultOfMethodCallIgnored
+                    new File(dirPaquetes, id).mkdirs();
+                    guardarPaquete(id, man);
+                }
+                encolar("{\"accion\":\"config\"}");
+                return Respuesta.json(man.toString());
+            }
+            case "paquetes/renombrar": {
+                JSONObject d = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                String id = limpiar(d.optString("id"), "[a-z0-9]{1,24}");
+                synchronized (candado) {
+                    JSONObject man = id == null ? null : leerPaquete(id);
+                    if (man == null) return Respuesta.json(404, "{\"ok\":false}");
+                    man.put("nombre", recortar(d.optString("nombre", man.optString("nombre")), 40));
+                    guardarPaquete(id, man);
+                }
+                encolar("{\"accion\":\"config\"}");
+                return Respuesta.json("{\"ok\":true}");
+            }
+            case "paquetes/borrar": {
+                String id = limpiar(query.get("id"), "[a-z0-9]{1,24}");
+                if (id != null) synchronized (candado) { borrarCarpeta(new File(dirPaquetes, id)); }
+                encolar("{\"accion\":\"config\"}");
+                return Respuesta.json("{\"ok\":true}");
+            }
+            case "paquetes/exportar": {
+                String id = limpiar(query.get("id"), "[a-z0-9]{1,24}");
+                File dir = id == null ? null : new File(dirPaquetes, id);
+                if (dir == null || !dir.isDirectory()) return Respuesta.json(404, "{\"ok\":false}");
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                synchronized (candado) {
+                    try (ZipOutputStream z = new ZipOutputStream(b)) {
+                        File[] fs = dir.listFiles();
+                        if (fs != null) for (File f : fs) {
+                            if (!f.isFile()) continue;
+                            z.putNextEntry(new ZipEntry(f.getName()));
+                            z.write(leerTodo(new FileInputStream(f)));
+                            z.closeEntry();
+                        }
+                    }
+                }
+                return new Respuesta(200, "application/zip", b.toByteArray());
+            }
+            case "paquetes/importar": {
+                // Archivo .blsonidos (zip con paquete.json + audios)
+                JSONObject man = null;
+                Map<String, byte[]> archivos = new HashMap<>();
+                try (ZipInputStream z = new ZipInputStream(new java.io.ByteArrayInputStream(cuerpo))) {
+                    ZipEntry e;
+                    while ((e = z.getNextEntry()) != null) {
+                        String n = e.getName();
+                        int barra = n.lastIndexOf('/');
+                        if (barra >= 0) n = n.substring(barra + 1);
+                        if (e.isDirectory() || !n.matches("[A-Za-z0-9_.\\-]{1,80}")) continue;
+                        ByteArrayOutputStream b = new ByteArrayOutputStream();
+                        byte[] buf = new byte[16384];
+                        int leido, total = 0;
+                        while ((leido = z.read(buf)) > 0) { total += leido; if (total > MAX_SUBIDA) throw new IOException("archivo muy grande"); b.write(buf, 0, leido); }
+                        if (n.equals("paquete.json")) man = new JSONObject(new String(b.toByteArray(), StandardCharsets.UTF_8));
+                        else archivos.put(n, b.toByteArray());
+                    }
+                }
+                if (man == null) return Respuesta.json(400, "{\"ok\":false,\"error\":\"No es un paquete de sonidos\"}");
+                String id = limpiar(man.optString("id"), "[a-z0-9]{1,24}");
+                if (id == null) id = "p" + Long.toString(System.currentTimeMillis(), 36);
+                JSONObject sonidos = man.optJSONObject("sonidos");
+                JSONObject limpio = new JSONObject();
+                if (sonidos != null) {
+                    java.util.Iterator<String> it = sonidos.keys();
+                    while (it.hasNext()) {
+                        String slot = it.next();
+                        String arch = sonidos.optString(slot);
+                        int q = arch.indexOf('?');
+                        String base = q >= 0 ? arch.substring(0, q) : arch;
+                        if (slot.matches("[a-z0-9_]{1,60}") && archivos.containsKey(base)) limpio.put(slot, base + "?v=" + System.currentTimeMillis());
+                    }
+                }
+                man.put("id", id);
+                man.put("nombre", recortar(man.optString("nombre", "Paquete importado"), 40));
+                man.put("sonidos", limpio);
+                synchronized (candado) {
+                    File dir = new File(dirPaquetes, id);
+                    borrarCarpeta(dir);
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    for (Map.Entry<String, byte[]> a : archivos.entrySet()) {
+                        try (FileOutputStream f = new FileOutputStream(new File(dir, a.getKey()))) { f.write(a.getValue()); }
+                    }
+                    guardarPaquete(id, man);
+                }
+                encolar("{\"accion\":\"config\"}");
+                return Respuesta.json(man.toString());
+            }
+            case "cmd": {
+                JSONObject o = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                String accion = o.optString("accion");
+                if (accion.equals("launcher") || accion.equals("salir") || accion.equals("redPropia") || accion.equals("actualizar") || accion.equals("buscarActualizacion")) {
+                    if (oyente != null) oyente.accionMaquina(accion, o);
+                } else {
+                    encolar(o.toString());
+                }
+                return Respuesta.json("{\"ok\":true}");
+            }
+            case "cmds": {
+                int desde = 0;
+                try { desde = Integer.parseInt(query.get("desde")); } catch (Exception ignored) { }
+                JSONObject res = new JSONObject();
+                JSONArray arr = new JSONArray();
+                synchronized (candado) {
+                    int fin = baseComandos + comandos.size();
+                    if (desde < 0 || desde > fin) desde = fin;
+                    for (int i = Math.max(desde, baseComandos); i < fin; i++) arr.put(new JSONObject(comandos.get(i - baseComandos)));
+                    res.put("n", fin);
+                }
+                res.put("cmds", arr);
+                return Respuesta.json(res.toString());
+            }
+            case "estado":
+                if (post) { estado = new String(cuerpo, StandardCharsets.UTF_8); return Respuesta.json("{\"ok\":true}"); }
+                return Respuesta.json(estado);
+            case "tecla":
+                if (post) {
+                    JSONObject t = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                    registrarTecla(t.optString("tecla"));
+                }
+                return Respuesta.json(ultimaTecla);
+            default:
+                return Respuesta.json(404, "{\"ok\":false}");
+        }
+    }
+
+    private void encolar(String json) {
+        synchronized (candado) {
+            comandos.add(json);
+            while (comandos.size() > 200) { comandos.remove(0); baseComandos++; }
+        }
+    }
+
+    private static String limpiar(String v, String patron) {
+        if (v == null) return null;
+        v = v.toLowerCase(Locale.ROOT);
+        return v.matches(patron) ? v : null;
+    }
+
+    private static void borrarSlot(File dir, String slot) {
+        File[] fs = dir.listFiles();
+        if (fs == null) return;
+        for (File f : fs) {
+            if (f.getName().startsWith(slot + ".")) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+    }
+
+    private static void borrarCarpeta(File dir) {
+        File[] fs = dir.listFiles();
+        if (fs != null) for (File f : fs) {
+            if (f.isDirectory()) borrarCarpeta(f);
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
+        //noinspection ResultOfMethodCallIgnored
+        dir.delete();
+    }
+
+    private static String recortar(String s, int n) {
+        s = s == null ? "" : s.trim();
+        return s.length() > n ? s.substring(0, n) : s;
+    }
+
+    private JSONObject leerPaquete(String id) {
+        try {
+            File f = new File(new File(dirPaquetes, id), "paquete.json");
+            if (!f.exists()) return null;
+            JSONObject o = new JSONObject(new String(leerTodo(new FileInputStream(f)), StandardCharsets.UTF_8));
+            if (o.optJSONObject("sonidos") == null) o.put("sonidos", new JSONObject());
+            o.put("id", id);
+            return o;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void guardarPaquete(String id, JSONObject man) throws IOException {
+        File dir = new File(dirPaquetes, id);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        try (FileOutputStream f = new FileOutputStream(new File(dir, "paquete.json"))) {
+            f.write(man.toString().getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private JSONObject leerConfig() {
+        try {
+            if (!archivoConfig.exists()) return new JSONObject();
+            return new JSONObject(new String(leerTodo(new FileInputStream(archivoConfig)), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Log.w(TAG, "Config dañada, se inicia vacía", e);
+            return new JSONObject();
+        }
+    }
+
+    private void guardarConfig(JSONObject o) throws IOException {
+        File tmp = new File(archivoConfig.getPath() + ".tmp");
+        try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
+        if (!tmp.renameTo(archivoConfig)) {
+            try (FileOutputStream f = new FileOutputStream(archivoConfig)) { f.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+    }
+
+    // ------------------------------------------------------------------ archivos
+
+    private File archivoMedia(String nombre) {
+        int q = nombre.indexOf('?');
+        if (q >= 0) nombre = nombre.substring(0, q);
+        if (nombre.matches("paquetes/[a-z0-9]{1,24}/[A-Za-z0-9_.\\-]{1,80}") && !nombre.contains("..")) {
+            File f = new File(dirMedia, nombre);
+            return f.isFile() ? f : null;
+        }
+        if (!nombre.matches("[A-Za-z0-9_.\\-]{1,80}")) return null;
+        File f = new File(dirMedia, nombre);
+        return f.isFile() ? f : null;
+    }
+
+    private Respuesta mediaCompleta(String nombre) throws IOException {
+        File f = archivoMedia(nombre);
+        if (f == null) return new Respuesta(404, "text/plain", new byte[0]);
+        return new Respuesta(200, mime(nombre), leerTodo(new FileInputStream(f)));
+    }
+
+    /** HTTP con soporte de rangos (para que audio y video se puedan adelantar). */
+    private void mediaConRango(Peticion p, OutputStream out, String nombre) throws IOException {
+        File f = archivoMedia(nombre);
+        if (f == null) { escribir(out, new Respuesta(404, "text/plain", new byte[0]), null); return; }
+        long largo = f.length(), ini = 0, fin = largo - 1;
+        boolean parcial = false;
+        String rango = p.cabeceras.get("range");
+        if (rango != null && rango.startsWith("bytes=")) {
+            try {
+                String[] r = rango.substring(6).split("-", -1);
+                if (!r[0].isEmpty()) ini = Long.parseLong(r[0]);
+                if (r.length > 1 && !r[1].isEmpty()) fin = Long.parseLong(r[1]);
+                if (r[0].isEmpty() && r.length > 1) { ini = largo - Long.parseLong(r[1]); fin = largo - 1; }
+                if (fin >= largo) fin = largo - 1;
+                if (ini < 0) ini = 0;
+                parcial = true;
+            } catch (Exception e) { ini = 0; fin = largo - 1; }
+        }
+        long n = Math.max(0, fin - ini + 1);
+        StringBuilder h = new StringBuilder();
+        h.append(parcial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
+        h.append("Content-Type: ").append(mime(nombre)).append("\r\n");
+        h.append("Content-Length: ").append(n).append("\r\n");
+        h.append("Accept-Ranges: bytes\r\n");
+        if (parcial) h.append("Content-Range: bytes ").append(ini).append('-').append(fin).append('/').append(largo).append("\r\n");
+        h.append("Cache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+        out.write(h.toString().getBytes(StandardCharsets.UTF_8));
+        if (!"HEAD".equals(p.metodo)) {
+            try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
+                raf.seek(ini);
+                byte[] buf = new byte[32768];
+                long resta = n;
+                while (resta > 0) {
+                    int r = raf.read(buf, 0, (int) Math.min(buf.length, resta));
+                    if (r < 0) break;
+                    out.write(buf, 0, r);
+                    resta -= r;
+                }
+            }
+        }
+        out.flush();
+    }
+
+    private Respuesta estatico(String ruta) {
+        if (ruta.contains("..")) return new Respuesta(400, "text/plain", new byte[0]);
+        if (ruta.endsWith("/")) ruta += "index.html";
+        try (InputStream in = ctx.getAssets().open("web" + ruta)) {
+            return new Respuesta(200, mime(ruta), leerTodo(in));
+        } catch (IOException e) {
+            return new Respuesta(404, "text/plain", ("No encontrado: " + ruta).getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    static byte[] leerTodo(InputStream in) throws IOException {
+        try (InputStream i = in) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int r;
+            while ((r = i.read(buf)) > 0) b.write(buf, 0, r);
+            return b.toByteArray();
+        }
+    }
+
+    static String mime(String n) {
+        n = n.toLowerCase(Locale.ROOT);
+        int q = n.indexOf('?');
+        if (q >= 0) n = n.substring(0, q);
+        if (n.endsWith(".html")) return "text/html; charset=utf-8";
+        if (n.endsWith(".js")) return "application/javascript; charset=utf-8";
+        if (n.endsWith(".css")) return "text/css; charset=utf-8";
+        if (n.endsWith(".json")) return "application/json; charset=utf-8";
+        if (n.endsWith(".svg")) return "image/svg+xml";
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".webp")) return "image/webp";
+        if (n.endsWith(".gif")) return "image/gif";
+        if (n.endsWith(".woff2")) return "font/woff2";
+        if (n.endsWith(".mp3")) return "audio/mpeg";
+        if (n.endsWith(".m4a") || n.endsWith(".aac")) return "audio/mp4";
+        if (n.endsWith(".mp4")) return "video/mp4";
+        if (n.endsWith(".ogg") || n.endsWith(".oga") || n.endsWith(".opus")) return "audio/ogg";
+        if (n.endsWith(".wav")) return "audio/wav";
+        if (n.endsWith(".webm")) return "video/webm";
+        if (n.endsWith(".3gp")) return "video/3gpp";
+        return "application/octet-stream";
+    }
+
+    // ------------------------------------------------------------------ respuesta HTTP
+
+    private static void escribir(OutputStream out, Respuesta r, String extra) throws IOException {
+        StringBuilder h = new StringBuilder();
+        if (r.tipo.startsWith("redir:")) {
+            h.append("HTTP/1.1 302 Found\r\nLocation: ").append(r.tipo.substring(6)).append("\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            out.write(h.toString().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            return;
+        }
+        String txt = r.estado == 200 ? "OK" : r.estado == 204 ? "No Content" : r.estado == 400 ? "Bad Request" : r.estado == 404 ? "Not Found" : "Error";
+        h.append("HTTP/1.1 ").append(r.estado).append(' ').append(txt).append("\r\n");
+        h.append("Content-Type: ").append(r.tipo).append("\r\n");
+        h.append("Content-Length: ").append(r.cuerpo.length).append("\r\n");
+        h.append("Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+        h.append("Cache-Control: no-store\r\n");
+        if (extra != null) h.append(extra);
+        h.append("Connection: close\r\n\r\n");
+        out.write(h.toString().getBytes(StandardCharsets.UTF_8));
+        out.write(r.cuerpo);
+        out.flush();
+    }
+}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Bolirana LaNegra · Control</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body class="tema-neon">
+<header class="top">
+  <div class="marca"><span class="m1">Bolirana</span><span class="m2" id="sala">LaNegra</span></div>
+  <button class="conex" id="conex" aria-label="Estado de la conexión"><i></i><span>Sin conexión</span></button>
+</header>
+<main id="main"></main>
+<nav class="tabs" id="tabs">
+  <button data-tab="juego" class="activa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg>Juego</button>
+  <button data-tab="jugadores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c1-3.6 3.4-5.5 6.5-5.5s5.5 1.9 6.5 5.5M16 5.2a3.5 3.5 0 010 6.6M18 14.8c1.7.7 2.9 2.4 3.5 5.2"/></svg>Jugadores</button>
+  <button data-tab="sonidos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>Sonidos</button>
+  <button data-tab="liga"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v6a5 5 0 01-10 0z"/><path d="M7 6H4c0 3 1.5 4.5 3.5 4.5M17 6h3c0 3-1.5 4.5-3.5 4.5M12 15v4M8 21h8"/></svg>Liga</button>
+  <button data-tab="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Más</button>
+</nav>
+<div id="modal" class="modal oculto"><div class="caja" id="modalCaja"></div></div>
+<div id="toast" class="toast oculto"></div>
+<input type="file" id="archivo" class="oculto">
+<script src="../comun/base.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

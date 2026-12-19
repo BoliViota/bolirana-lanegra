@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bolirana LaNegra</title>
+<link rel="stylesheet" href="juego.css">
+</head>
+<body class="tema-neon">
+<div id="marco">
+  <div id="escenario">
+    <header id="cab">
+      <div class="marca"><span class="m1">Bolirana</span><span class="m2" id="sala">LaNegra</span></div>
+      <div id="cabChips" class="f ac"></div>
+    </header>
+    <div id="pant"></div>
+    <div id="pie"></div>
+    <div id="c-tiro" class="capa oculto"><span class="lb ju" id="tiroJu"></span><span class="h1 et" id="tiroEt"></span><span class="num va" id="tiroVa"></span></div>
+    <div id="capa" class="capa oculto"></div>
+    <canvas id="confeti" width="1920" height="1080"></canvas>
+    <div id="aviso" class="card oculto"></div>
+  </div>
+</div>
+<script src="../comun/base.js"></script>
+<script src="../comun/logica.js"></script>
+<script src="sonido.js"></script>
+<script src="juego.js"></script>
+</body>
+</html>

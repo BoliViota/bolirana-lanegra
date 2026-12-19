@@ -1,0 +1,393 @@
+package com.lanegra.bolirana;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.media.MediaRecorder;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Modo CONTROL (celular). Muestra el panel (incluido en la app) y lo conecta con la máquina
+ * por WiFi (HTTP) o por Bluetooth (RFCOMM). El panel pide todo con Nativo.pedir(...).
+ */
+public class ControlActivity extends Activity {
+
+    private static final int REQ_ARCHIVO = 10;
+    private static final int REQ_PERMISOS = 11;
+    private static final int REQ_GUARDAR = 12;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService hilos = Executors.newFixedThreadPool(4);
+    private WebView web;
+
+    // conexión actual
+    private volatile String tipo = "";      // "wifi" | "bt"
+    private volatile String destino = "";   // IP o MAC
+    private volatile ServidorBT.Cliente bt;
+
+    private ValueCallback<Uri[]> callbackArchivo;
+    private Uri uriCamara;
+    private byte[] porGuardar;
+    private Actualizador actualizador;
+    private MediaRecorder grabadora;
+    private File archivoGrabacion;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        List<String> p = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) p.add(Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) p.add(Manifest.permission.BLUETOOTH_CONNECT);
+        if (!p.isEmpty() && Build.VERSION.SDK_INT >= 23) requestPermissions(p.toArray(new String[0]), REQ_PERMISOS);
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#07070D"));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                return elegirArchivo(cb, params);
+            }
+        });
+        actualizador = new Actualizador(this, "Bolirana-Operador.apk", o -> evento("actualizacion", o));
+        web.addJavascriptInterface(new Nativo(), "Nativo");
+        setContentView(web);
+        web.loadUrl("file:///android_asset/web/panel/index.html");
+
+        // Reconexión automática a la última máquina
+        String ult = Prefs.de(this).getString("ultimo", "");
+        int i = ult.indexOf('|');
+        if (i > 0) { String t = ult.substring(0, i), d = ult.substring(i + 1); ui.postDelayed(() -> conectar(t, d), 900); }
+    }
+
+    // ------------------------------------------------------------------ conexión
+
+    private void evento(String tipoEv, JSONObject datos) {
+        String js = "window.__nativoEvento&&window.__nativoEvento(" + JSONObject.quote(tipoEv) + "," + JSONObject.quote(datos.toString()) + ")";
+        ui.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
+    }
+
+    private void conectar(String t, String d) {
+        hilos.execute(() -> {
+            JSONObject r = new JSONObject();
+            try {
+                cerrarBt();
+                if ("bt".equals(t)) {
+                    ServidorBT.Cliente c = new ServidorBT.Cliente(d);
+                    String[] resp = c.pedir("GET", "/api/ping", null, null);
+                    if (!new String(Base64.decode(resp[2], Base64.NO_WRAP), "UTF-8").contains("bolirana-lanegra")) throw new Exception("Ese aparato no es una Bolirana LaNegra");
+                    bt = c;
+                } else {
+                    if (!Red.esMaquina(d, 2500)) throw new Exception("No se encontró la máquina en " + d);
+                }
+                tipo = t; destino = d;
+                Prefs.de(this).edit().putString("ultimo", t + "|" + d).apply();
+                r.put("ok", true); r.put("tipo", t); r.put("nombre", d);
+            } catch (Exception e) {
+                try { r.put("ok", false); r.put("error", e.getMessage() == null ? "No se pudo conectar" : e.getMessage()); } catch (Exception ignored) { }
+            }
+            evento("conexion", r);
+        });
+    }
+
+    private void cerrarBt() {
+        if (bt != null) { bt.cerrar(); bt = null; }
+    }
+
+    /** Ejecuta una petición del panel por la conexión activa y devuelve el resultado al JavaScript. */
+    private void pedir(String id, String metodo, String ruta, String b64, String tipoCont) {
+        hilos.execute(() -> {
+            String[] r;
+            try {
+                byte[] cuerpo = b64 == null || b64.isEmpty() ? null : Base64.decode(b64, Base64.NO_WRAP);
+                if ("bt".equals(tipo) && bt != null) r = bt.pedir(metodo, ruta, cuerpo, tipoCont);
+                else if ("wifi".equals(tipo)) r = pedirHttp(metodo, ruta, cuerpo, tipoCont);
+                else r = new String[]{"503", "", ""};
+            } catch (Exception e) {
+                r = new String[]{"599", "", ""};
+                if ("bt".equals(tipo)) { cerrarBt(); tipo = ""; evento("perdida", new JSONObject()); }
+            }
+            String js = "window.__nativoRespuesta(" + JSONObject.quote(id) + "," + r[0] + "," + JSONObject.quote(r[1]) + "," + JSONObject.quote(r[2]) + ")";
+            ui.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
+        });
+    }
+
+    private String[] pedirHttp(String metodo, String ruta, byte[] cuerpo, String tipoCont) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("http://" + destino + ":" + Servidor.PUERTO + ruta).openConnection();
+        try {
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod(metodo);
+            if (cuerpo != null) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", tipoCont == null || tipoCont.isEmpty() ? "application/octet-stream" : tipoCont);
+                c.setFixedLengthStreamingMode(cuerpo.length);
+                try (OutputStream o = c.getOutputStream()) { o.write(cuerpo); }
+            }
+            int estado = c.getResponseCode();
+            InputStream in = estado >= 400 ? c.getErrorStream() : c.getInputStream();
+            byte[] datos = in == null ? new byte[0] : Servidor.leerTodo(in);
+            String t = c.getContentType();
+            return new String[]{String.valueOf(estado), t == null ? "" : t, Base64.encodeToString(datos, Base64.NO_WRAP)};
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /** Métodos que el panel puede llamar. */
+    public class Nativo {
+        @JavascriptInterface
+        public void pedir(String id, String metodo, String ruta, String b64, String tipoCont) { ControlActivity.this.pedir(id, metodo, ruta, b64, tipoCont); }
+
+        @JavascriptInterface
+        public String estado() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("conectado", !tipo.isEmpty());
+                o.put("tipo", tipo);
+                o.put("nombre", destino);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        @JavascriptInterface
+        public void buscarWifi() {
+            hilos.execute(() -> {
+                JSONObject r = new JSONObject();
+                try {
+                    JSONArray ips = new JSONArray();
+                    String ip = Red.buscarMaquina();
+                    if (ip != null) ips.put(ip);
+                    r.put("ips", ips);
+                } catch (Exception ignored) { }
+                evento("wifi", r);
+            });
+        }
+
+        @SuppressLint("MissingPermission")
+        @JavascriptInterface
+        public String listarBluetooth() {
+            JSONArray a = new JSONArray();
+            try {
+                BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+                if (ad == null) return "[]";
+                if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                    ui.post(() -> requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQ_PERMISOS));
+                    return "[]";
+                }
+                Set<BluetoothDevice> ds = ad.getBondedDevices();
+                if (ds != null) for (BluetoothDevice d : ds) {
+                    JSONObject o = new JSONObject();
+                    o.put("nombre", d.getName());
+                    o.put("mac", d.getAddress());
+                    a.put(o);
+                }
+            } catch (Exception ignored) { }
+            return a.toString();
+        }
+
+        @JavascriptInterface public void conectar(String t, String d) { ControlActivity.this.conectar(t, d); }
+
+        @JavascriptInterface
+        public void desconectar() {
+            cerrarBt(); tipo = ""; destino = "";
+            Prefs.de(ControlActivity.this).edit().remove("ultimo").apply();
+        }
+
+        @JavascriptInterface
+        public void abrirAjustesBluetooth() {
+            ui.post(() -> { try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); } catch (Exception ignored) { } });
+        }
+
+        /** Guarda un archivo (paquete de sonidos exportado) donde el usuario elija: teléfono, Drive, etc. */
+        @JavascriptInterface
+        public void guardarArchivo(String nombre, String b64, String mime) {
+            porGuardar = Base64.decode(b64, Base64.NO_WRAP);
+            ui.post(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                    i.putExtra(Intent.EXTRA_TITLE, nombre);
+                    startActivityForResult(i, REQ_GUARDAR);
+                } catch (Exception e) {
+                    porGuardar = null;
+                    web.evaluateJavascript("window.__archivoGuardado&&__archivoGuardado(false)", null);
+                }
+            });
+        }
+
+        // ---- actualizaciones por internet (GitHub)
+        @JavascriptInterface public void actualizacionBuscar() { actualizador.buscar(); }
+        @JavascriptInterface public void actualizacionInstalar() { actualizador.instalar(); }
+        @JavascriptInterface public String versionApp() { return actualizador.nombreVersion(); }
+
+        // ---- grabadora
+        @JavascriptInterface
+        public String grabarIniciar() {
+            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ui.post(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERMISOS));
+                return "permiso";
+            }
+            try {
+                liberar();
+                archivoGrabacion = new File(getCacheDir(), "grabacion.m4a");
+                MediaRecorder m = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(ControlActivity.this) : new MediaRecorder();
+                m.setAudioSource(MediaRecorder.AudioSource.MIC);
+                m.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                m.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                m.setAudioSamplingRate(44100);
+                m.setAudioEncodingBitRate(128000);
+                m.setAudioChannels(1);
+                m.setOutputFile(archivoGrabacion.getAbsolutePath());
+                m.prepare();
+                m.start();
+                grabadora = m;
+                return "ok";
+            } catch (Exception e) {
+                liberar();
+                return "error:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String grabarDetener() {
+            if (grabadora == null) return "";
+            try { grabadora.stop(); } catch (Exception e) { liberar(); return ""; }
+            liberar();
+            try (FileInputStream in = new FileInputStream(archivoGrabacion)) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int r;
+                while ((r = in.read(buf)) > 0) b.write(buf, 0, r);
+                return Base64.encodeToString(b.toByteArray(), Base64.NO_WRAP);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void grabarCancelar() {
+            try { if (grabadora != null) grabadora.stop(); } catch (Exception ignored) { }
+            liberar();
+        }
+    }
+
+    private void liberar() {
+        if (grabadora != null) { try { grabadora.release(); } catch (Exception ignored) { } grabadora = null; }
+    }
+
+    // ------------------------------------------------------------------ fotos y archivos
+
+    private boolean elegirArchivo(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
+        if (callbackArchivo != null) callbackArchivo.onReceiveValue(null);
+        callbackArchivo = cb;
+        boolean imagen = false;
+        for (String a : p.getAcceptTypes()) if (a != null && a.startsWith("image")) imagen = true;
+        Intent elegir = Intent.createChooser(p.createIntent(), imagen ? "Foto del jugador" : "Elegir archivo");
+        uriCamara = null;
+        if (imagen) {
+            try {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, "bolirana_" + System.currentTimeMillis() + ".jpg");
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                uriCamara = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (uriCamara != null) {
+                    Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    cam.putExtra(MediaStore.EXTRA_OUTPUT, uriCamara);
+                    cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    elegir.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
+                }
+            } catch (Exception ignored) { uriCamara = null; }
+        }
+        try {
+            startActivityForResult(elegir, REQ_ARCHIVO);
+        } catch (Exception e) {
+            callbackArchivo = null;
+            return false;
+        }
+        return true;
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_GUARDAR) {
+            boolean ok = false;
+            if (res == RESULT_OK && data != null && data.getData() != null && porGuardar != null) {
+                try (OutputStream o = getContentResolver().openOutputStream(data.getData())) {
+                    if (o != null) { o.write(porGuardar); ok = true; }
+                } catch (Exception ignored) { }
+            }
+            porGuardar = null;
+            web.evaluateJavascript("window.__archivoGuardado&&__archivoGuardado(" + ok + ")", null);
+            return;
+        }
+        if (req != REQ_ARCHIVO || callbackArchivo == null) return;
+        Uri[] r = null;
+        if (res == RESULT_OK) {
+            if (data != null && data.getData() != null) r = new Uri[]{data.getData()};
+            else if (uriCamara != null) r = new Uri[]{uriCamara};
+        } else if (uriCamara != null) {
+            try { getContentResolver().delete(uriCamara, null, null); } catch (Exception ignored) { }
+        }
+        callbackArchivo.onReceiveValue(r);
+        callbackArchivo = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.PANEL&&PANEL.atras()", r -> { if (!"true".equals(r)) super.onBackPressed(); });
+    }
+
+    @Override
+    protected void onDestroy() {
+        liberar();
+        cerrarBt();
+        if (actualizador != null) actualizador.cerrar();
+        hilos.shutdownNow();
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+}

@@ -1,0 +1,350 @@
+package com.lanegra.bolirana;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.wifi.SoftApConfiguration;
+import android.net.wifi.WifiConfiguration;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * El juego que corre en la máquina:
+ *  - servidor WiFi (puerto 8080) y Bluetooth para el control desde el celular
+ *  - juego a pantalla completa (HTML) con las teclas del hardware
+ *  - voz sintetizada en español, inglés o francés
+ *  - cámara para la foto del jugador y red WiFi propia cuando no hay router
+ */
+public class MaquinaActivity extends Activity implements Servidor.Oyente {
+
+    private static final int REQ_PERMISOS = 20;
+    private static final int REQ_RED = 21;
+
+    private WebView web;
+    private Servidor servidor;
+    private ServidorBT servidorBT;
+    private TextToSpeech tts;
+    private boolean ttsListo;
+    private String idiomaVoz = "es";
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private WifiManager.LocalOnlyHotspotReservation reservaRed;
+    private String redSsid, redClave;
+    private PermissionRequest permisoCamaraPendiente;
+
+    private Actualizador actualizador;
+    private int toquesSalida = 0;
+    private long primerToque = 0;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        actualizador = new Actualizador(this, "Bolirana-Maquina.apk",
+                o -> js("window.BL&&BL.actualizacion&&BL.actualizacion(" + o.toString() + ")"));
+        servidor = new Servidor(this, this);
+        servidor.iniciar();
+        servidorBT = new ServidorBT(servidor);
+        pedirPermisos();
+
+        tts = new TextToSpeech(this, estado -> {
+            if (estado == TextToSpeech.SUCCESS) {
+                ponerIdiomaVoz(idiomaVoz);
+                ttsListo = true;
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { }
+                    @Override public void onDone(String id) { avisarFinVoz(id); }
+                    @Override public void onError(String id) { avisarFinVoz(id); }
+                    @Override public void onStop(String id, boolean interrumpido) { avisarFinVoz(id); }
+                });
+            }
+        });
+
+        WebView.setWebContentsDebuggingEnabled(true);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.BLACK);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest req) {
+                // Solo la página propia (servidor local) puede usar la cámara
+                String origen = req.getOrigin() != null ? req.getOrigin().getHost() : "";
+                if (!"127.0.0.1".equals(origen)) { req.deny(); return; }
+                if (tienePermiso(Manifest.permission.CAMERA)) {
+                    req.grant(req.getResources());
+                } else {
+                    permisoCamaraPendiente = req;
+                    if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERMISOS);
+                }
+            }
+        });
+        web.addJavascriptInterface(new Puente(), "AndroidBL");
+        web.setFocusable(false);
+        web.setFocusableInTouchMode(false);
+        setContentView(web);
+        ui.postDelayed(() -> web.loadUrl("http://127.0.0.1:" + Servidor.PUERTO + "/juego/"), 400);
+        pantallaCompleta();
+    }
+
+    // ------------------------------------------------------------------ permisos
+
+    private boolean tienePermiso(String p) {
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void pedirPermisos() {
+        List<String> faltan = new ArrayList<>();
+        if (!tienePermiso(Manifest.permission.CAMERA)) faltan.add(Manifest.permission.CAMERA);
+        if (Build.VERSION.SDK_INT >= 31 && !tienePermiso(Manifest.permission.BLUETOOTH_CONNECT)) faltan.add(Manifest.permission.BLUETOOTH_CONNECT);
+        if (Build.VERSION.SDK_INT >= 23 && !faltan.isEmpty()) requestPermissions(faltan.toArray(new String[0]), REQ_PERMISOS);
+        else servidorBT.iniciar();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] permisos, int[] resultados) {
+        super.onRequestPermissionsResult(req, permisos, resultados);
+        if (req == REQ_PERMISOS) {
+            servidorBT.iniciar();
+            if (permisoCamaraPendiente != null) {
+                if (tienePermiso(Manifest.permission.CAMERA)) permisoCamaraPendiente.grant(permisoCamaraPendiente.getResources());
+                else permisoCamaraPendiente.deny();
+                permisoCamaraPendiente = null;
+            }
+            js("window.BL&&BL.redCambio()");
+        } else if (req == REQ_RED) {
+            encenderRed();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean foco) {
+        super.onWindowFocusChanged(foco);
+        if (foco) pantallaCompleta();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void pantallaCompleta() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    // ------------------------------------------------------------------ teclas del hardware
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int c = e.getKeyCode();
+        if (c == KeyEvent.KEYCODE_VOLUME_UP || c == KeyEvent.KEYCODE_VOLUME_DOWN || c == KeyEvent.KEYCODE_VOLUME_MUTE) {
+            return super.dispatchKeyEvent(e);
+        }
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            if (c == KeyEvent.KEYCODE_BACK || c == KeyEvent.KEYCODE_ESCAPE) revisarSalida();
+            String nombre = KeyEvent.keyCodeToString(c);
+            servidor.registrarTecla(nombre);
+            js("window.BL&&BL.tecla(" + JSONObject.quote(nombre) + ")");
+        }
+        return true;
+    }
+
+    private void revisarSalida() {
+        long ahora = System.currentTimeMillis();
+        if (ahora - primerToque > 3000) { primerToque = ahora; toquesSalida = 0; }
+        if (++toquesSalida >= 5) {
+            toquesSalida = 0;
+            // Salida de emergencia: deja de ser pantalla de inicio y cierra el juego
+            usarComoInicio(false);
+            finish();
+        }
+    }
+
+    // ------------------------------------------------------------------ acciones desde el celular
+
+    @Override
+    public void accionMaquina(String accion, JSONObject datos) {
+        ui.post(() -> {
+            switch (accion) {
+                case "launcher": usarComoInicio(datos.optBoolean("activar", false)); break;
+                case "redPropia": if (datos.optBoolean("activar", false)) encenderRed(); else apagarRed(); break;
+                case "salir": usarComoInicio(false); finish(); break;
+                case "actualizar": actualizador.instalar(); break;
+                case "buscarActualizacion": actualizador.buscar(); break;
+            }
+        });
+    }
+
+    @SuppressLint("MissingPermission")
+    @Override
+    public String nombreBluetooth() {
+        try {
+            BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+            if (bt == null || !bt.isEnabled()) return "";
+            if (Build.VERSION.SDK_INT >= 31 && !tienePermiso(Manifest.permission.BLUETOOTH_CONNECT)) return "";
+            String n = bt.getName();
+            return n == null ? "" : n;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void usarComoInicio(boolean activar) {
+        getPackageManager().setComponentEnabledSetting(
+                new ComponentName(this, getPackageName() + ".Lanzador"),
+                activar ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP);
+        if (activar) {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.addCategory(Intent.CATEGORY_HOME);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(Intent.createChooser(i, "Pantalla de inicio")); } catch (Exception ignored) { }
+        }
+    }
+
+    // ------------------------------------------------------------------ red WiFi propia (sin router)
+
+    private void encenderRed() {
+        if (Build.VERSION.SDK_INT < 26) { aviso("Tu Android no permite crear la red propia. Usa Bluetooth."); return; }
+        String permiso = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.NEARBY_WIFI_DEVICES : Manifest.permission.ACCESS_FINE_LOCATION;
+        if (!tienePermiso(permiso)) { requestPermissions(new String[]{permiso}, REQ_RED); return; }
+        if (reservaRed != null) return;
+        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        try {
+            wm.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
+                @Override
+                public void onStarted(WifiManager.LocalOnlyHotspotReservation reserva) {
+                    reservaRed = reserva;
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        SoftApConfiguration c = reserva.getSoftApConfiguration();
+                        redSsid = c.getSsid();
+                        redClave = c.getPassphrase();
+                    } else {
+                        @SuppressWarnings("deprecation") WifiConfiguration c = reserva.getWifiConfiguration();
+                        redSsid = c != null ? c.SSID : "";
+                        redClave = c != null ? c.preSharedKey : "";
+                    }
+                    js("window.BL&&BL.redCambio()");
+                }
+                @Override public void onStopped() { reservaRed = null; redSsid = null; js("window.BL&&BL.redCambio()"); }
+                @Override public void onFailed(int razon) { aviso("No se pudo crear la red (" + razon + "). Apaga el WiFi compartido o usa Bluetooth."); }
+            }, ui);
+        } catch (Exception e) {
+            aviso("No se pudo crear la red: " + e.getMessage());
+        }
+    }
+
+    private void apagarRed() {
+        if (reservaRed != null) { reservaRed.close(); reservaRed = null; redSsid = null; js("window.BL&&BL.redCambio()"); }
+    }
+
+    private void aviso(String t) {
+        js("window.BL&&BL.remoto({accion:'aviso',texto:" + JSONObject.quote(t) + "})");
+    }
+
+    // ------------------------------------------------------------------ voz
+
+    private void ponerIdiomaVoz(String id) {
+        Locale[] op = "en".equals(id) ? new Locale[]{Locale.US, Locale.ENGLISH}
+                : "fr".equals(id) ? new Locale[]{Locale.FRANCE, Locale.FRENCH}
+                : new Locale[]{new Locale("es", "CO"), new Locale("es", "US"), new Locale("es", "ES"), new Locale("es")};
+        for (Locale l : op) {
+            int r = tts.setLanguage(l);
+            if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) return;
+        }
+    }
+
+    private void avisarFinVoz(String id) { js("window.BL&&BL.vozFin(" + JSONObject.quote(id) + ")"); }
+
+    private void js(String codigo) {
+        ui.post(() -> { if (web != null) web.evaluateJavascript(codigo, null); });
+    }
+
+    /** Métodos que el juego (JavaScript) puede llamar. */
+    public class Puente {
+        @JavascriptInterface public boolean vozLista() { return ttsListo; }
+
+        @JavascriptInterface
+        public void hablar(String texto, String id, float tono, float velocidad, float volumen) {
+            if (!ttsListo) { avisarFinVoz(id); return; }
+            tts.setPitch(tono <= 0 ? 1f : tono);
+            tts.setSpeechRate(velocidad <= 0 ? 1f : velocidad);
+            Bundle p = new Bundle();
+            p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volumen)));
+            tts.speak(texto, TextToSpeech.QUEUE_ADD, p, id);
+        }
+
+        @JavascriptInterface public void callar() { if (ttsListo) tts.stop(); }
+
+        @JavascriptInterface
+        public void idioma(String id) {
+            if (id == null || id.equals(idiomaVoz)) return;
+            idiomaVoz = id;
+            if (ttsListo) ponerIdiomaVoz(id);
+        }
+
+        @JavascriptInterface public String ip() { return Red.ipLocal(); }
+        @JavascriptInterface public String nombreBluetooth() { return MaquinaActivity.this.nombreBluetooth(); }
+
+        @JavascriptInterface
+        public String redPropiaInfo() {
+            if (redSsid == null) return "";
+            try {
+                JSONObject o = new JSONObject();
+                o.put("ssid", redSsid.replace("\"", ""));
+                o.put("clave", redClave == null ? "" : redClave);
+                return o.toString();
+            } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface
+        public void redPropia(boolean activar) { ui.post(() -> { if (activar) encenderRed(); else apagarRed(); }); }
+
+        @JavascriptInterface public int version() { return Build.VERSION.SDK_INT; }
+
+        // ---- actualizaciones por internet (GitHub)
+        @JavascriptInterface public void actualizacionBuscar() { actualizador.buscar(); }
+        @JavascriptInterface public void actualizacionInstalar() { actualizador.instalar(); }
+        @JavascriptInterface public String versionApp() { return actualizador.nombreVersion(); }
+    }
+
+    @Override
+    protected void onDestroy() {
+        apagarRed();
+        if (actualizador != null) actualizador.cerrar();
+        if (servidorBT != null) servidorBT.detener();
+        if (servidor != null) servidor.detener();
+        if (tts != null) tts.shutdown();
+        if (web != null) { web.destroy(); web = null; }
+        super.onDestroy();
+    }
+}
