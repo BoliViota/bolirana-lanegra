@@ -2,7 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+// Instalada en el celular como app: abre directo el panel de control, sin pasar por esta portada
+try { if ((window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) && matchMedia('(pointer: coarse)').matches) location.replace('panel/'); } catch (e) { }
+</script>
 <title>Bolirana LaNegra</title>
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png?v=3">
@@ -15,7 +19,7 @@
 <style>
   :root { --bg: #07070D; --s1: #12121C; --ln: #262636; --tx: #F4F4FA; --mu: #9A9AB0; --ac: #FF2D78; --ac2: #2DE2E6; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: radial-gradient(1200px 600px at 80% -10%, rgba(255,45,120,.18), transparent 60%), radial-gradient(900px 500px at -10% 110%, rgba(45,226,230,.12), transparent 60%), var(--bg); color: var(--tx); font-family: 'Inter', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; padding: 32px 18px; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(1200px 600px at 80% -10%, rgba(255,45,120,.18), transparent 60%), radial-gradient(900px 500px at -10% 110%, rgba(45,226,230,.12), transparent 60%), var(--bg); color: var(--tx); font-family: 'Inter', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; padding: calc(32px + env(safe-area-inset-top)) 18px calc(32px + env(safe-area-inset-bottom)); overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
   main { width: 100%; max-width: 920px; }
   .marca { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: clamp(44px, 9vw, 88px); letter-spacing: .02em; text-transform: uppercase; line-height: .95; margin: 0; }
   .marca em { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; color: var(--ac); font-size: .5em; text-transform: none; margin-left: 10px; vertical-align: middle; }

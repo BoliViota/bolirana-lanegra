@@ -56,8 +56,10 @@
   }
   function cargarImgs() {
     document.querySelectorAll('img[data-remota]').forEach((el) => {
-      const r = el.getAttribute('data-remota'); el.removeAttribute('data-remota');
-      api.medio(r).then((u) => { el.src = u; }).catch(() => { });
+      const r = el.getAttribute('data-remota');
+      if (el.dataset.origen === r) return;
+      el.dataset.origen = r;
+      api.medio(r).then((u) => { el.src = u; }).catch(() => { el.dataset.origen = ''; });
     });
   }
   function elegirArchivo(accept, cb, capture) {
@@ -84,11 +86,36 @@
   });
   $('conex').addEventListener('click', () => { if (N) { vistaConexion = vistaConexion || 'wifi'; conectado = false; pintar(); } });
 
+  // Repintado sin parpadeo: solo cambia lo que de verdad cambió (las fotos, el scroll y los campos se quedan quietos)
+  let ultimoHtml = '', ultimaVista = '';
   function pintar() {
     const m = $('main');
-    if (!conectado) { m.innerHTML = vConexion(); return; }
-    m.innerHTML = { juego: vJuego, jugadores: vJugadores, sonidos: vSonidos, liga: vLiga, mas: vMas }[tab]();
+    const vista = conectado ? tab : 'conexion';
+    const html = conectado ? { juego: vJuego, jugadores: vJugadores, sonidos: vSonidos, liga: vLiga, mas: vMas }[tab]() : vConexion();
+    if (html === ultimoHtml && vista === ultimaVista) return;
+    if (vista !== ultimaVista || !m.firstChild) m.innerHTML = html;
+    else { const t = document.createElement('template'); t.innerHTML = html; parchar(m, t.content); }
+    ultimoHtml = html; ultimaVista = vista;
     cargarImgs();
+  }
+  function parchar(viejo, nuevo) {
+    const a = Array.from(viejo.childNodes), b = Array.from(nuevo.childNodes);
+    for (let i = 0; i < b.length; i++) {
+      const o = a[i], n = b[i];
+      if (!o) { viejo.appendChild(n); continue; }
+      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeType === 1 && o.getAttribute('data-remota') !== n.getAttribute('data-remota') && n.hasAttribute('data-remota') && o.dataset.origen !== n.getAttribute('data-remota'))) { viejo.replaceChild(n, o); continue; }
+      if (o.nodeType === 3 || o.nodeType === 8) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; continue; }
+      // foto remota ya cargada: se conserva tal cual
+      if (o.nodeName === 'IMG' && n.hasAttribute('data-remota') && o.dataset.origen === n.getAttribute('data-remota')) continue;
+      for (const at of Array.from(o.attributes)) if (!n.hasAttribute(at.name) && at.name !== 'data-origen' && !(o.nodeName === 'DETAILS' && at.name === 'open')) o.removeAttribute(at.name);
+      for (const at of Array.from(n.attributes)) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+      if ((o.nodeName === 'INPUT' || o.nodeName === 'TEXTAREA' || o.nodeName === 'SELECT') && o !== document.activeElement) {
+        if (o.type === 'checkbox' || o.type === 'radio') o.checked = n.checked; else if (o.value !== n.getAttribute('value') && n.hasAttribute('value')) o.value = n.getAttribute('value');
+        if (o.nodeName === 'SELECT') { parchar(o, n); const s = n.querySelector('option[selected]'); if (s) o.value = s.value; continue; }
+      }
+      parchar(o, n);
+    }
+    for (let i = a.length - 1; i >= b.length; i--) viejo.removeChild(a[i]);
   }
 
   // ============================================================ CONEXIÓN

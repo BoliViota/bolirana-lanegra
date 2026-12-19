@@ -354,7 +354,12 @@
   if (WEB && 'serviceWorker' in navigator) {
     var recargado = false;
     navigator.serviceWorker.register(RAIZ + '/sw.js', { scope: RAIZ + '/' }).then(function () { return navigator.serviceWorker.ready; }).then(function () {
-      if (!navigator.serviceWorker.controller && !recargado) { recargado = true; location.reload(); }
+      // Primera vez: el service worker toma el control solo (clients.claim); recargar únicamente si no lo hizo
+      if (!navigator.serviceWorker.controller && !recargado) {
+        var listo = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () { listo = true; });
+        setTimeout(function () { if (!listo && !navigator.serviceWorker.controller && !recargado) { recargado = true; location.reload(); } }, 1500);
+      }
     }).catch(function (e) { console.warn('Sin service worker', e); });
   }
   var api = {
