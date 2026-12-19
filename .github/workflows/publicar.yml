@@ -72,12 +72,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-        if: steps.ver.outputs.nueva == 'si'
       - name: Compilar las dos APK
         if: steps.ver.outputs.nueva == 'si'
         run: |
           chmod +x gradlew
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           ./gradlew --no-daemon -PBOLIRANA_REPO=${{ github.repository }} assembleMaquinaRelease assembleControlRelease
           mkdir -p salida
           cp app/build/outputs/apk/maquina/release/app-maquina-release.apk salida/Bolirana-Maquina.apk

@@ -9,6 +9,8 @@ where git >nul 2>nul || if exist "%ProgramFiles%\Git\cmd\git.exe" set "PATH=%Pro
 where gh >nul 2>nul || if exist "%ProgramFiles%\GitHub CLI\gh.exe" set "PATH=%ProgramFiles%\GitHub CLI;%PATH%"
 if not exist ".git" ( echo  [X] Primero ejecuta "1 - Subir a GitHub (primera vez).bat" & pause & exit /b 1 )
 
+if not exist ".github\workflows" mkdir ".github\workflows"
+copy /y "herramientas\publicar.yml" ".github\workflows\publicar.yml" >nul
 for /f "delims=" %%v in ('powershell -NoProfile -Command "$t = Get-Content -Raw gradle.properties; $c = [int]([regex]::Match($t,'(?m)^VERSION_CODE=(\d+)').Groups[1].Value) + 1; $n = [regex]::Match($t,'(?m)^VERSION_NAME=([\d.]+)').Groups[1].Value; $p = $n.Split('.'); $p[$p.Length-1] = [string]([int]$p[$p.Length-1] + 1); $n2 = $p -join '.'; $t = $t -replace '(?m)^VERSION_CODE=.*$',('VERSION_CODE=' + $c) -replace '(?m)^VERSION_NAME=.*$',('VERSION_NAME=' + $n2); [IO.File]::WriteAllText((Resolve-Path gradle.properties), $t); $n2"') do set "VERSION=%%v"
 echo.
 echo  Nueva version: %VERSION%
