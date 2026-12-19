@@ -8,6 +8,16 @@ const RAIZ = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const ALMACEN = 'bolirana-web-v1';
 const KV = RAIZ + '/__kv/';
 
+// Conserva lo que escribió la máquina (récords y rondas nuevas) si el panel guarda una copia vieja
+function conservar(act, n) {
+  if (!('records' in n) && act.records) n.records = act.records;
+  if (!act.liga || !n.liga || !Array.isArray(act.liga.rondas)) return;
+  n.liga.rondas = n.liga.rondas || [];
+  const conocidas = new Set(n.liga.rondas.map((r) => r && r.id).filter(Boolean).concat(n.liga.borradas || []));
+  let agrego = false;
+  act.liga.rondas.forEach((r) => { if (r && r.id && !conocidas.has(r.id)) { n.liga.rondas.push(r); agrego = true; } });
+  if (agrego) n.liga.rondas.forEach((r, i) => { r.n = i + 1; });
+}
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
@@ -64,7 +74,16 @@ async function api(req, u, a) {
         const n = JSON.parse(texto()), act = await leer('config', {});
         n.media = act.media || {}; n.contador = act.contador || { creditos: 0, jugadas: 0 };
         if (!n.liga && act.liga) n.liga = act.liga;
+        conservar(act, n);
         await guardar('config', n); await avisar(); return json({ ok: true });
+      });
+    case 'records':
+      return enOrden(async () => {
+        const d = JSON.parse(texto() || '{}'), cfg = await leer('config', {});
+        if (!/^[a-z0-9]{1,20}$/.test(d.modo || '')) return json({ ok: false }, 400);
+        cfg.records = cfg.records || {};
+        if (d.lista && d.lista.length) cfg.records[d.modo] = d.lista; else delete cfg.records[d.modo];
+        await guardar('config', cfg); await avisar(); return json({ ok: true });
       });
     case 'contador':
       return enOrden(async () => {

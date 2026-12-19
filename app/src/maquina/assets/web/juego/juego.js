@@ -58,7 +58,7 @@
   }
   function render() {
     $('cab').style.display = '';
-    var f = { inicio: rInicio, config: rConfig, foto: rFoto, sorteo: rSorteo, partida: rPartida, operador: rOperador, liga: rLiga }[pant];
+    var f = { inicio: rInicio, config: rConfig, foto: rFoto, sorteo: rSorteo, partida: rPartida, operador: rOperador, liga: rLiga, torneo: rTorneo, desafio: rDesafio }[pant];
     if (f) f();
   }
 
@@ -76,7 +76,7 @@
       '<div class="card conex fc mb8"><span class="lb">' + esc(T.controlCel) + '</span>' +
       '<span style="font-size:30px;font-weight:700">' + esc(info.ip ? info.ip + ':' + info.puerto : 'Sin WiFi') + '</span>' +
       (info.bt ? '<span style="font-size:18px" class="mu">Bluetooth: <b style="color:var(--tx)">' + esc(info.bt) + '</b></span>' : '') + red + '</div>' +
-      '<div class="modos f">' + ['normal', 'profesional', 'campeonato', 'loteria', 'liga'].map(function (t) { return '<span class="chip' + (t === aj.tipoJuego ? ' on' : '') + '" style="font-size:20px;padding:14px 24px">' + esc(nombreTipo(t)) + '</span>'; }).join('') + '</div>' +
+      '<div class="modos f">' + ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'].map(function (t) { return '<span class="chip' + (t === aj.tipoJuego ? ' on' : '') + '" style="font-size:20px;padding:14px 24px">' + esc(nombreTipo(t)) + '</span>'; }).join('') + '</div>' +
       '<div class="pub oculto" id="pub"></div></div>';
     pie([]);
   }
@@ -113,7 +113,7 @@
     }
     if (a === 'A' || a === 'ABAJO') { ir('liga'); return; }
     if (a === 'START') {
-      var aj = cfg.ajustes;
+      if (torneo && !torneo.campeon) { ir('torneo'); return; }
       ir('config');
     }
   }
@@ -125,11 +125,12 @@
     var nj = []; for (var i = 1; i <= max; i++) nj.push(i);
     var metas = []; for (var m = 300; m <= (Number(aj.puntajeMaximo) || 3000); m += 100) metas.push(m);
     if (metas.indexOf(Number(aj.puntosMeta)) < 0) metas.push(Number(aj.puntosMeta));
-    L.push({ k: 'tipoJuego', t: T.tipoJuego, vals: ['normal', 'profesional', 'campeonato', 'loteria', 'liga'], lb: nombreTipo });
+    L.push({ k: 'tipoJuego', t: T.tipoJuego, vals: ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'], lb: nombreTipo });
+    if (aj.tipoJuego === 'desafio') L.push({ k: 'desafio', t: 'Desafío', vals: ['rana3', 'alto5', 'reloj60'], lb: function (v) { return DESAFIOS[v].nombre; } });
     L.push({ k: 'nJugadores', t: T.nJugadores, vals: nj });
-    L.push({ k: 'equipos', t: T.jugEq, vals: [false, true], lb: function (v) { return v ? T.equipos : T.jugadores; } });
-    if (aj.equipos) { var ne = []; for (var e = 2; e <= Math.max(2, Math.min(8, aj.nJugadores)); e++) ne.push(e); L.push({ k: 'nEquipos', t: T.nEquipos, vals: ne }); }
-    L.push({ k: 'puntosMeta', t: T.puntosGanar, vals: metas.sort(function (a, b) { return a - b; }), lb: fmt });
+    if (aj.tipoJuego !== 'torneo' && aj.tipoJuego !== 'desafio') L.push({ k: 'equipos', t: T.jugEq, vals: [false, true], lb: function (v) { return v ? T.equipos : T.jugadores; } });
+    if (aj.equipos && aj.tipoJuego !== 'torneo' && aj.tipoJuego !== 'desafio') { var ne = []; for (var e = 2; e <= Math.max(2, Math.min(8, aj.nJugadores)); e++) ne.push(e); L.push({ k: 'nEquipos', t: T.nEquipos, vals: ne }); }
+    if (aj.tipoJuego !== 'desafio') L.push({ k: 'puntosMeta', t: aj.tipoJuego === 'torneo' ? 'Puntos por partido' : T.puntosGanar, vals: metas.sort(function (a, b) { return a - b; }), lb: fmt });
     L.push({ k: 'foto', t: T.foto, vals: BOOL, lb: siNo });
     L.push({ k: 'monona', t: T.monona, vals: ['sin', '1rana', '2ranas', '2ranas1bot'], lb: function (v) { return { sin: T.sin, '1rana': T.r1, '2ranas': T.r2, '2ranas1bot': T.r2b }[v]; } });
     L.push({ k: 'descuento', t: T.descuento, vals: ['ninguno', 'ruleta', 'puntos', 'cero'], lb: function (v) { return T[v]; } });
@@ -143,7 +144,9 @@
   var DESC = {
     normal: 'Gana el primero que llega a la meta.', profesional: 'Hay que llegar exacto a la meta. Si se pasa, pierde lo del turno.',
     campeonato: 'Se juega hasta definir todos los puestos.', loteria: 'Se sortea un número: quien lo haga exacto en un turno gana la lotería.',
-    liga: 'Suma puntos de liga: 1.000, 800, 600, 400 y 400 a los 5 primeros. Los invitados no suman.'
+    liga: 'Suma puntos de liga: 1.000, 800, 600, 400 y 400 a los 5 primeros. Los invitados no suman.',
+    torneo: 'Eliminación directa por llaves: partidos uno contra uno, el ganador avanza hasta la final.',
+    desafio: 'Reto corto por turnos con su propia tabla de récords.'
   };
   function rConfig() {
     var aj = cfg.ajustes, ops = opcionesConfig(); if (sel >= ops.length) sel = ops.length - 1;
@@ -163,7 +166,7 @@
       '<div class="fila"><span class="mu">' + esc(T.monona) + '</span><b>' + esc(lbVal(ops.filter(function (o) { return o.k === 'monona'; })[0], aj.monona)) + '</b></div>' +
       '<div class="fila"><span class="mu">' + esc(T.descuento) + '</span><b>' + esc(T[aj.descuento]) + '</b></div>' +
       '<div class="fila"><span class="mu">Bolas por turno</span><b>' + aj.bolasPorTurno + '</b></div>' +
-      '<p class="mu" style="font-size:21px;line-height:1.5;margin-top:auto">' + esc(DESC[aj.tipoJuego] || '') + '</p></div>' +
+      '<p class="mu" style="font-size:21px;line-height:1.5;margin-top:auto">' + esc(aj.tipoJuego === 'desafio' ? DESAFIOS[aj.desafio || 'alto5'].desc : DESC[aj.tipoJuego] || '') + '</p></div>' +
       '<span class="btn" style="font-size:34px;padding:26px;margin-top:22px' + (enEmp ? ';outline:4px solid var(--tx);outline-offset:4px' : '') + '">' + esc(T.empezar) + '</span></div></div>';
     pie([['A', T.siguiente], ['B', T.cambiar], ['START', T.empezar]]);
   }
@@ -194,7 +197,9 @@
     origenPanel = !!desdePanel;
     api.contador(0, true).then(function (c) { cfg.contador = c; }).catch(function () { });
     Sonido.detenerTodo();
-    var comps = opc.comps || Motor.armar(cfg, opc.orden);
+    var individual = aj.tipoJuego === 'torneo' || aj.tipoJuego === 'desafio';
+    var comps = opc.comps || (individual ? Motor.armar({ ajustes: Object.assign({}, aj, { equipos: false }), jugadores: cfg.jugadores }, opc.orden) : Motor.armar(cfg, opc.orden));
+    if (aj.tipoJuego === 'torneo' && !opc.comps && comps.length < 2) { aviso('El torneo necesita al menos 2 jugadores'); return; }
     var jugadores = []; comps.forEach(function (c) { c.miembros.forEach(function (m) { jugadores.push(m); }); });
     // Foto solo a quien no tiene foto guardada en su perfil (o a todos si se pide foto nueva siempre)
     var sinFotoGuardada = jugadores.filter(function (m) { return aj.fotoSiempre || !(cfg.media && cfg.media['foto_' + m.id]); });
@@ -205,6 +210,8 @@
   function despuesDeFotos() {
     apagarCamara();
     var aj = cfg.ajustes;
+    if (aj.tipoJuego === 'torneo') { iniciarTorneo(flujo.comps); return; }
+    if (aj.tipoJuego === 'desafio') { iniciarDesafio(flujo.comps); return; }
     if (aj.equipos) { flujo.sorteo = 'equipos'; ir('sorteo'); }
     else if (aj.sorteoSalida && flujo.comps.length > 1) { flujo.sorteo = 'salida'; ir('sorteo'); }
     else arrancar(flujo.comps);
@@ -476,12 +483,14 @@
       if (motor.st.tipo === 'liga' && motor.st.ligaRes) {
         var hoy = new Date(), mes = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][hoy.getMonth()];
         // Pagan todos los jugadores de la liga que jugaron la ronda (aunque solo 5 sumen puntos); el invitado no paga
-        var pagaron = 0; motor.st.comps.forEach(function (c) { (c.miembros || [c]).forEach(function (m) { if (!m.invitado && !c.invitado) pagaron++; }); });
-        var ronda = { fecha: hoy.getDate() + ' ' + mes, resultados: motor.st.ligaRes, pagaron: pagaron, aporte: Number(cfg.liga.aporte) || 0 };
+        var jugaron = []; motor.st.comps.forEach(function (c) { (c.miembros || [c]).forEach(function (m) { if (!m.invitado && !c.invitado && jugaron.indexOf(m.nombre) < 0) jugaron.push(m.nombre); }); });
+        // Quien quedó debiendo se marca después desde el celular (pestaña Liga)
+        var ronda = { id: 'r' + Date.now().toString(36), fecha: hoy.getDate() + ' ' + mes, resultados: motor.st.ligaRes, pagaron: jugaron.length, jugaron: jugaron, deben: [], aporte: Number(cfg.liga.aporte) || 0 };
         motor.st.ligaPago = ronda;
         guardarRonda(ronda, 0);
       }
       var g = d.orden[0];
+      if (torneo && torneo.jugando) registrarGanadorTorneo(g);
       setTimeout(function () { mostrarGanador(g, true); }, 900);
     }
     if (pant === 'partida') setTimeout(rPartida, 0);
@@ -560,6 +569,7 @@
 
   // ------------------------------------------------------------ ganador / revancha
   function mostrarGanador(c, fin) {
+    if (fin && torneo && torneo.ultimo && motor && motor.st && motor.st.tipo === 'torneo') { ganadorTorneo(c); return; }
     var m = c.miembros[0], st = motor.st;
     capa = { tipo: 'ganador', fin: fin, sel: 0 };
     var el = $('capa'); el.className = 'capa velo';
@@ -792,6 +802,10 @@
     var corto = k.replace('KEYCODE_', '');
     var h = cfg.tablero.filter(function (x) { return x.tecla === k; })[0];
     var act = Object.keys(cfg.teclas).filter(function (a) { return cfg.teclas[a].indexOf(k) >= 0; })[0];
+    if (pant === 'desafio' && !capa && des) {
+      if (h) { desTiro(h); return; }
+      if (act === 'FIN') { desTiro(null); return; }
+    }
     if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') {
       if (h) { bola(h); return; }
       if (act === 'FIN') { resultado(motor.finTurno()); rPartida(); return; }
@@ -811,6 +825,16 @@
         else if (a === 'ATRAS') { cerrarCapa(); rPartida(); }
         return;
       }
+      if (capa.tipo === 'torneoFin') {
+        if (a === 'START' || a === 'B') { cerrarCapa(); motor = null; if (torneo && torneo.campeon) { borrarTorneo(); ir('inicio'); } else ir('torneo'); }
+        return;
+      }
+      if (capa.tipo === 'desafioFin') {
+        if (a === 'A' || a === 'B' || a === 'IZQ' || a === 'DER') { capa.sel = 1 - capa.sel; marcarRevancha(); }
+        else if (a === 'START') { var otra = capa.sel === 0; cerrarCapa(); if (otra) iniciarDesafio(des.comps); else { des = null; ir('inicio'); } }
+        else if (a === 'ATRAS') { cerrarCapa(); des = null; ir('inicio'); }
+        return;
+      }
       if (capa.tipo === 'ganador' && capa.fin) {
         if (a === 'A' || a === 'B' || a === 'IZQ' || a === 'DER') { capa.sel = 1 - capa.sel; marcarRevancha(); }
         else if (a === 'START') revancha(capa.sel === 0);
@@ -825,6 +849,8 @@
     else if (pant === 'foto') accFoto(a);
     else if (pant === 'sorteo') accSorteo(a);
     else if (pant === 'operador') accOperador(a);
+    else if (pant === 'torneo') accTorneo(a);
+    else if (pant === 'desafio') accDesafio(a);
     else if (pant === 'liga') { if (a === 'START') { ir('inicio'); accInicio('START'); } else ir('inicio'); }
     else if (pant === 'partida') {
       if (motor && motor.st.fase === 'fin') { mostrarGanador(motor.st.comps.slice().sort(function (x, y) { return x.puesto - y.puesto; })[0], true); return; }
@@ -832,20 +858,255 @@
     }
   }
 
+
+  // ============================================================ TORNEO POR LLAVES (eliminación directa)
+  var torneo = null; // { jugadores, rondas: [[{a, b, g}]], jugando: {r, i}, ultimo, campeon }
+  try { torneo = JSON.parse(localStorage.getItem('blTorneo') || 'null'); } catch (e) { torneo = null; }
+  function guardarTorneo() { try { localStorage.setItem('blTorneo', JSON.stringify(torneo)); } catch (e) { } }
+  function borrarTorneo() { torneo = null; try { localStorage.removeItem('blTorneo'); } catch (e) { } }
+  function nombreRondaTorneo(r, total) {
+    var faltan = total - r;
+    return faltan === 1 ? 'Final' : faltan === 2 ? 'Semifinal' : faltan === 3 ? 'Cuartos de final' : faltan === 4 ? 'Octavos de final' : 'Ronda ' + (r + 1);
+  }
+  function iniciarTorneo(comps) {
+    var lista = mezclar(comps.map(function (c) { return { id: c.id, nombre: c.nombre, av: c.miembros[0].av, jid: c.miembros[0].id }; }));
+    var tam = 2; while (tam < lista.length) tam *= 2;
+    var byes = tam - lista.length, k = 0, rondas = [], primera = [];
+    for (var i = 0; i < tam / 2; i++) {
+      var a = lista[k++], b = i < byes ? null : lista[k++];
+      primera.push({ a: a, b: b, g: b ? null : a, bye: !b });
+    }
+    rondas.push(primera);
+    for (var n = tam / 4; n >= 1; n /= 2) { var r = []; for (var j = 0; j < n; j++) r.push({ a: null, b: null, g: null }); rondas.push(r); }
+    torneo = { rondas: rondas, jugando: null, ultimo: null, campeon: null, creado: Date.now() };
+    primera.forEach(function (m, i) { if (m.g) avanzarTorneo(0, i); });
+    guardarTorneo(); Sonido.inicio(); ir('torneo');
+  }
+  function avanzarTorneo(r, i) {
+    var m = torneo.rondas[r][i];
+    if (r + 1 >= torneo.rondas.length) { torneo.campeon = m.g; return; }
+    var sig = torneo.rondas[r + 1][Math.floor(i / 2)];
+    if (i % 2 === 0) sig.a = m.g; else sig.b = m.g;
+  }
+  function siguientePartido() {
+    if (!torneo) return null;
+    for (var r = 0; r < torneo.rondas.length; r++)
+      for (var i = 0; i < torneo.rondas[r].length; i++) { var m = torneo.rondas[r][i]; if (m.a && m.b && !m.g) return { r: r, i: i, m: m }; }
+    return null;
+  }
+  function jugadorTorneo(p) {
+    var j = cfg.jugadores.filter(function (x) { return x.id === p.jid; })[0] || { id: p.jid, nombre: p.nombre, av: p.av };
+    return { id: p.id, nombre: p.nombre, miembros: [j], invitado: false };
+  }
+  function jugarPartidoTorneo() {
+    var s = siguientePartido(); if (!s) return;
+    torneo.jugando = { r: s.r, i: s.i }; torneo.ultimo = null; guardarTorneo();
+    arrancar([jugadorTorneo(s.m.a), jugadorTorneo(s.m.b)]);
+  }
+  function registrarGanadorTorneo(c) {
+    var J = torneo.jugando, m = torneo.rondas[J.r][J.i];
+    m.g = m.a.id === c.id ? m.a : m.b;
+    m.marcador = motor.st.comps.map(function (x) { return x.puntos; });
+    torneo.ultimo = { r: J.r, i: J.i }; torneo.jugando = null;
+    avanzarTorneo(J.r, J.i); guardarTorneo();
+  }
+  function ganadorTorneo(c) {
+    var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
+    var U = torneo.ultimo, total = torneo.rondas.length, camp = torneo.campeon;
+    var m = c.miembros[0], sig = siguientePartido();
+    capa = { tipo: 'torneoFin' };
+    var cuerpo = '<div class="fc ac jc" style="position:absolute;left:60px;right:60px;top:40px;bottom:80px;gap:22px">' +
+      '<span class="acc">' + ICO.trofeo + '</span>' +
+      '<span class="lb" style="font-size:24px">' + esc(camp ? 'Campeón del torneo' : nombreRondaTorneo(U.r, total) + ' · Gana y avanza') + '</span>' +
+      '<span class="av" style="width:' + (camp ? 300 : 230) + 'px;height:' + (camp ? 300 : 230) + 'px;border:8px solid var(--ac);flex:none">' + foto(m) + '</span>' +
+      '<h1 class="h1 corta" style="font-size:' + (camp ? 130 : 104) + 'px">' + esc(c.nombre) + '</h1>' +
+      (camp ? '' : '<span class="mu" style="font-size:28px">' + (sig ? 'Siguiente partido: <b style="color:var(--tx)">' + esc(sig.m.a.nombre) + '</b> vs <b style="color:var(--tx)">' + esc(sig.m.b.nombre) + '</b>' : 'Esperando al rival') + '</span>') +
+      '<span class="btn" style="font-size:30px;padding:18px 60px">' + esc(camp ? 'Terminar torneo' : 'Ver las llaves') + '</span></div>';
+    el.innerHTML = cuerpo; el.classList.remove('oculto');
+    confeti(camp ? 10000 : 4000); Sonido.ganador(m);
+    pie([['START', T.confirmar]]); publicar();
+  }
+  var salirTorneoT = 0;
+  function accTorneo(a) {
+    if (!torneo) { ir('inicio'); return; }
+    if (a === 'START' || a === 'B') { if (torneo.campeon) { borrarTorneo(); ir('inicio'); } else jugarPartidoTorneo(); }
+    else if (a === 'ATRAS') {
+      if (Date.now() - salirTorneoT < 3000) { borrarTorneo(); aviso('Torneo terminado'); ir('inicio'); }
+      else { salirTorneoT = Date.now(); aviso('Presiona ATRÁS otra vez para abandonar el torneo · START juega el siguiente partido'); }
+    } else if (a === 'A') ir('inicio');
+  }
+  function rTorneo() {
+    if (!torneo) { ir('inicio'); return; }
+    var total = torneo.rondas.length, sig = siguientePartido();
+    chips([[T.modo, nombreTipo('torneo')], ['Jugadores', torneo.rondas[0].reduce(function (n, m) { return n + (m.a ? 1 : 0) + (m.b ? 1 : 0); }, 0)]]);
+    var caja = function (p, m, alto) {
+      if (!p) return '<div class="tl-j vacio" style="height:' + alto + 'px"><span class="mu">Por definir</span></div>';
+      var gana = m.g && m.g.id === p.id, pierde = m.g && !gana;
+      var j = cfg.jugadores.filter(function (x) { return x.id === p.jid; })[0] || { id: p.jid, nombre: p.nombre, av: p.av };
+      return '<div class="tl-j' + (gana ? ' gana' : '') + (pierde ? ' pierde' : '') + '" style="height:' + alto + 'px"><span class="av" style="width:' + (alto - 12) + 'px;height:' + (alto - 12) + 'px;flex:none">' + foto(j) + '</span><b class="fl corta">' + esc(p.nombre) + '</b></div>';
+    };
+    var maxM = torneo.rondas[0].length, alto = Math.max(34, Math.min(56, Math.floor(740 / maxM / 2) - 8));
+    var cols = torneo.rondas.map(function (ronda, r) {
+      return '<div class="tl-col"><span class="lb tl-tit">' + esc(nombreRondaTorneo(r, total)) + '</span><div class="tl-ms">' + ronda.map(function (m, i) {
+        var esSig = sig && sig.r === r && sig.i === i;
+        if (m.bye) return '<div class="tl-m bye">' + caja(m.a, m, alto) + '<span class="mu tl-pase">Pasa directo</span></div>';
+        return '<div class="tl-m' + (esSig ? ' sig' : '') + '">' + caja(m.a, m, alto) + caja(m.b, m, alto) + '</div>';
+      }).join('') + '</div></div>';
+    }).join('');
+    var camp = torneo.campeon;
+    var lado = '<div class="tl-col tl-camp"><span class="lb tl-tit">Campeón</span><div class="tl-ms"><div class="card ' + (camp ? 'on ' : '') + 'fc ac" style="padding:26px 20px;gap:12px"><span class="acc">' + ICO.trofeo + '</span><b class="disp corta" style="font-size:36px;max-width:100%">' + esc(camp ? camp.nombre : '¿Quién será?') + '</b></div></div></div>';
+    var abajo = camp ? '<span class="disp" style="font-size:40px">¡' + esc(camp.nombre) + ' gana el torneo!</span><span class="btn" style="font-size:26px;padding:14px 44px">START: terminar</span>' :
+      sig ? '<span class="lb" style="font-size:22px">' + esc(nombreRondaTorneo(sig.r, total)) + '</span><span class="disp corta" style="font-size:42px;max-width:1100px">' + esc(sig.m.a.nombre) + ' <span class="acc">vs</span> ' + esc(sig.m.b.nombre) + '</span><span class="btn" style="font-size:26px;padding:14px 44px">START: jugar</span>' : '';
+    $('pant').innerHTML = '<div class="tl"><div class="tl-arbol">' + cols + lado + '</div><div class="tl-pie card">' + abajo + '</div></div>';
+    pie([['START', camp ? 'Terminar' : 'Jugar partido'], ['ATRÁS ×2', 'Abandonar']]);
+  }
+  function resumenTorneo() {
+    if (!torneo) return null;
+    var s = siguientePartido(), total = torneo.rondas.length, nm = function (p) { return p ? p.nombre : null; };
+    return {
+      rondas: torneo.rondas.map(function (r, k) { return { nombre: nombreRondaTorneo(k, total), partidos: r.map(function (m) { return { a: nm(m.a), b: nm(m.b), g: nm(m.g), bye: !!m.bye, marcador: m.marcador || null }; }) }; }),
+      siguiente: s ? { a: s.m.a.nombre, b: s.m.b.nombre, ronda: nombreRondaTorneo(s.r, total) } : null,
+      jugando: !!torneo.jugando, campeon: nm(torneo.campeon)
+    };
+  }
+
+  // ============================================================ DESAFÍOS RÁPIDOS
+  var DESAFIOS = {
+    rana3: { nombre: 'Atina la rana', desc: '3 tiros por jugador: gana quien atine más ranas. Empate: más puntos.', tiros: 3, unidad: 'ranas' },
+    alto5: { nombre: 'El más alto', desc: '5 tiros por jugador: gana quien sume más puntos.', tiros: 5, unidad: 'puntos' },
+    reloj60: { nombre: 'Contra reloj', desc: '60 segundos por jugador para sumar todos los puntos que pueda. El reloj arranca con el primer tiro.', seg: 60, unidad: 'puntos' }
+  };
+  var des = null, desReloj = null;
+  function iniciarDesafio(comps) {
+    var modo = DESAFIOS[cfg.ajustes.desafio] ? cfg.ajustes.desafio : 'alto5';
+    des = { modo: modo, comps: comps, lista: comps.map(function (c) { return { c: c, j: c.miembros[0], tiros: [], total: 0, ranas: 0, fin: false, t0: 0 }; }), i: 0 };
+    detenerAtraccion(); Sonido.inicio(); ir('desafio');
+    setTimeout(function () { if (des) { anunciarTurno(des.lista[0].c, des.lista[0].j); Sonido.turno(des.lista[0].j, 1); } }, 600);
+  }
+  function valorDesafio(p) { return des.modo === 'rana3' ? p.ranas : p.total; }
+  function ordenDesafio() {
+    return des.lista.slice().sort(function (a, b) { return valorDesafio(b) - valorDesafio(a) || b.total - a.total || a.tiros.length - b.tiros.length; });
+  }
+  function desTiro(h) {
+    if (!des) return;
+    var D = DESAFIOS[des.modo], p = des.lista[des.i]; if (!p || p.fin) return;
+    if (D.seg && !p.t0) { if (!h) return; p.t0 = Date.now(); relojDesafio(); }
+    var v = h ? Number(h.valor) || 0 : 0;
+    p.tiros.push(v); p.total += v; if (h && h.tipo === 'rana') p.ranas++;
+    var ct = $('c-turno'); if (ct) ct.className = '';
+    if (h) { var cel = Sonido.tiro(h, p.j); etiqueta(h.tipo === 'rana' ? T.rana : '', '+' + fmt(v), p.j.nombre); if (cel) confeti(h.tipo === 'rana' ? 2600 : 1200); }
+    else etiqueta('Bola perdida', '', p.j.nombre);
+    if (D.tiros && p.tiros.length >= D.tiros) desTerminarJugador();
+    rDesafio();
+  }
+  function relojDesafio() {
+    clearInterval(desReloj);
+    desReloj = setInterval(function () {
+      if (!des) { clearInterval(desReloj); return; }
+      var p = des.lista[des.i], D = DESAFIOS[des.modo];
+      if (!p || !p.t0 || p.fin) { clearInterval(desReloj); return; }
+      var r = Math.max(0, D.seg - (Date.now() - p.t0) / 1000), el = $('desReloj');
+      if (el) { el.textContent = Math.ceil(r); el.classList.toggle('poco', r <= 10); }
+      if (r <= 0) desTerminarJugador();
+    }, 200);
+  }
+  function desTerminarJugador() {
+    if (!des) return;
+    var p = des.lista[des.i]; if (!p || p.fin) return;
+    p.fin = true; clearInterval(desReloj); rDesafio();
+    setTimeout(function () {
+      if (!des) return;
+      if (des.i + 1 < des.lista.length) {
+        des.i++; var q = des.lista[des.i]; rDesafio();
+        anunciarTurno(q.c, q.j); Sonido.turno(q.j, des.i + 1);
+      } else finDesafio();
+    }, 1600);
+  }
+  function rDesafio() {
+    if (!des) { ir('inicio'); return; }
+    var D = DESAFIOS[des.modo], p = des.lista[des.i], orden = ordenDesafio(), rec = ((cfg.records || {})[des.modo] || [])[0];
+    chips([[T.modo, 'Desafío'], ['Reto', D.nombre]]);
+    var marcas = '';
+    if (D.tiros) for (var k = 0; k < D.tiros; k++) { var t = p.tiros[k]; marcas += '<span class="ds-t' + (t != null ? ' hecho' : '') + '">' + (t != null ? fmt(t) : '') + '</span>'; }
+    var reloj = D.seg ? '<div class="fc ac"><span class="lb">Tiempo</span><span class="num ds-reloj" id="desReloj">' + (p.t0 ? Math.max(0, Math.ceil(D.seg - (Date.now() - p.t0) / 1000)) : D.seg) + '</span>' + (p.t0 ? '' : '<span class="mu" style="font-size:22px">Arranca con el primer tiro</span>') + '</div>' : '';
+    var izq = '<div class="card on fc ac ds-act"><span class="lb" style="font-size:22px">' + esc(D.nombre) + ' · Turno ' + (des.i + 1) + ' de ' + des.lista.length + '</span>' +
+      '<span class="av" style="width:190px;height:190px;border:6px solid var(--ac);margin-top:16px;flex:none">' + foto(p.j) + '</span>' +
+      '<h1 class="h1 corta" style="font-size:78px;margin-top:10px;max-width:100%">' + esc(p.j.nombre) + '</h1>' +
+      '<div class="f ac jc" style="gap:60px;margin-top:10px"><div class="fc ac"><span class="lb">' + (des.modo === 'rana3' ? 'Ranas' : 'Puntos') + '</span><span class="num" style="font-size:96px;line-height:1">' + fmt(valorDesafio(p)) + '</span></div>' + reloj + '</div>' +
+      (marcas ? '<div class="f jc ds-tiros">' + marcas + '</div>' : '') +
+      (p.fin ? '<span class="lb acc2" style="font-size:28px;margin-top:14px">Turno terminado</span>' : '') + '</div>';
+    var der = '<div class="fc ds-lado"><div class="card fc" style="padding:22px 26px"><span class="lb">Récord</span>' +
+      (rec ? '<span class="disp corta" style="font-size:34px">' + esc(rec.nombre) + '</span><span class="num" style="font-size:52px">' + fmt(rec.valor) + ' <small class="mu" style="font-size:22px">' + esc(rec.valor === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</small></span>' : '<span class="mu" style="font-size:24px">Aún no hay récord. ¡Pon el primero!</span>') + '</div>' +
+      '<div class="card fc" style="padding:18px 22px;margin-top:18px;flex:1;min-height:0;overflow:hidden"><span class="lb">Posiciones</span>' +
+      orden.slice(0, 9).map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + '"><b class="disp acc" style="width:44px">' + (k + 1) + '</b><span class="av" style="width:44px;height:44px;margin-right:12px;flex:none">' + foto(q.j) + '</span><span class="fl corta">' + esc(q.j.nombre) + '</span><b class="num" style="font-size:30px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
+    $('pant').innerHTML = '<div class="ds">' + izq + der + '</div>';
+    pie([['FIN', 'Bola perdida'], ['ATRÁS', 'Salir']]);
+    publicar();
+  }
+  var salirDesT = 0;
+  function accDesafio(a) {
+    if (a === 'ATRAS') {
+      if (Date.now() - salirDesT < 3000) { des = null; clearInterval(desReloj); ir('inicio'); }
+      else { salirDesT = Date.now(); aviso('Presiona ATRÁS otra vez para salir del desafío'); }
+    }
+  }
+  function finDesafio() {
+    var D = DESAFIOS[des.modo], orden = ordenDesafio(), g = orden[0];
+    var recs = ((cfg.records || {})[des.modo] || []).slice(), nuevo = false;
+    var hoy = new Date(), fecha = hoy.getDate() + ' ' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][hoy.getMonth()];
+    orden.forEach(function (q) {
+      var v = valorDesafio(q); if (v <= 0) return;
+      var antes = recs[0] ? recs[0].valor : -1;
+      recs.push({ nombre: q.j.nombre, valor: v, fecha: fecha });
+      recs.sort(function (a, b) { return b.valor - a.valor; }); recs = recs.slice(0, 10);
+      if (q === g && v > antes) nuevo = true;
+    });
+    guardarRecords(des.modo, recs);
+    capa = { tipo: 'desafioFin', sel: 0 };
+    var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
+    var fila2 = Math.max(52, Math.min(66, Math.floor(480 / Math.max(1, Math.min(7, orden.length))) - 8));
+    el.innerHTML = '<div class="fc ac" style="position:absolute;left:60px;right:60px;top:36px;bottom:70px;gap:24px">' +
+      '<div class="fc ac" style="flex:none;max-width:100%"><span class="acc">' + ICO.trofeo + '</span><span class="lb" style="font-size:22px;margin-top:6px">' + esc(D.nombre) + (nuevo ? ' · ¡Nuevo récord!' : '') + '</span>' +
+      '<h1 class="h1 corta" style="font-size:96px;margin-top:6px">' + esc(g.j.nombre) + '</h1><span class="num" style="font-size:40px">' + fmt(valorDesafio(g)) + ' ' + esc(valorDesafio(g) === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</span></div>' +
+      '<div class="ligares" style="width:1100px;flex:1;min-height:0">' + orden.slice(0, 7).map(function (q, k) {
+        return '<div class="fr row' + (k === 0 ? ' on' : '') + '" style="height:' + fila2 + 'px;margin-bottom:8px"><b class="disp acc" style="width:70px;font-size:30px;flex:none">' + (k + 1) + '°</b><span class="av" style="width:' + (fila2 - 16) + 'px;height:' + (fila2 - 16) + 'px;margin-right:16px;flex:none">' + foto(q.j) + '</span><b class="fl corta">' + esc(q.j.nombre) + '</b><span class="mu" style="font-size:20px;margin:0 20px;flex:none">' + q.tiros.length + ' tiros</span><b class="num" style="font-size:32px;flex:none">' + fmt(valorDesafio(q)) + '</b></div>';
+      }).join('') + '</div>' +
+      '<div class="f ac jc" style="flex:none"><span class="disp" style="font-size:44px;margin-right:28px">¿Otra vez?</span><span id="revSi" class="btn" style="font-size:30px;padding:18px 70px;margin-right:24px">' + esc(T.si) + '</span><span id="revNo" class="btn2" style="font-size:30px;padding:18px 70px">' + esc(T.no) + '</span></div></div>';
+    el.classList.remove('oculto');
+    confeti(nuevo ? 9000 : 5000); Sonido.ganador(g.j);
+    pie([['B', T.cambiar], ['START', T.confirmar]]); publicar();
+  }
+  function guardarRecords(modo, recs) {
+    cfg.records = cfg.records || {}; cfg.records[modo] = recs;
+    // Se lee la configuración más reciente antes de guardar, para no pisar cambios hechos desde el celular
+    api.records(modo, recs).catch(function () { setTimeout(function () { api.records(modo, recs).catch(function () { aviso('No se pudo guardar el récord'); }); }, 2000); });
+  }
+  function resumenDesafio() {
+    if (!des) return null;
+    var p = des.lista[des.i];
+    return { modo: des.modo, nombre: DESAFIOS[des.modo].nombre, jugador: p ? p.j.nombre : null, turno: des.i + 1, de: des.lista.length,
+      posiciones: ordenDesafio().map(function (q) { return { nombre: q.j.nombre, valor: valorDesafio(q), tiros: q.tiros.length, fin: q.fin }; }) };
+  }
+
   // ============================================================ COMANDOS DEL CELULAR
   function remoto(c) {
     switch (c.accion) {
       case 'config': cargarConfig(); break;
       case 'iniciar': cerrarCapa(); cargarConfig().then(function () { empezar(true, { orden: c.orden, sinFoto: c.sinFoto }); }); break;
-      case 'finTurno': if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
+      case 'finTurno': if (pant === 'desafio' && des && !capa) desTerminarJugador(); else if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
+      case 'torneoJugar': if (pant === 'torneo' || (pant === 'inicio' && torneo && !torneo.campeon)) jugarPartidoTorneo(); break;
+      case 'torneoVer': if (torneo && (!motor || motor.st.fase !== 'jugando')) { cerrarCapa(); motor = null; ir('torneo'); } break;
+      case 'torneoTerminar': borrarTorneo(); if (!motor || motor.st.fase !== 'jugando') { cerrarCapa(); motor = null; ir('inicio'); } else publicar(); break;
+      case 'desafioSalir': if (des) { des = null; cerrarCapa(); ir('inicio'); } break;
+      case 'desafioOtra': if (des && capa && capa.tipo === 'desafioFin') { cerrarCapa(); iniciarDesafio(des.comps); } break;
       case 'deshacer': if (motor && motor.deshacer()) { firma = ''; cerrarCapa(); rPartida(); aviso(T.deshacer); } break;
       case 'ajustar': if (motor) { motor.ajustar(c.id, c.delta); rPartida(); } break;
       case 'terminar': if (motor && motor.st.fase === 'jugando') { cerrarCapa(); motor.terminar(); rPartida(); } break;
-      case 'revancha': if (capa && capa.tipo === 'ganador' && capa.fin) revancha(!!c.si); break;
+      case 'revancha': if (capa && capa.tipo === 'ganador' && capa.fin) revancha(!!c.si); else if (capa && (capa.tipo === 'torneoFin' || capa.tipo === 'desafioFin')) accion(c.si && capa.tipo === 'desafioFin' ? (capa.sel = 0, 'START') : (capa.tipo === 'desafioFin' ? (capa.sel = 1, 'START') : 'START')); break;
       case 'ruleta': if (motor && !capa && motor.st.fase === 'jugando') resultado(motor.pedirRuleta(c.tipo || 'bonus', motor.actual())); break;
       case 'agregar': if (motor) { var j = cfg.jugadores.filter(function (x) { return x.id === c.id; })[0]; if (j) { motor.agregar({ id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }); firma = ''; rPartida(); } } break;
       case 'pantalla': if (!motor || motor.st.fase !== 'jugando') ir(c.nombre || 'inicio'); break;
-      case 'salirPartida': motor = null; cerrarCapa(); ir('inicio'); break;
+      case 'salirPartida': motor = null; des = null; cerrarCapa(); ir('inicio'); break;
       case 'probar': Sonido.probar(c.slot, c.origen, { nombre: c.nombre || 'Jugador' }, c.paquete, c.clip); break;
       case 'callar': Sonido.detenerTodo(); break;
       case 'aprender':
@@ -862,8 +1123,9 @@
   // Versión web: si el panel pidió empezar justo antes de abrir esta pantalla, se empieza igual
   function pendienteWeb() {
     api.get('/api/cmds?desde=0').then(function (r) {
-      var c = r.cmds[r.cmds.length - 1];
-      if (c && c.accion === 'iniciar' && c.t && Date.now() - c.t < 30000) setTimeout(function () { cargarConfig().then(function () { remoto(c); }); }, 1200);
+      // El último "iniciar" de los últimos 30 s (después pudieron llegar otros comandos, como guardar la configuración)
+      var c = r.cmds.filter(function (x) { return x.accion === 'iniciar'; }).pop();
+      if (c && c.t && Date.now() - c.t < 30000) setTimeout(function () { cargarConfig().then(function () { remoto(c); }); }, 1200);
     }).catch(function () { });
   }
   function sondear() {
@@ -916,6 +1178,8 @@
         lanzador: motor && st && st.fase === 'jugando' ? motor.lanzador() : null,
         comps: st ? st.comps.map(function (c) { return { id: c.id, nombre: c.nombre, puntos: c.puntos, puesto: c.puesto, invitado: c.invitado, blanqueos: c.blanqueos }; }) : [],
         actualizacion: actu,
+        torneo: resumenTorneo(),
+        desafio: resumenDesafio(),
         vivo: Date.now()
       }).catch(function () { });
     }, 60);

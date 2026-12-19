@@ -272,6 +272,7 @@ public class Servidor {
                         nuevo.put("media", actual.optJSONObject("media") != null ? actual.getJSONObject("media") : new JSONObject());
                         nuevo.put("contador", actual.optJSONObject("contador") != null ? actual.getJSONObject("contador") : new JSONObject("{\"creditos\":0,\"jugadas\":0}"));
                         if (!nuevo.has("liga") && actual.has("liga")) nuevo.put("liga", actual.get("liga"));
+                        conservarDatosDeLaMaquina(actual, nuevo);
                         guardarConfig(nuevo);
                     }
                     encolar("{\"accion\":\"config\"}");
@@ -292,6 +293,22 @@ public class Servidor {
                     guardarConfig(cfg);
                 }
                 return Respuesta.json(c.toString());
+            }
+            case "records": {
+                if (!post) return Respuesta.json(leerConfig().optJSONObject("records") != null ? leerConfig().getJSONObject("records").toString() : "{}");
+                JSONObject d = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                String modo = d.optString("modo", "");
+                if (!modo.matches("[a-z0-9]{1,20}")) return Respuesta.json("{\"ok\":false}");
+                synchronized (candado) {
+                    JSONObject cfg = leerConfig();
+                    JSONObject rec = cfg.optJSONObject("records");
+                    if (rec == null) { rec = new JSONObject(); cfg.put("records", rec); }
+                    JSONArray lista = d.optJSONArray("lista");
+                    if (lista == null || lista.length() == 0) rec.remove(modo); else rec.put(modo, lista);
+                    guardarConfig(cfg);
+                }
+                encolar("{\"accion\":\"config\"}");
+                return Respuesta.json("{\"ok\":true}");
             }
             case "liga/ronda": {
                 JSONObject ronda = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
@@ -608,6 +625,31 @@ public class Servidor {
         try (FileOutputStream f = new FileOutputStream(new File(dir, "paquete.json"))) {
             f.write(man.toString().getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    /**
+     * La máquina también escribe en la configuración (rondas de la liga y récords). Si el celular guarda una copia
+     * que todavía no las tenía, se conservan: los récords siempre, y las rondas nuevas salvo que el celular las borrara.
+     */
+    private void conservarDatosDeLaMaquina(JSONObject actual, JSONObject nuevo) throws org.json.JSONException {
+        if (!nuevo.has("records") && actual.has("records")) nuevo.put("records", actual.get("records"));
+        JSONObject la = actual.optJSONObject("liga"), ln = nuevo.optJSONObject("liga");
+        if (la == null || ln == null) return;
+        JSONArray ra = la.optJSONArray("rondas"), rn = ln.optJSONArray("rondas");
+        if (ra == null) return;
+        if (rn == null) { rn = new JSONArray(); ln.put("rondas", rn); }
+        JSONArray borradas = ln.optJSONArray("borradas");
+        java.util.Set<String> conocidas = new java.util.HashSet<>();
+        for (int i = 0; i < rn.length(); i++) { JSONObject r = rn.optJSONObject(i); if (r != null && r.optString("id", "").length() > 0) conocidas.add(r.optString("id")); }
+        if (borradas != null) for (int i = 0; i < borradas.length(); i++) conocidas.add(borradas.optString(i));
+        boolean agrego = false;
+        for (int i = 0; i < ra.length(); i++) {
+            JSONObject r = ra.optJSONObject(i);
+            if (r == null) continue;
+            String id = r.optString("id", "");
+            if (id.length() > 0 && !conocidas.contains(id)) { rn.put(r); agrego = true; }
+        }
+        if (agrego) for (int i = 0; i < rn.length(); i++) { JSONObject r = rn.optJSONObject(i); if (r != null) r.put("n", i + 1); }
     }
 
     private JSONObject leerConfig() {

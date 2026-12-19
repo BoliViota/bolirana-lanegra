@@ -1,6 +1,16 @@
 // Servidor de pruebas para PC: imita la máquina (misma API que Servidor.java).
 // Uso: node herramientas/servidor-pruebas.js   y abre http://localhost:8080/juego/ y http://localhost:8080/panel/
 const http = require('http'), fs = require('fs'), path = require('path'), url = require('url'), zlib = require('zlib');
+// Conserva lo que escribió la máquina (récords y rondas nuevas) si el celular guarda una copia vieja
+function conservar(act, n) {
+  if (!('records' in n) && act.records) n.records = act.records;
+  if (!act.liga || !n.liga || !Array.isArray(act.liga.rondas)) return;
+  n.liga.rondas = n.liga.rondas || [];
+  const conocidas = new Set(n.liga.rondas.map((r) => r && r.id).filter(Boolean).concat(n.liga.borradas || []));
+  let agrego = false;
+  act.liga.rondas.forEach((r) => { if (r && r.id && !conocidas.has(r.id)) { n.liga.rondas.push(r); agrego = true; } });
+  if (agrego) n.liga.rondas.forEach((r, i) => { r.n = i + 1; });
+}
 const APP = path.join(__dirname, '..', 'app', 'src');
 const WEBS = [path.join(APP, 'maquina', 'assets', 'web'), path.join(APP, 'main', 'assets', 'web')];
 const MEDIA = path.join(require('os').tmpdir(), 'bolirana-media'); fs.mkdirSync(MEDIA, { recursive: true });
@@ -52,8 +62,9 @@ http.createServer((req, res) => {
       const a = r.slice(5), q = u.query, ok = () => { cmds.push({ accion: 'config' }); };
       if (a === 'ping') return json({ app: 'bolirana-lanegra', version: 3 });
       if (a === 'info') return json({ ip: '127.0.0.1', puerto: 8080, bt: '', version: '3.0', versionCodigo: 3 });
-      if (a === 'config') { if (req.method === 'POST') { const n = JSON.parse(b); n.media = config.media || {}; n.contador = config.contador || { creditos: 0, jugadas: 0 }; if (config.liga && !n.liga) n.liga = config.liga; config = n; ok(); return json({ ok: true }); } return json(config); }
+      if (a === 'config') { if (req.method === 'POST') { const n = JSON.parse(b); n.media = config.media || {}; n.contador = config.contador || { creditos: 0, jugadas: 0 }; if (config.liga && !n.liga) n.liga = config.liga; conservar(config, n); config = n; ok(); return json({ ok: true }); } return json(config); }
       if (a === 'contador') { const d = JSON.parse(b || '{}'); const c = config.contador = config.contador || { creditos: 0, jugadas: 0 }; c.creditos = Math.max(0, c.creditos + (d.delta || 0)); if (d.jugada) c.jugadas++; return json(c); }
+      if (a === 'records' && req.method === 'POST') { const d = JSON.parse(b || '{}'); if (!/^[a-z0-9]{1,20}$/.test(d.modo || '')) return json({ ok: false }); config.records = config.records || {}; if (d.lista && d.lista.length) config.records[d.modo] = d.lista; else delete config.records[d.modo]; ok(); return json({ ok: true }); }
       if (a === 'liga/ronda') { const d = JSON.parse(b); config.liga = config.liga || { nombre: 'Liga familiar', puntos: [1000, 800, 600, 400, 400], rondas: [{ n: 1, fecha: '17 dic', resultados: ['Brian', 'Abuela', 'Nadya', 'Juan', 'Caro'], pagaron: 9, aporte: 2000 }, { n: 2, fecha: '', resultados: ['Nadya', 'Erika', 'Juan', 'Brian', 'Luisfer'], pagaron: 8, aporte: 2000 }], aporte: 2000 }; config.liga.rondas = config.liga.rondas || []; d.n = config.liga.rondas.length + 1; config.liga.rondas.push(d); ok(); return json({ ok: true, n: d.n }); }
       if (a === 'subir') {
         const s = q.slot, e = q.ext, n = s + '.' + e;

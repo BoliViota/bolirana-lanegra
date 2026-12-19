@@ -66,6 +66,7 @@ public class ControlActivity extends Activity {
     private Actualizador actualizador;
     private MediaRecorder grabadora;
     private File archivoGrabacion;
+    private AvisoPartida aviso;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -91,6 +92,11 @@ public class ControlActivity extends Activity {
             }
         });
         actualizador = new Actualizador(this, "Bolirana-Operador.apk", o -> evento("actualizacion", o));
+        aviso = new AvisoPartida(this, cmd -> {
+            JSONObject o = new JSONObject();
+            try { o.put("cmd", cmd); } catch (Exception ignored) { }
+            evento("aviso", o);
+        });
         web.addJavascriptInterface(new Nativo(), "Nativo");
         setContentView(web);
         web.loadUrl("file:///android_asset/web/panel/index.html");
@@ -259,6 +265,8 @@ public class ControlActivity extends Activity {
         }
 
         // ---- actualizaciones por internet (GitHub)
+        @JavascriptInterface public void avisoMostrar(String titulo, String texto, String sub, String botones) { ui.post(() -> { if (aviso != null) aviso.mostrar(titulo, texto, sub, botones); }); }
+        @JavascriptInterface public void avisoQuitar() { ui.post(() -> { if (aviso != null) aviso.quitar(); }); }
         @JavascriptInterface public void actualizacionBuscar() { actualizador.buscar(); }
         @JavascriptInterface public void actualizacionInstalar() { actualizador.instalar(); }
         @JavascriptInterface public String versionApp() { return actualizador.nombreVersion(); }
@@ -391,6 +399,7 @@ public class ControlActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (aviso != null) aviso.cerrar();
         liberar();
         cerrarBt();
         if (actualizador != null) actualizador.cerrar();

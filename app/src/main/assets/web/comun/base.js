@@ -34,7 +34,8 @@
     ],
     ajustes: {
       tema: 'neon', idioma: 'es',
-      tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga
+      tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga | torneo | desafio
+      desafio: 'alto5',               // rana3 | alto5 | reloj60 (desafíos rápidos)
       nJugadores: 2, equipos: false, nEquipos: 2, porEquipo: 2,
       puntosMeta: 1500, fotoSiempre: false, foto: false, sorteoSalida: true, cambioAutomatico: true, bolasPorTurno: 6,
       monona: '1rana',                // sin | 1rana | 2ranas | 2ranas1bot
@@ -61,6 +62,7 @@
     },
     tablero: JSON.parse(JSON.stringify(TABLEROS.clasico)),
     teclas: { A: [], B: [], START: [], CREDITO: [], FIN: [] },
+    records: {},                      // récords de los desafíos rápidos: { rana3: [{nombre, valor, fecha}], ... }
     liga: {
       nombre: 'Liga familiar',
       puntos: [1000, 800, 600, 400, 400],
@@ -89,6 +91,7 @@
     if (Array.isArray(c.tablero) && c.tablero.length) r.tablero = c.tablero.filter(function (h) { return h && h.id; });
     if (c.teclas) Object.keys(r.teclas).forEach(function (k) { if (Array.isArray(c.teclas[k])) r.teclas[k] = c.teclas[k]; });
     if (c.liga) Object.keys(c.liga).forEach(function (k) { r.liga[k] = c.liga[k]; });
+    if (c.records && typeof c.records === 'object') r.records = c.records;
     // Rondas guardadas antes de existir el pozo: las dos primeras de la liga familiar fueron 9 y 8 jugadores
     (r.liga.rondas || []).forEach(function (ro) {
       if (ro.pagaron == null) {
@@ -112,7 +115,7 @@
       tipoJuego: 'Tipo de juego', nJugadores: 'N° de jugadores', jugEq: 'Jugadores / Equipos', nEquipos: 'N° de equipos', porEquipo: 'Jugadores por equipo',
       puntosGanar: 'Puntos para ganar', foto: 'Foto para jugador', monona: 'Bonus o moñona', descuento: 'Tipo de descuento',
       sorteo: 'Sorteo de salida', cambioAuto: 'Cambio automático de jugador',
-      normal: 'Normal', profesional: 'Profesional', campeonato: 'Campeonato', loteria: 'Lotería', liga: 'Liga por rondas',
+      normal: 'Normal', profesional: 'Profesional', campeonato: 'Campeonato', loteria: 'Lotería', liga: 'Liga por rondas', torneo: 'Torneo por llaves', desafio: 'Desafío rápido',
       jugadores: 'Jugadores', equipos: 'Equipos', si: 'Sí', no: 'No',
       sin: 'Sin moñona', r1: '1 rana y esferas adentro', r2: '2 ranas y esferas adentro', r2b: '2 ranas + 1 botella y esferas',
       ninguno: 'Ninguno', ruleta: 'Ruleta', puntos: 'Puntos fijos', cero: 'Volver a cero',
@@ -135,7 +138,7 @@
       tipoJuego: 'Game type', nJugadores: 'Players', jugEq: 'Players / Teams', nEquipos: 'Teams', porEquipo: 'Players per team',
       puntosGanar: 'Points to win', foto: 'Player photo', monona: 'Bonus or moñona', descuento: 'Penalty type',
       sorteo: 'Starting draw', cambioAuto: 'Automatic player change',
-      normal: 'Normal', profesional: 'Professional', campeonato: 'Championship', loteria: 'Lottery', liga: 'Round league',
+      normal: 'Normal', profesional: 'Professional', campeonato: 'Championship', loteria: 'Lottery', liga: 'Round league', torneo: 'Knockout bracket', desafio: 'Quick challenge',
       jugadores: 'Players', equipos: 'Teams', si: 'Yes', no: 'No',
       sin: 'No moñona', r1: '1 frog, all balls in', r2: '2 frogs, all balls in', r2b: '2 frogs + 1 bottle, all in',
       ninguno: 'None', ruleta: 'Wheel', puntos: 'Fixed points', cero: 'Back to zero',
@@ -158,7 +161,7 @@
       tipoJuego: 'Type de jeu', nJugadores: 'Joueurs', jugEq: 'Joueurs / Équipes', nEquipos: 'Équipes', porEquipo: 'Joueurs par équipe',
       puntosGanar: 'Points pour gagner', foto: 'Photo du joueur', monona: 'Bonus ou moñona', descuento: 'Type de pénalité',
       sorteo: 'Tirage de départ', cambioAuto: 'Changement automatique',
-      normal: 'Normal', profesional: 'Professionnel', campeonato: 'Championnat', loteria: 'Loterie', liga: 'Ligue par manches',
+      normal: 'Normal', profesional: 'Professionnel', campeonato: 'Championnat', loteria: 'Loterie', liga: 'Ligue par manches', torneo: 'Tournoi à élimination', desafio: 'Défi rapide',
       jugadores: 'Joueurs', equipos: 'Équipes', si: 'Oui', no: 'Non',
       sin: 'Sans moñona', r1: '1 grenouille, boules dedans', r2: '2 grenouilles, boules dedans', r2b: '2 grenouilles + 1 bouteille',
       ninguno: 'Aucun', ruleta: 'Roue', puntos: 'Points fixes', cero: 'Retour à zéro',
@@ -315,15 +318,30 @@
     return L;
   }
 
-  /** Pozo de la liga: suma de lo que pagaron los jugadores de la liga en cada ronda (el invitado no paga). */
+  /** Pozo de la liga: suma de lo que pagaron los jugadores de la liga en cada ronda (el invitado no paga).
+   *  Rondas nuevas guardan quién jugó (jugaron) y quién quedó debiendo (deben); las antiguas solo el número (pagaron). */
+  function aporteRonda(liga, ro) { return ro.aporte != null ? Number(ro.aporte) || 0 : Number(liga.aporte) || 0; }
+  function pagaronRonda(ro) { return ro.jugaron ? ro.jugaron.length - (ro.deben || []).filter(function (n) { return ro.jugaron.indexOf(n) >= 0; }).length : Number(ro.pagaron) || 0; }
   function pozoLiga(liga) {
-    var total = 0;
+    var total = 0, pendiente = 0;
     var rondas = (liga.rondas || []).map(function (ro) {
-      var pagaron = Number(ro.pagaron) || 0, aporte = ro.aporte != null ? Number(ro.aporte) || 0 : Number(liga.aporte) || 0;
-      total += pagaron * aporte;
-      return { n: ro.n, pagaron: pagaron, aporte: aporte, valor: pagaron * aporte };
+      var aporte = aporteRonda(liga, ro), pagaron = pagaronRonda(ro), debe = ro.jugaron ? (ro.deben || []).length : 0;
+      total += pagaron * aporte; pendiente += debe * aporte;
+      return { n: ro.n, pagaron: pagaron, aporte: aporte, valor: pagaron * aporte, deben: debe };
     });
-    return { total: total, rondas: rondas };
+    return { total: total, pendiente: pendiente, rondas: rondas };
+  }
+  /** Deudas de la liga: por persona, cuánto debe y de qué rondas */
+  function deudasLiga(liga) {
+    var m = {};
+    (liga.rondas || []).forEach(function (ro) {
+      (ro.deben || []).forEach(function (n) {
+        if (ro.jugaron && ro.jugaron.indexOf(n) < 0) return;
+        if (!m[n]) m[n] = { nombre: n, total: 0, rondas: [] };
+        m[n].total += aporteRonda(liga, ro); m[n].rondas.push(ro.n);
+      });
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.total - a.total; });
   }
   function pesos(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-CO'); }
 
@@ -393,7 +411,9 @@
     get: function (ruta) { var s = this; return this.pedir('GET', ruta).then(function (r) { return s.json(r); }); },
     post: function (ruta, cuerpo, tipo) { var s = this; return this.pedir('POST', ruta, cuerpo == null ? '{}' : cuerpo, tipo).then(function (r) { return s.json(r); }); },
     config: function () { return this.get('/api/config').then(fusionar); },
-    guardar: function (cfg) { var c = clonar(cfg); delete c.media; delete c.contador; return this.post('/api/config', c); },
+    // Los récords los escribe la máquina (api.records): no se mandan con la configuración para no pisarlos
+    guardar: function (cfg) { var c = clonar(cfg); delete c.media; delete c.contador; delete c.records; return this.post('/api/config', c); },
+    records: function (modo, lista) { return this.post('/api/records', { modo: modo, lista: lista || [] }); },
     cmd: function (accion, datos) { var o = { accion: accion }; if (datos) Object.keys(datos).forEach(function (k) { o[k] = datos[k]; }); return this.post('/api/cmd', o); },
     subir: function (slot, blob, ext) { return this.post('/api/subir?slot=' + encodeURIComponent(slot) + '&ext=' + encodeURIComponent(ext), blob, blob.type || 'application/octet-stream'); },
     borrar: function (slot) { return this.post('/api/borrar?slot=' + encodeURIComponent(slot), '{}'); },
@@ -438,7 +458,7 @@
     clonar: clonar, fusionar: fusionar, textos: textos, textoVoz: textoVoz, rellenar: rellenar,
     valoresUnicos: valoresUnicos, slots: slots, tablaLiga: tablaLiga, api: api, urlMedia: urlMedia, fotoJugador: fotoJugador,
     RAIZ: RAIZ, WEB: WEB,
-    pozoLiga: pozoLiga, pesos: pesos,
+    pozoLiga: pozoLiga, deudasLiga: deudasLiga, pagaronRonda: pagaronRonda, pesos: pesos,
     BIBLIOTECA: BIBLIOTECA, CATEGORIAS: CATEGORIAS, clipBiblioteca: clipBiblioteca, urlBiblioteca: urlBiblioteca,
     asignacion: asignacion, asignacionFabrica: asignacionFabrica, urlPaquete: urlPaquete,
     b64aBytes: b64aBytes, bytesAb64: bytesAb64
