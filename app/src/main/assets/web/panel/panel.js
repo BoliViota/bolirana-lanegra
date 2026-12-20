@@ -308,7 +308,19 @@
   async function cargarPaquetes() { try { paqs = await api.paquetes(); } catch (e) { paqs = []; } if (tab === 'sonidos') pintar(); }
   const nSon = (p) => Object.keys(p.sonidos || {}).length;
   function nombreClip(id) { if (id === '@jugador') return 'Número del jugador'; const c = B.clipBiblioteca(id); return c ? c.nombre : id; }
+  /** Paquete donde van las grabaciones hechas desde "Qué suena en cada momento" */
+  function paqPropio() { return (paqs || []).find((x) => x.id === cfg.ajustes.paquetePropio) || null; }
+  function grabacionPropia(slot) { const p = paqPropio(); return p && (p.sonidos || {})[slot] ? p : null; }
+  async function grabarPropio(slot, titulo) {
+    let p = paqPropio();
+    if (!p) {
+      try { p = await api.crearPaquete('Mis grabaciones'); cfg.ajustes.paquetePropio = p.id; await guardar(true); await cargarPaquetes(); }
+      catch (e) { return toast('No se pudo preparar la grabación: revisa la conexión'); }
+    }
+    grabar(slot, titulo, p.id, () => guardar(true));
+  }
   function resumenAsig(slot) {
+    if (grabacionPropia(slot)) return 'Tu grabación';
     const L = B.asignacion(cfg, slot);
     if (!L.length && (slot === 'cel_botella' || slot === 'cel_alto')) return 'Incluido en el sonido de los puntos';
     if (!L.length) return /^cel_/.test(slot) ? 'Sin sonido' : 'Voz sintética';
@@ -345,9 +357,9 @@
       <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Celebrar tiros desde<small>Los tiros de este puntaje o más tienen celebración</small></span><select data-a="sel" data-k="celebrarDesde">${B.valoresUnicos(cfg).slice().sort((a, b) => a - b).map((v) => `<option value="${v}"${Number(aj.celebrarDesde) === v ? ' selected' : ''}>${v} puntos</option>`).join('')}</select></div></div>
       <h2>Qué suena en cada momento</h2>
       <p class="ayuda">${IC.cel.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} suena en el celular · ${IC.play.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} suena en la bolirana.</p>
-      <p class="ayuda">Biblioteca preestablecida: los 40 sonidos de la APK original. Toca un momento para elegir sus sonidos; si eliges varios, suena uno al azar.</p>
+      <p class="ayuda">Toca un momento para elegir sus sonidos de la biblioteca (si eliges varios, suena uno al azar), o toca ${IC.mic.replace('<svg', '<svg style="width:15px;height:15px;vertical-align:-2px;color:var(--ac)"')} para grabar tu propia voz para ese momento. Tu grabación manda sobre la biblioteca; bórrala para volver al sonido original.</p>
       ${eventos.map((e) => `<div class="fila"><span class="t" data-a="asignar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" style="cursor:pointer">${esc(e.etiqueta)}<small>${esc(resumenAsig(e.slot))}</small></span>
-        <button class="ic" data-a="oir" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la bolirana">${IC.play}</button></div>`).join('')}
+        <button class="ic" data-a="oir" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la bolirana">${IC.play}</button>${e.slot === 'menu' ? '' : grabacionPropia(e.slot) ? `<button class="ic" data-a="borrarPropio" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" aria-label="Borrar mi grabación">${IC.del}</button>` : `<button class="ic rojo" data-a="grabarPropio" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" aria-label="Grabar mi voz">${IC.mic}</button>`}</div>`).join('')}
       <button class="btn2" data-a="fabrica">Volver a lo de fábrica</button>
       <h2>Escuchar la biblioteca</h2>
       ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card"><summary><span class="t"><b>${esc(B.CATEGORIAS[c])}</b><small>${B.BIBLIOTECA.filter((x) => x.cat === c).length} ${B.BIBLIOTECA.filter((x) => x.cat === c).length === 1 ? 'sonido' : 'sonidos'}</small></span></summary>
@@ -424,6 +436,8 @@
   function sonarAqui(slot, origen, paqId) {
     const aj = cfg.ajustes, vars = { nombre: (cfg.jugadores[0] && cfg.jugadores[0].nombre) || 'Jugador', valor: (/^voz_v(\d+)$/.exec(slot) || [])[1] || '', n: 1 };
     const f = origen || aj.fuenteSonido || 'biblioteca';
+    const gp = f !== 'sintetica' && origen !== 'paquete' ? grabacionPropia(slot) : null;
+    if (gp && !(f === 'paquete' && B.urlPaquete((paqs || []).find((x) => x.id === (paqId || aj.paqueteSonidos)), slot))) return sonarUrl(B.urlPaquete(gp, slot));
     if (f === 'paquete') {
       const p = (paqs || []).find((x) => x.id === (paqId || aj.paqueteSonidos));
       const u = B.urlPaquete(p, slot); if (u) return sonarUrl(u);
@@ -643,6 +657,8 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'probarClip': e.preventDefault(); if (!enBolirana()) break; marcar(t, 3500); cmd('probar', { clip: d.c }); toast('Sonando en la bolirana', 1200); break;
       case 'probar': if (!enBolirana()) break; marcar(t, 3500); cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); toast('Sonando en la bolirana', 1200); break;
       case 'grabar': grabar(d.s, d.e, d.p); break;
+      case 'grabarPropio': grabarPropio(d.s, d.e); break;
+      case 'borrarPropio': if (confirm('¿Borrar tu grabación de "' + d.e + '"? Vuelve a sonar lo de la biblioteca.')) { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, d.s); await cargarPaquetes(); guardar(true); toast('Grabación borrada'); } catch (e2) { toast('No se pudo borrar'); } } break;
       case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'borrarSon': if (confirm('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
       // liga
@@ -750,12 +766,12 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
   }
 
   // ------------------------------------------------------------ grabadora
-  function grabar(slot, titulo, paqId) {
+  function grabar(slot, titulo, paqId, alGuardar) {
     const subirA = (b, ex2) => paqId ? api.subirAPaquete(paqId, slot, b, ex2) : api.subir(slot, b, ex2);
     const refrescar = () => paqId ? cargarPaquetes() : recargar();
     const puedeWeb = navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && window.isSecureContext;
     if (!(N && N.grabarIniciar) && !puedeWeb) {
-      return elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 6000); try { await subirA(f, ext(f)); toast('Guardado'); refrescar(); } catch (e) { toast('No se pudo subir'); } }, 'user');
+      return elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 6000); try { await subirA(f, ext(f)); toast('Guardado'); await refrescar(); if (alGuardar) await alGuardar(); } catch (e) { toast('No se pudo subir'); } }, 'user');
     }
     let rec = null, trozos = [], flujo = null, ini = 0, reloj = null, blob = null, ex = 'm4a';
     const inicial = () => {
@@ -786,7 +802,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       }
       const u = URL.createObjectURL(blob);
       abrirModal(`<h3>¿Así está bien?</h3><div class="sub">${esc(titulo)}</div><audio controls src="${u}"></audio><button class="btn" id="recOk">Guardar en la máquina</button><button class="btn2" id="recProbar">Guardar y escuchar en la máquina</button><button class="btn2" id="recOtra">Repetir</button><button class="btn2" id="recCancel">Cancelar</button>`);
-      const subir = async (probar) => { try { toast('Guardando…', 6000); await subirA(blob, ex); cerrarModal(); toast('Guardado'); await refrescar(); if (probar) cmd('probar', paqId ? { slot, origen: 'paquete', paquete: paqId } : { slot, origen: 'media' }); } catch (e) { toast('No se pudo guardar'); } };
+      const subir = async (probar) => { try { toast('Guardando…', 6000); await subirA(blob, ex); cerrarModal(); toast('Guardado'); await refrescar(); if (alGuardar) await alGuardar(); if (probar) cmd('probar', paqId ? { slot, origen: 'paquete', paquete: paqId } : { slot, origen: 'media' }); } catch (e) { toast('No se pudo guardar'); } };
       $('recOk').onclick = () => subir(false); $('recProbar').onclick = () => subir(true); $('recOtra').onclick = inicial; $('recCancel').onclick = cancelar;
     }
     function cancelar() { clearInterval(reloj); try { if (N && N.grabarCancelar) N.grabarCancelar(); else if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { } if (flujo) flujo.getTracks().forEach((x) => x.stop()); cerrarModal(); }

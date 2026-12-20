@@ -55,6 +55,7 @@
       // Sonidos (se configuran solo desde el celular)
       fuenteSonido: 'biblioteca',     // biblioteca | paquete | sintetica
       paqueteSonidos: '',             // id del paquete personalizado activo
+      paquetePropio: '',             // paquete con las grabaciones propias por momento (se crea al grabar la primera)
       completarConBiblioteca: true,   // lo que el paquete no tenga suena con la biblioteca
       asignacion: {},                 // evento -> clips de la biblioteca (vacío = lo de fábrica)
       musicaCelebracion: true, celebrarDesde: 100, decirTurno: true, volVoz: 1, volMusica: 0.6,

@@ -95,12 +95,17 @@
   function resolver(slot, vars, origen, paqId) {
     var f = origen || fuente();
     if (f === 'sintetica') return null;
+    // Grabaciones propias por momento (hechas desde la lista "Qué suena en cada momento"): mandan sobre la biblioteca
+    var propio = cfg.ajustes.paquetePropio && paquetes[cfg.ajustes.paquetePropio];
+    var up = propio ? B.urlPaquete(propio, slot) : null;
     if (f === 'paquete') {
       var paq = paquetes[paqId || cfg.ajustes.paqueteSonidos];
       var u = B.urlPaquete(paq, slot);
       if (u) return { url: u, dur: 0, origen: 'paquete' };
-      if (origen === 'paquete' || !cfg.ajustes.completarConBiblioteca) return null;
-    }
+      if (origen === 'paquete') return null;
+      if (up) return { url: up, dur: 0, origen: 'propia' };
+      if (!cfg.ajustes.completarConBiblioteca) return null;
+    } else if (up) return { url: up, dur: 0, origen: 'propia' };
     var ids = B.asignacion(cfg, slot).map(function (id) {
       if (id === '@jugador') { var n = vars && vars.n; return n >= 1 && n <= 16 ? 'jugadores_' + n : null; }
       return id;
