@@ -56,7 +56,7 @@
   }
   function guardar(ya) {
     clearTimeout(guardarT);
-    const f = () => api.guardar(cfg).then(() => toast('Guardado', 900)).catch(() => toast('No se pudo guardar'));
+    const f = () => api.guardar(cfg).then(() => { toast(enNube() ? 'Guardado · subiendo a la nube' : 'Guardado', 900); programarNube(); }).catch(() => toast('No se pudo guardar'));
     if (ya) return f(); guardarT = setTimeout(() => { guardarT = null; f(); }, 650);
   }
   function cmd(a, d) { return api.cmd(a, d).catch(() => toast('Sin conexión con la máquina')); }
@@ -67,7 +67,7 @@
     recargar();
   }
   async function recargar() { try { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); } catch (e) { } }
-  function aplicarTema() { document.body.className = cfg.ajustes.tema === 'tv' ? 'tema-tv' : 'tema-neon'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
+  function aplicarTema() { const tv = cfg.ajustes.tema === 'tv'; document.body.classList.toggle('tema-tv', tv); document.body.classList.toggle('tema-neon', !tv); $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
   function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
   function img(j) {
     const f = B.fotoJugador(cfg, j, '../', true);
@@ -110,7 +110,9 @@
   let ultimoHtml = '', ultimaVista = '';
   // Versión web: el celular es el CONTROL. Sin máquina no hay nada que controlar, así que primero se conecta a la bolirana
   // (su control lo sirve la propia máquina por WiFi). El modo demostración (pantalla en este navegador) es opcional.
-  function modoDemo() { try { return localStorage.getItem('blModoDemo') === '1'; } catch (e) { return false; } }
+  function modoWeb() { try { return localStorage.getItem('blModoDemo') === '1' ? 'demo' : localStorage.getItem('blModoNube') === '1' ? 'nube' : ''; } catch (e) { return ''; } }
+  function modoDemo() { return modoWeb() !== ''; }   // hay algo que mostrar en la versión web (demo o nube)
+  function enNube() { return B.WEB && modoWeb() === 'nube'; }
   function pintar() {
     const m = $('main');
     const webSinMaquina = B.WEB && !modoDemo();
@@ -187,13 +189,89 @@
   };
   function marcarConexion(mal) {
     const c = $('conex'); c.className = 'conex ' + (conectado && !mal && !(B.WEB && !modoDemo()) ? 'ok' : 'mal');
-    c.querySelector('span').textContent = conectado && !mal ? (B.WEB ? (modoDemo() ? 'Demostración' : 'Sin conectar') : conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') : 'Sin conexión';
+    c.querySelector('span').textContent = conectado && !mal ? (B.WEB ? (enNube() ? 'Nube' : modoDemo() ? 'Demostración' : 'Sin conectar') : conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') : 'Sin conexión';
   }
 
+  // ------------------------------------------------------------ nube (GitHub)
+  const NB = window.BLNube;
+  let nubeT = null;
+  function programarNube(ms) { if (!enNube()) return; clearTimeout(nubeT); nubeT = setTimeout(() => sincronizarNube(false), ms || 3000); }
+  async function sincronizarNube(avisarFin) {
+    if (!enNube() || !NB) return;
+    try {
+      const r = await NB.sincronizar({ soloBajar: true });
+      if (r && r.bajo) { await recargar(); if (avisarFin) toast('Datos recibidos de la nube'); }
+      else if (avisarFin) toast(r && r.subio ? 'Subido a la nube' : 'Todo al día');
+    } catch (e) { if (avisarFin) toast(e.message || 'No se pudo sincronizar', 4000); }
+    if (tab === 'mas' || tab === 'juego') pintar();
+  }
+  if (NB) setInterval(() => { if (enNube() && document.visibilityState === 'visible' && !guardarT) sincronizarNube(false); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programarNube(500); });
+  function haceCuanto(t) { if (!t) return 'nunca'; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'hace ' + s + ' s' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : new Date(t).toLocaleString('es-CO'); }
+  function vNubeJuego() {
+    const u = NB.ultimo();
+    return `<h1>Modo nube</h1>
+      <div class="card conecta on"><span class="lb2">Por internet (GitHub)</span>
+      <span class="t">Aquí editas perfiles, fotos, voces, la liga, el pozo y los ajustes. La bolirana los recibe sola en unos minutos.</span>
+      <span class="t">Para <b style="color:var(--tx)">jugar</b> (Start, puntos en vivo, terminar partida) conecta el celular a la bolirana por WiFi.</span>
+      <span class="t">Última sincronización: <b style="color:var(--tx)">${haceCuanto(u.t)}</b>${u.ok === false ? ` · <span style="color:var(--ac)">${esc(u.error)}</span>` : ''}</span>
+      <button class="btn" data-a="nubeAhora">Sincronizar ahora</button>
+      <button class="btn2" data-a="salirDemo">Conectar a la bolirana por WiFi</button></div>`;
+  }
+  /** Sección de la nube en la pestaña Más */
+  function seccionNube() {
+    if (!NB) return '';
+    if (B.WEB) {
+      if (!enNube()) return '';
+      const u = NB.ultimo();
+      return `${sec('nube', 'Nube (GitHub)', 'Sincronización por internet')}
+        <p class="ayuda">Última sincronización: <b>${haceCuanto(u.t)}</b>${u.ok === false ? ` · <span style="color:var(--ac)">${esc(u.error)}</span>` : ''}. Repositorio ${esc(NB.REPO)}, rama ${esc(NB.RAMA)}.</p>
+        <button class="btn" data-a="nubeAhora">Sincronizar ahora</button>
+        <button class="btn2" data-a="nubeConfigurar">Cambiar la clave de GitHub</button>
+        <button class="btn2 peligro" data-a="nubeSalir">Salir del modo nube en este celular</button>${FIN}`;
+    }
+    const n = (estado && estado.nube) || {};
+    return `${sec('nube', 'Nube (GitHub)', n.activo ? 'Activada en la bolirana' : 'Para editar por internet')}
+      <p class="ayuda">${n.activo ? `La bolirana se sincroniza con GitHub cada pocos minutos${n.conClave ? '' : ' (solo recibe: falta la clave para subir sus rondas y récords)'}. Última: <b>${haceCuanto(n.t)}</b>${n.ok === false ? ` · <span style="color:var(--ac)">${esc(n.error || '')}</span>` : ''}.` : 'Actívala para poder editar perfiles, voces, la liga y el pozo desde cualquier lugar con internet. La bolirana sube aquí sus datos y recibe lo que cambies desde el celular.'}</p>
+      <button class="btn" data-a="nubeConfigurar">${n.activo ? 'Cambiar la clave' : 'Activar la nube en la bolirana'}</button>
+      ${n.activo ? '<button class="btn2" data-a="nubeAhora">Sincronizar ahora</button><button class="btn2 peligro" data-a="nubeDesactivar">Desactivar la nube</button>' : ''}${FIN}`;
+  }
+  function modalNube() {
+    const web = B.WEB, a = NB.ajustes();
+    abrirModal(`<h3>Conectar por internet (GitHub)</h3>
+      <div class="sub">${web ? 'Este celular edita los datos en GitHub y la bolirana los recibe sola.' : 'La bolirana guardará sus datos en GitHub para que los edites desde cualquier lugar.'}</div>
+      <ol class="pasos">
+        <li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained tokens</a> con tu cuenta <b>BoliViota</b>.</li>
+        <li>Nombre: <b>Bolirana</b>. Expiración: la más larga. En <b>Repository access</b> elige <b>Only select repositories</b> → <b>bolirana-lanegra</b>.</li>
+        <li>En <b>Permissions → Contents</b> elige <b>Read and write</b>. Toca <b>Generate token</b> y copia la clave (empieza por <b>github_pat_</b>).</li>
+        <li>Pégala aquí. Se guarda solo en ${web ? 'este celular' : 'la bolirana'}; nunca se sube a GitHub.</li>
+      </ol>
+      <input type="password" id="nbClave" autocomplete="off" placeholder="github_pat_…" value="${web && a.clave ? esc(a.clave) : ''}">
+      <div class="ayuda" id="nbErr" style="color:var(--ac);min-height:18px"></div>
+      <button class="btn" id="nbOk">Probar y guardar</button>
+      <button class="btn2" id="nbCancel">Cancelar</button>`);
+    $('nbCancel').onclick = cerrarModal;
+    $('nbClave').oninput = () => { $('nbErr').textContent = ''; };
+    $('nbOk').onclick = async () => {
+      const clave = ($('nbClave').value || '').trim();
+      if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(clave)) { $('nbErr').textContent = 'Pega la clave completa: empieza por github_pat_'; return; }
+      $('nbOk').textContent = 'Probando…';
+      try { await NB.probarClave(clave); } catch (e) { $('nbOk').textContent = 'Probar y guardar'; $('nbErr').textContent = e.message; return; }
+      if (web) {
+        NB.guardarAjustes({ clave, activo: true, nombre: 'Celular' });
+        try { localStorage.setItem('blModoNube', '1'); localStorage.removeItem('blModoDemo'); } catch (e) { }
+        cerrarModal(); toast('Conectado. Trayendo los datos de la bolirana…', 3000);
+        pintar(); marcarConexion(); sincronizarNube(true);
+      } else {
+        await cmd('nube', { clave, activo: true }); cerrarModal(); toast('Nube activada en la bolirana', 2500);
+      }
+    };
+  }
   // ------------------------------------------------------------ conectar el celular a la bolirana
   function ipGuardada() { try { return localStorage.getItem('blIpMaquina') || ''; } catch (e) { return ''; } }
   function seccionConexion() {
     if (N) return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">${conectado ? 'Conectado por ' + (conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') + (conexion.nombre ? ' · ' + esc(conexion.nombre) : '') : 'Sin conexión'}</span><button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button></div>`;
+    if (enNube()) return `<div class="card conecta on"><span class="lb2">Modo nube</span><span class="t">Editas por internet: los cambios llegan a la bolirana en unos minutos. Para jugar en vivo, conéctate a su WiFi.</span><button class="btn2" data-a="salirDemo">Conectar a la bolirana por WiFi</button></div>`;
     if (B.WEB) return `<div class="card conecta on"><span class="lb2">Modo demostración</span><span class="t">Estás probando sin máquina: este control maneja una pantalla abierta en este mismo navegador. Para manejar la bolirana de verdad, conecta el celular a la máquina.</span><button class="btn" data-a="salirDemo">Conectar el celular a la bolirana</button></div>`;
     return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">Conectado a la bolirana en <b>${esc(location.host)}</b></span><button class="btn2" data-a="conectarMaquina">Cómo dejarlo como app en el celular</button></div>`;
   }
@@ -202,6 +280,7 @@
     return `<div class="cw"><img src="${B.RAIZ}/img/logo-rana-512.png" alt="" class="cw-logo"><h1>Control de la bolirana</h1>
       <p class="ayuda" style="text-align:center">Este celular es el control. La bolirana tiene su propia app y su propia pantalla.</p>
       ${ip ? `<button class="btn grande" data-a="abrirMaquina" data-ip="${esc(ip)}">Abrir el control · ${esc(ip)}</button>` : ''}
+      <button class="${ip ? 'btn2' : 'btn grande'}" data-a="escanearQR">${IC.cam || ''} Escanear el código QR de la bolirana</button>
       <div class="card conecta"><span class="lb2">${ip ? 'Otra bolirana' : 'Conectar'}</span>
         <ol class="pasos"><li>Conecta el celular al <b>mismo WiFi</b> que la bolirana (o a su red propia: nombre y clave salen en su pantalla).</li>
         <li>Escanea con la <b>cámara</b> el código QR de la pantalla de inicio de la bolirana, o escribe la dirección que sale ahí:</li></ol>
@@ -209,8 +288,41 @@
         <div class="ayuda" id="cwErr" style="color:var(--ac);min-height:18px;margin:4px 0 0"></div>
         <button class="btn" data-a="abrirMaquinaIp">Conectar</button></div>
       <p class="ayuda">Cuando se abra, en el iPhone toca <b>Compartir → Agregar a inicio</b>: ese ícono abre directo el control de tu bolirana. En Android puedes instalar la app <b>Bolirana Operador</b>, que también conecta por Bluetooth.</p>
+      <div class="card conecta"><span class="lb2">Por internet</span><span class="t">Desde cualquier lugar, sin estar en el WiFi de la bolirana: edita perfiles, fotos, voces, la liga y el pozo. Se guardan en GitHub y la bolirana los recibe sola en unos minutos. Para jugar en vivo sí hay que estar en su WiFi.</span><button class="btn2" data-a="nubeConfigurar">Conectar por internet (GitHub)</button></div>
       <button class="btn2" data-a="modoDemo" style="margin-top:18px">Probar sin máquina (modo demostración)</button>
       <p class="ayuda" style="text-align:center">La demostración abre la pantalla del juego en este mismo navegador.</p></div>`;
+  }
+  /** Lector de QR con la cámara (la página web es https, así que el iPhone sí deja usar la cámara) */
+  function escanearQR() {
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return toast('Este navegador no puede usar la cámara: usa la app Cámara del iPhone', 4000);
+    abrirModal(`<h3>Escanear el código QR</h3><div class="sub">Apunta al código de la pantalla de inicio de la bolirana</div>
+      <div class="qrvisor"><video id="qrVideo" playsinline muted></video><span class="qrmarco"></span></div>
+      <div class="ayuda" id="qrMsg" style="text-align:center">Cargando la cámara…</div>
+      <button class="btn2" id="qrCancel">Cancelar</button>`);
+    let flujo = null, vivo = true, lienzo = document.createElement('canvas'), cx = lienzo.getContext('2d', { willReadFrequently: true });
+    const parar = () => { vivo = false; if (flujo) flujo.getTracks().forEach((t) => t.stop()); };
+    $('qrCancel').onclick = () => { parar(); cerrarModal(); };
+    const cargarLib = () => window.jsQR ? Promise.resolve() : new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = B.RAIZ + '/comun/jsQR.js'; sc.onload = ok; sc.onerror = mal; document.head.appendChild(sc); });
+    Promise.all([cargarLib(), navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })]).then(([, f]) => {
+      if (!vivo) { f.getTracks().forEach((t) => t.stop()); return; }
+      flujo = f; const v = $('qrVideo'); v.srcObject = f; v.play().catch(() => { });
+      $('qrMsg').textContent = 'Buscando el código…';
+      const leer = () => {
+        if (!vivo) return;
+        if (v.readyState >= 2 && v.videoWidth) {
+          const w = 480, h = Math.round(v.videoHeight * w / v.videoWidth); lienzo.width = w; lienzo.height = h;
+          cx.drawImage(v, 0, 0, w, h);
+          const r = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+          if (r && r.data) {
+            const m = /^https?:\/\/(\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?\//.exec(r.data);
+            if (m) { parar(); $('qrMsg').textContent = 'Bolirana encontrada: ' + m[1]; try { navigator.vibrate && navigator.vibrate(30); } catch (e) { } setTimeout(() => irAMaquina(m[1] + (m[2] ? ':' + m[2] : '')), 300); return; }
+            $('qrMsg').textContent = 'Ese código no es el de la bolirana';
+          }
+        }
+        requestAnimationFrame(leer);
+      };
+      leer();
+    }).catch(() => { $('qrMsg').textContent = 'Permite la cámara para escanear, o escribe la dirección.'; });
   }
   function irAMaquina(texto, err) {
     const v = String(texto || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
@@ -245,6 +357,7 @@
   const TIPOS = [['normal', 'Normal'], ['profesional', 'Profesional'], ['campeonato', 'Campeonato'], ['loteria', 'Lotería'], ['liga', 'Liga'], ['torneo', 'Torneo'], ['desafio', 'Desafío']];
   const DESAFIOS = [['rana3', 'Atina la rana', '3 tiros: gana quien atine más ranas', 'ranas'], ['alto5', 'El más alto', '5 tiros: gana quien sume más puntos', 'puntos'], ['reloj60', 'Contra reloj', '60 segundos para sumar todo lo que pueda', 'puntos']];
   function vJuego() {
+    if (enNube()) return vNubeJuego();
     const st = B.WEB && !pantallaAbierta() ? {} : (estado || {});
     if (st.capa === 'desafioFin' && st.desafio) return vDesafioFin(st.desafio);
     if (st.pantalla === 'desafio' && st.desafio) return vDesafioVivo(st.desafio);
@@ -321,9 +434,11 @@
       <h2>¿Otra vez?</h2><div class="seg"><button class="on" data-a="c" data-c="desafioOtra">Sí</button><button data-a="c" data-c="desafioSalir">No</button></div>`;
   }
   function vRecords() {
-    const D = DESAFIOS.find((x) => x[0] === cfg.ajustes.desafio) || DESAFIOS[1], recs = (cfg.records || {})[D[0]] || [];
+    const D = DESAFIOS.find((x) => x[0] === cfg.ajustes.desafio) || DESAFIOS[1];
+    const def = { rana3: 3, alto5: 5, reloj60: 60 }[D[0]], n = Number(D[0] === 'reloj60' ? cfg.ajustes.desafioSeg : cfg.ajustes.desafioTiros) || def;
+    const clave = n === def ? D[0] : D[0] + '_' + n, recs = (cfg.records || {})[clave] || [];
     return `<h2>Récords · ${esc(D[1])}</h2>${recs.length ? recs.slice(0, 5).map((r, i) => `<div class="fila"><span class="t"><b>${i + 1}°</b> ${esc(r.nombre)}<small>${esc(r.fecha || '')}</small></span><b class="num">${fmt(r.valor)} <small class="ayuda">${D[3]}</small></b></div>`).join('') : '<p class="ayuda">Aún no hay récords en este desafío.</p>'}
-      ${recs.length ? `<button class="btn2" data-a="borrarRecords" data-v="${D[0]}">Borrar récords de este desafío</button>` : ''}`;
+      ${recs.length ? `<button class="btn2" data-a="borrarRecords" data-v="${clave}">Borrar récords de este desafío</button>` : ''}`;
   }
   function pantallaAbierta() { return !!(estado && estado.vivo && Date.now() - estado.vivo < 12000); }
   function deudaDe(n) { const x = B.deudasLiga(cfg.liga).find((d) => d.nombre === n); return x ? x.total : 0; }
@@ -359,7 +474,8 @@
       <button class="btn2" data-a="nuevoRonda">+ Agregar jugador nuevo${aj.tipoJuego === 'liga' ? ' a la ronda' : ''}</button>
       ${aj.tipoJuego === 'liga' ? (() => { const pagan = seleccion.map((id) => cfg.jugadores.find((j) => j.id === id)).filter((j) => j && !j.invitado).length, ap = Number(cfg.liga.aporte) || 0, pz = B.pozoLiga(cfg.liga).total; return `<div class="card pozo"><span class="lb2">Ronda ${cfg.liga.rondas.length + 1}</span><span>${pagan} de la liga × ${B.pesos(ap)} = <b>${B.pesos(pagan * ap)}</b></span><span class="ayuda" style="margin:0">Pozo al terminar la ronda: <b style="color:var(--tx)">${B.pesos(pz + pagan * ap)}</b> · Suman puntos solo los ${cfg.liga.puntos.length} primeros, pero ponen todos los de la liga.</span></div><p class="ayuda">Toca <b>Liga</b> / <b>Invitado</b> para cambiarlo. El invitado juega la ronda pero no pone dinero ni suma puntos.</p>`; })() : ''}
       ${aj.tipoJuego === 'torneo' ? (estado && estado.torneo && !estado.torneo.campeon ? `<div class="card on pozo"><span class="lb2">Hay un torneo en curso</span><span>${estado.torneo.siguiente ? 'Siguiente: <b>' + esc(estado.torneo.siguiente.a) + '</b> vs <b>' + esc(estado.torneo.siguiente.b) + '</b>' : ''}</span><button class="btn2" data-a="c" data-c="torneoJugar" style="margin:8px 0 0">Seguir el torneo</button><span class="ayuda" style="margin:6px 0 0">Si tocas Start abajo, empieza un torneo nuevo.</span></div>` : `<p class="ayuda">Elige quién juega y toca Start: la máquina sortea las llaves. Partidos uno contra uno; quien gana avanza hasta la final. Si el número no es par, algunos pasan directo.</p>`) : ''}
-      ${aj.tipoJuego === 'desafio' ? `<h2>Desafío</h2>${DESAFIOS.map((x) => `<div class="fila" data-a="desafioSel" data-v="${x[0]}" style="cursor:pointer"><button class="radio${aj.desafio === x[0] ? ' on' : ''}" aria-label="${x[1]}"></button><span class="t">${x[1]}<small>${x[2]}</small></span></div>`).join('')}${vRecords()}` : ''}
+      ${aj.tipoJuego === 'desafio' ? `<h2>Desafío</h2>${DESAFIOS.map((x) => `<div class="fila" data-a="desafioSel" data-v="${x[0]}" style="cursor:pointer"><button class="radio${aj.desafio === x[0] ? ' on' : ''}" aria-label="${x[1]}"></button><span class="t">${x[1]}<small>${x[2]}</small></span></div>`).join('')}
+      ${aj.desafio === 'reloj60' ? `<div class="fila"><span class="t">Tiempo por jugador</span><select data-a="sel" data-k="desafioSeg">${[30, 45, 60, 90, 120].map((v) => `<option value="${v}"${(Number(aj.desafioSeg) || 60) === v ? ' selected' : ''}>${v} segundos</option>`).join('')}</select></div>` : `<div class="fila"><span class="t">Tiros por jugador</span><select data-a="sel" data-k="desafioTiros">${[3, 5, 6, 7, 10].map((v) => `<option value="${v}"${(Number(aj.desafioTiros) || (aj.desafio === 'rana3' ? 3 : 5)) === v ? ' selected' : ''}>${v} tiros</option>`).join('')}</select></div>`}${vRecords()}` : ''}
       ${aj.tipoJuego === 'desafio' ? '<button class="btn grande" data-a="start" style="margin-top:14px">Start</button>' : `<h2>Reglas</h2>
       ${paso('puntosMeta', fmt(aj.puntosMeta), aj.tipoJuego === 'torneo' ? 'Puntos por partido' : 'Puntos para ganar')}`}
       ${aj.tipoJuego === 'desafio' ? '' : `${aj.tipoJuego === 'torneo' ? '' : `${tog('equipos', 'Jugar por equipos')}${aj.equipos ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}`}
@@ -583,7 +699,7 @@
       <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)} · Toca una sección para abrirla.</p>
       <h2>Mostrar en la pantalla</h2>
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
-${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
+${seccionNube()}${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
       ${N && N.avisoMostrar ? `<div class="fila"><span class="t">Aviso en la pantalla de bloqueo<small>Quién lanza y botón de siguiente turno sin abrir la app</small></span>${sw(avisoActivo(), 'avisoBloqueo', '')}</div>` : ''}
       <div class="seg"><button data-a="tema" data-v="neon" class="${aj.tema !== 'tv' ? 'on' : ''}">Tema Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Tema Transmisión</button></div>
       <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
@@ -609,7 +725,7 @@ ${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máq
         <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:1">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
         <button class="ic on" data-a="aprenderH" data-i="${i}" aria-label="Aprender tecla">${IC.play}</button><button class="ic" data-a="borrarH" data-i="${i}" aria-label="Quitar hueco">${IC.del}</button></div></div>`).join('')}
       <button class="btn2" data-a="nuevoH">+ Agregar hueco</button>
-      ${teclas('A', 'Botón A (moverse)')}${teclas('B', 'Botón B (cambiar)')}${teclas('START', 'Botón START')}${teclas('FIN', 'Fin de turno (bola perdida)')}
+      <p class="ayuda">La bolirana usa dos botones: <b>CAMBIAR</b> (mueve o alterna) y <b>ACEPTAR</b> (elige). Mantener los dos 2 segundos vuelve al inicio; en el inicio, 6 segundos abren el menú del operador.</p>${teclas('A', 'Botón CAMBIAR')}${teclas('B', 'Botón ACEPTAR')}${teclas('FIN', 'Fin de turno (bola perdida)')}${teclas('START', 'Botón START (opcional, si la máquina tiene uno)')}
       ${selk('modoTeclado', 'Modo teclado', [['estandar', 'Estándar'], ['combos', 'Combos de huecos']])}
 ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       ${vActualizaciones()}${FIN}${sec('maquina', 'Máquina', 'Publicidad, red propia y pantalla de inicio')}
@@ -667,11 +783,16 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'ipManual': { const ip = $('ipManual').value.trim(); if (ip) { toast('Conectando…', 10000); N.conectar('wifi', ip); } break; }
       case 'ajBt': N.abrirAjustesBluetooth(); break;
       case 'conectarMaquina': modalConectar(); break;
+      case 'nubeConfigurar': modalNube(); break;
+      case 'nubeAhora': if (B.WEB) sincronizarNube(true); else { cmd('nubeAhora'); toast('Sincronizando la bolirana…'); } break;
+      case 'nubeSalir': if (confirm('¿Salir del modo nube en este celular? Se borra la clave de este celular.')) { NB.guardarAjustes({}); NB.reiniciar(); try { localStorage.removeItem('blModoNube'); } catch (e2) { } pintar(); marcarConexion(); } break;
+      case 'nubeDesactivar': if (confirm('¿Desactivar la nube en la bolirana? Deja de sincronizar con GitHub.')) { cmd('nube', { activo: false }); toast('Nube desactivada'); } break;
       case 'cancelarPrep': cmd('salirPartida'); toast('Cancelado'); break;
       case 'abrirMaquina': irAMaquina(d.ip); break;
+      case 'escanearQR': escanearQR(); break;
       case 'abrirMaquinaIp': irAMaquina($('cwIp').value, $('cwErr')); break;
       case 'modoDemo': try { localStorage.setItem('blModoDemo', '1'); } catch (e2) { } pintar(); marcarConexion(); break;
-      case 'salirDemo': try { localStorage.removeItem('blModoDemo'); } catch (e2) { } window.scrollTo(0, 0); pintar(); marcarConexion(); break;
+      case 'salirDemo': try { localStorage.removeItem('blModoDemo'); localStorage.removeItem('blModoNube'); } catch (e2) { } window.scrollTo(0, 0); pintar(); marcarConexion(); break;
       case 'desconectar': N.desconectar(); conectado = false; marcarConexion(); pintar(); break;
       // juego
       case 'tipo': aj.tipoJuego = d.v; guardar(); pintar(); break;
@@ -797,13 +918,14 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
   document.addEventListener('change', (e) => {
     const t = e.target, d = t.dataset, aj = cfg.ajustes; if (!d.a) return;
     if (d.a === 'sel') {
-      aj[d.k] = t.value;
+      aj[d.k] = /^desafio(Tiros|Seg)$/.test(d.k) ? Number(t.value) : t.value;
       if (d.k === 'tablero') { const v = {}; cfg.tablero.forEach((h) => { v[h.id] = h.tecla; }); cfg.tablero = B.clonar(B.TABLEROS[t.value]); cfg.tablero.forEach((h) => { h.tecla = v[h.id] || ''; }); }
       guardar(); pintar();
     } else if (d.a === 'resultado') { cfg.liga.rondas[d.r].resultados[d.p] = t.value; guardar(); pintar(); }
     else if (d.a === 'hTipo') { cfg.tablero[d.i].tipo = t.value; guardar(); }
   });
-  function quitarTecla(k) { cfg.tablero.forEach((h) => { if (h.tecla === k) h.tecla = ''; }); Object.keys(cfg.teclas).forEach((a) => { cfg.teclas[a] = cfg.teclas[a].filter((x) => x !== k); }); }
+  const normT = (k) => String(k || '').split('+').filter(Boolean).sort().join('+');
+  function quitarTecla(k) { k = normT(k); cfg.tablero.forEach((h) => { if (normT(h.tecla) === k) h.tecla = ''; }); Object.keys(cfg.teclas).forEach((a) => { cfg.teclas[a] = cfg.teclas[a].filter((x) => normT(x) !== k); }); }
 
   // ------------------------------------------------------------ foto
   function modalNuevoJugador() {
@@ -870,7 +992,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     const alMensaje = async (e) => {
       if (e.origin !== B.ORIGEN_GRABADORA || !e.data || e.data.tipo !== 'blGrabacion' || e.data.slot !== slot) return;
       const responder = (ok, error) => { try { e.source.postMessage({ tipo: 'blGrabacionOk', ok, error }, B.ORIGEN_GRABADORA); } catch (er) { } };
-      const ex = /^(m4a|webm)$/.test(e.data.ext) ? e.data.ext : 'm4a';
+      const ex = /^(m4a|webm|wav)$/.test(e.data.ext) ? e.data.ext : 'm4a';
       try {
         toast('Guardando…', 6000);
         await subirA(new Blob([e.data.datos], { type: e.data.mime || 'audio/mp4' }), ex);
@@ -920,9 +1042,11 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
         blob = new Blob(trozos, { type: rec.mimeType || 'audio/webm' });
       }
       const u = URL.createObjectURL(blob);
-      abrirModal(`<h3>¿Así está bien?</h3><div class="sub">${esc(titulo)}</div><audio controls src="${u}"></audio><button class="btn" id="recOk">Guardar en la máquina</button><button class="btn2" id="recProbar">Guardar y escuchar en la máquina</button><button class="btn2" id="recOtra">Repetir</button><button class="btn2" id="recCancel">Cancelar</button>`);
-      const subir = async (probar) => { try { toast('Guardando…', 6000); await subirA(blob, ex); cerrarModal(); toast('Guardado'); await refrescar(); if (alGuardar) await alGuardar(); if (probar) cmd('probar', paqId ? { slot, origen: 'paquete', paquete: paqId } : { slot, origen: 'media' }); } catch (e) { toast('No se pudo guardar'); } };
-      $('recOk').onclick = () => subir(false); $('recProbar').onclick = () => subir(true); $('recOtra').onclick = inicial; $('recCancel').onclick = cancelar;
+      abrirModal(`<h3>¿Así está bien?</h3><div class="sub">${esc(titulo)}</div><div id="recEditor"></div><button class="btn" id="recOk">Guardar en la máquina</button><button class="btn2" id="recProbar">Guardar y escuchar en la máquina</button><button class="btn2" id="recOtra">Repetir</button><button class="btn2" id="recCancel">Cancelar</button>`);
+      const editor = window.BLRecorte ? BLRecorte.crear($('recEditor'), blob) : null;
+      if (!editor) $('recEditor').innerHTML = `<audio controls src="${u}"></audio>`;
+      const subir = async (probar) => { try { toast('Guardando…', 6000); const r = editor ? await editor.obtener() : { blob }; if (editor) editor.cerrar(); await subirA(r.blob, r.ext || ex); cerrarModal(); toast('Guardado'); await refrescar(); if (alGuardar) await alGuardar(); if (probar) cmd('probar', paqId ? { slot, origen: 'paquete', paquete: paqId } : { slot, origen: 'media' }); } catch (e) { toast('No se pudo guardar'); } };
+      $('recOk').onclick = () => subir(false); $('recProbar').onclick = () => subir(true); $('recOtra').onclick = () => { if (editor) editor.cerrar(); inicial(); }; $('recCancel').onclick = () => { if (editor) editor.cerrar(); cancelar(); };
     }
     function cancelar() { clearInterval(reloj); try { if (N && N.grabarCancelar) N.grabarCancelar(); else if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { } if (flujo) flujo.getTracks().forEach((x) => x.stop()); cerrarModal(); }
     inicial();
@@ -977,7 +1101,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
   }
 
   // ------------------------------------------------------------ estado en vivo
-  let ultimoFin = '';
+  let ultimoFin = '', ultimosDatos = null;
   let firmaEstado = '', firmaActu = '', cargada = false;
   // Estado de la partida: espera larga (llega apenas cambia algo en la bolirana); por Bluetooth, consulta periódica
   let estN = -1;
@@ -992,6 +1116,11 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
         if (!cargada) { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); }
         marcarConexion();
         actualizarAviso(); barraEnJuego();
+        // Otro celular (o la máquina) cambió los datos: este celular los vuelve a leer
+        if (estado._datos != null) {
+          if (ultimosDatos != null && estado._datos !== ultimosDatos) { setTimeout(recargarSeguro, 700); if (tab === 'sonidos') cargarPaquetes(); }
+          ultimosDatos = estado._datos;
+        }
         const fin = estado.fase === 'fin' || estado.capa === 'desafioFin' || estado.capa === 'torneoFin' ? [estado.capa, estado.fase, estado.tipo, (estado.comps || []).length].join() : '';
         if (fin && fin !== ultimoFin) { setTimeout(recargarSeguro, 1500); setTimeout(recargarSeguro, 6000); }
         ultimoFin = fin;

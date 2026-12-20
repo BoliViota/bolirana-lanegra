@@ -246,3 +246,24 @@ body.sin-tabs main { padding-bottom: calc(40px + env(safe-area-inset-bottom)) !i
 .cw-logo { width: 110px; height: 110px; align-self: center; border-radius: 50%; }
 .cw h1 { text-align: center; margin: 4px 0 0; }
 .cw .btn.grande { margin: 4px 0; }
+
+/* Lector de QR */
+.qrvisor { position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--rs); overflow: hidden; background: #000; margin: 10px 0; }
+.qrvisor video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qrmarco { position: absolute; inset: 18%; border: 3px solid var(--ac2); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); }
+
+/* Editor para recortar grabaciones */
+.rc { margin: 8px 0 12px; text-align: left; }
+.rc-onda { position: relative; height: 96px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--ln); overflow: hidden; touch-action: none; }
+.rc-onda canvas { position: absolute; inset: 0; }
+.rc-fuera { position: absolute; top: 0; bottom: 0; background: rgba(0,0,0,.6); pointer-events: none; }
+.rc-izq { left: 0; } .rc-der { right: 0; }
+.rc-man { position: absolute; top: 0; bottom: 0; width: 34px; margin-left: -17px; cursor: ew-resize; display: flex; justify-content: center; }
+.rc-man i { width: 4px; height: 100%; background: var(--ac2); border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+.rc-man::after { content: ''; position: absolute; top: 50%; width: 22px; height: 34px; margin-top: -17px; border-radius: 8px; background: var(--ac2); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.rc-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; display: none; pointer-events: none; }
+.rc-datos { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 2px 0; font-size: 13px; color: var(--mu); }
+.rc-datos b { color: var(--tx); font-size: 16px; }
+.rc-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.rc-b { padding: 11px 8px; border-radius: 12px; border: 1px solid var(--ln); background: var(--s1); color: var(--tx); font: inherit; font-size: 14px; font-weight: 600; }
+.rc-ayuda { font-size: 12.5px; color: var(--mu); margin: 8px 2px 0; }

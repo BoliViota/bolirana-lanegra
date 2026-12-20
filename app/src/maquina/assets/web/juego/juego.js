@@ -49,7 +49,7 @@
 
   // ------------------------------------------------------------ cambio de pantalla
   function ir(p) {
-    pant = p; sel = 0; capa = null; $('capa').classList.add('oculto');
+    pant = p; document.body.classList.toggle('en-inicio', p === 'inicio'); sel = 0; capa = null; $('capa').classList.add('oculto');
     detenerAtraccion();
     if (p !== 'foto') apagarCamara();
     render();
@@ -58,6 +58,7 @@
   }
   function render() {
     $('cab').style.display = '';
+    document.body.classList.toggle('en-inicio', pant === 'inicio');
     var f = { inicio: rInicio, config: rConfig, foto: rFoto, sorteo: rSorteo, partida: rPartida, operador: rOperador, liga: rLiga, torneo: rTorneo, desafio: rDesafio }[pant];
     if (f) f();
   }
@@ -72,7 +73,7 @@
     $('pant').innerHTML = '<div id="p-inicio" class="pant">' +
       '<div class="centro"><img src="../img/logo-rana-512.png" alt="" style="width:230px;height:230px;margin-bottom:8px"><span class="lb" style="font-size:20px">Juego de bolirana profesional</span>' +
       '<h1 class="h1 grande">Bolirana</h1><div class="sub"><span class="l"></span><span class="n">' + esc(cfg.nombreSala || 'LaNegra') + '</span><span class="l"></span></div>' +
-      '<span class="btn cta">' + esc(T.presiona) + '</span></div>' +
+      '<span class="btn cta">' + esc(T.presiona) + '</span></div>' + tarjetaActu() +
       '<div class="card conex f ac mb8">' + (info.ip && !B.WEB ? '<div class="qr">' + B.qrSvg(B.urlPanelMaquina(info.ip, info.puerto), 132) + '</div>' : '') +
       '<div class="fc"><span class="lb">' + esc(T.controlCel) + '</span>' +
       (info.ip && !B.WEB ? '<span class="mu" style="font-size:18px">Escanea con la cámara del celular o abre</span>' : '') +
@@ -108,7 +109,18 @@
     p.classList.remove('oculto');
   }
   var toquesB = [];
+  /** Aviso grande en la pantalla de inicio cuando hay una versión nueva: se instala con el botón B de la máquina */
+  function tarjetaActu() {
+    var f = actu.fase;
+    if (!AN || ['disponible', 'descargando', 'instalando', 'confirmar', 'permiso', 'error'].indexOf(f) < 0 || (f === 'error' && !actu.version)) return '';
+    var txt = f === 'disponible' ? 'Versión ' + esc(actu.version) + ' disponible' : f === 'descargando' ? 'Descargando ' + (actu.pct || 0) + '%' : f === 'permiso' ? 'Falta un permiso' : f === 'error' ? 'No se pudo actualizar' : 'Instalando…';
+    var sub = f === 'disponible' ? 'Presiona <b class="tecla">B</b> para actualizar ahora' : f === 'descargando' ? '<span class="barra"><i style="width:' + (actu.pct || 0) + '%"></i></span>' : f === 'permiso' ? 'Permite "Instalar apps desconocidas" para Bolirana y presiona <b class="tecla">B</b>' : f === 'error' ? 'Presiona <b class="tecla">B</b> para reintentar' : 'Confirma en la pantalla de Android si lo pide';
+    return '<div class="card on actu-ini fc"><span class="lb">Actualización</span><span class="disp" style="font-size:34px">' + txt + '</span><span class="mu" style="font-size:20px">' + sub + '</span></div>';
+  }
   function accInicio(a) {
+    if (a === 'B' && AN && AN.actualizacionInstalar && (actu.fase === 'disponible' || actu.fase === 'permiso' || (actu.fase === 'error' && actu.version))) {
+      toquesB = []; AN.actualizacionInstalar(); return;
+    }
     if (a === 'B') {
       var ahora = Date.now(); toquesB = toquesB.filter(function (t) { return ahora - t < 3000; }); toquesB.push(ahora);
       if (toquesB.length >= 5) { toquesB = []; ir('operador'); return; }
@@ -127,8 +139,17 @@
     var nj = []; for (var i = 1; i <= max; i++) nj.push(i);
     var metas = []; for (var m = 300; m <= (Number(aj.puntajeMaximo) || 3000); m += 100) metas.push(m);
     if (metas.indexOf(Number(aj.puntosMeta)) < 0) metas.push(Number(aj.puntosMeta));
+    L.push({ k: '__empezar', t: T.empezar });   // primero: con el botón ACEPTAR se empieza enseguida
     L.push({ k: 'tipoJuego', t: T.tipoJuego, vals: ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'], lb: nombreTipo });
-    if (aj.tipoJuego === 'desafio') L.push({ k: 'desafio', t: 'Desafío', vals: ['rana3', 'alto5', 'reloj60'], lb: function (v) { return DESAFIOS[v].nombre; } });
+    if (aj.tipoJuego === 'desafio') {
+      aj.desafioTiros = tirosDesafio(); aj.desafioSeg = segDesafio();
+      L.push({ k: 'desafio', t: 'Desafío', vals: ['rana3', 'alto5', 'reloj60'], lb: function (v) { return DESAFIOS[v].nombre; } });
+      if (aj.desafio === 'reloj60') L.push({ k: 'desafioSeg', t: 'Tiempo por jugador', vals: [30, 45, 60, 90, 120], lb: function (v) { return v + ' segundos'; } });
+      else L.push({ k: 'desafioTiros', t: 'Tiros por jugador', vals: [3, 5, 6, 7, 10], lb: function (v) { return v + ' tiros'; } });
+      L.push({ k: 'nJugadores', t: T.nJugadores, vals: nj });
+      L.push({ k: 'foto', t: T.foto, vals: BOOL, lb: siNo });
+      return L;
+    }
     L.push({ k: 'nJugadores', t: T.nJugadores, vals: nj });
     if (aj.tipoJuego !== 'torneo' && aj.tipoJuego !== 'desafio') L.push({ k: 'equipos', t: T.jugEq, vals: [false, true], lb: function (v) { return v ? T.equipos : T.jugadores; } });
     if (aj.equipos && aj.tipoJuego !== 'torneo' && aj.tipoJuego !== 'desafio') { var ne = []; for (var e = 2; e <= Math.max(2, Math.min(8, aj.nJugadores)); e++) ne.push(e); L.push({ k: 'nEquipos', t: T.nEquipos, vals: ne }); }
@@ -138,7 +159,6 @@
     L.push({ k: 'descuento', t: T.descuento, vals: ['ninguno', 'ruleta', 'puntos', 'cero'], lb: function (v) { return T[v]; } });
     L.push({ k: 'sorteoSalida', t: T.sorteo, vals: BOOL, lb: siNo });
     L.push({ k: 'cambioAutomatico', t: T.cambioAuto, vals: BOOL, lb: siNo });
-    L.push({ k: '__empezar', t: T.empezar });
     return L;
   }
   function siNo(v) { return v ? T.si : T.no; }
@@ -164,11 +184,15 @@
       '<div class="menu"><div class="f jb" style="align-items:flex-end"><h1 class="h1" style="font-size:60px">' + esc(T.config) + '</h1><span class="mu" style="font-size:20px">' + (sel + 1) + ' / ' + ops.length + '</span></div>' + filas + '</div>' +
       '<div class="fc"><div class="card resumen fc" style="flex:1"><span class="lb">' + esc(T.resumen) + '</span>' +
       '<span class="disp" style="font-size:50px;line-height:1.05;margin-top:14px">' + esc(nombreTipo(aj.tipoJuego)) + ' · ' + esc(nComp) + '</span>' +
+      (aj.tipoJuego === 'desafio' ? (function () { var D = DESAFIOS[aj.desafio] || DESAFIOS.alto5, rec = ((cfg.records || {})[claveRecord(aj.desafio)] || [])[0];
+        return '<div class="fila"><span class="mu">Reto</span><b>' + esc(D.nombre) + '</b></div>' +
+          '<div class="fila"><span class="mu">' + (D.seg ? 'Tiempo' : 'Tiros') + '</span><b>' + (D.seg ? segDesafio() + ' s' : tirosDesafio()) + '</b></div>' +
+          '<div class="fila"><span class="mu">Récord</span><b>' + (rec ? esc(rec.nombre) + ' · ' + fmt(rec.valor) : '—') + '</b></div>'; })() :
       '<div class="fila"><span class="mu">' + esc(T.meta) + '</span><b>' + fmt(aj.puntosMeta) + '</b></div>' +
-      '<div class="fila"><span class="mu">' + esc(T.monona) + '</span><b>' + esc(lbVal(ops.filter(function (o) { return o.k === 'monona'; })[0], aj.monona)) + '</b></div>' +
-      '<div class="fila"><span class="mu">' + esc(T.descuento) + '</span><b>' + esc(T[aj.descuento]) + '</b></div>' +
-      '<div class="fila"><span class="mu">Bolas por turno</span><b>' + aj.bolasPorTurno + '</b></div>' +
-      '<p class="mu" style="font-size:21px;line-height:1.5;margin-top:auto">' + esc(aj.tipoJuego === 'desafio' ? DESAFIOS[aj.desafio || 'alto5'].desc : DESC[aj.tipoJuego] || '') + '</p></div>' +
+      '<div class="fila"><span class="mu">' + esc(T.monona) + '</span><b>' + esc(lbVal(ops.filter(function (o) { return o.k === 'monona'; })[0] || {}, aj.monona)) + '</b></div>' +
+      '<div class="fila"><span class="mu">' + esc(T.descuento) + '</span><b>' + esc(T[aj.descuento]) + '</b></div>') +
+      (aj.tipoJuego === 'desafio' ? '' : '<div class="fila"><span class="mu">Bolas por turno</span><b>' + aj.bolasPorTurno + '</b></div>') +
+      '<p class="mu" style="font-size:21px;line-height:1.5;margin-top:auto">' + esc(aj.tipoJuego === 'desafio' ? parametrosDesafio().desc : DESC[aj.tipoJuego] || '') + '</p></div>' +
       '<span class="btn" style="font-size:34px;padding:26px;margin-top:22px' + (enEmp ? ';outline:4px solid var(--tx);outline-offset:4px' : '') + '">' + esc(T.empezar) + '</span></div></div>';
     pie([['A', T.siguiente], ['B', T.cambiar], ['START', T.empezar]]);
   }
@@ -432,7 +456,7 @@
 
   // Guardar la ronda con reintentos: no se puede perder un resultado de la liga
   function guardarRonda(ronda, intento) {
-    api.ronda(ronda).then(function () { cargarConfig(); }).catch(function () {
+    api.ronda(ronda).then(function () { cargarConfig(); programarNubeM(5000); }).catch(function () {
       if (intento < 5) setTimeout(function () { guardarRonda(ronda, intento + 1); }, 2000 * (intento + 1));
       else aviso('No se pudo guardar la ronda de la liga');
     });
@@ -558,11 +582,14 @@
     var idx = Math.floor(Math.random() * n), giro = 360 * 6 + (360 - idx * seg);
     Sonido.efecto('menu');
     setTimeout(function () { var g = $('gira'); if (g) g.style.transform = 'rotate(' + giro + 'deg)'; }, 120);
+    var motorRuleta = motor;
     setTimeout(function () {
+      if (motor !== motorRuleta || !motor) return;   // la partida se cerró mientras giraba
       var v = vals[idx]; var r = $('rRes'); if (r) r.textContent = (d.tipo === 'descuento' ? '−' : '+') + fmt(v);
       Sonido.premio(v, d.tipo === 'descuento');
       if (d.tipo !== 'descuento') confeti(1400);
       setTimeout(function () {
+        if (motor !== motorRuleta || !motor) return;
         el.classList.add('oculto'); el.style.background = ''; capa = null;
         resultado(motor.resolverRuleta(v)); rPartida(); soltarEspera();
       }, 2200);
@@ -728,7 +755,7 @@
   // ------------------------------------------------------------ calibración desde la máquina
   function iniciarCalibracion() {
     var pasos = cfg.tablero.map(function (h) { return { tipo: 'hueco', h: h, nombre: h.nombre + ' (' + h.valor + ')' }; });
-    [['A', 'Botón A (moverse)'], ['B', 'Botón B (cambiar)'], ['START', 'Botón START'], ['FIN', 'Sensor de bola perdida (fin de turno)']]
+    [['A', 'Botón CAMBIAR'], ['B', 'Botón ACEPTAR'], ['FIN', 'Sensor de bola perdida (fin de turno)']]
       .forEach(function (x) { pasos.push({ tipo: 'accion', act: x[0], nombre: x[1] }); });
     capa = { tipo: 'calibrar', pasos: pasos, i: 0, t: null };
     pasoCalibracion();
@@ -745,8 +772,9 @@
     c.t = setTimeout(function () { c.i++; pasoCalibracion(); }, 20000);
   }
   function asignarTecla(p, k) {
-    cfg.tablero.forEach(function (h) { if (h.tecla === k) h.tecla = ''; });
-    Object.keys(cfg.teclas).forEach(function (a) { cfg.teclas[a] = cfg.teclas[a].filter(function (x) { return x !== k; }); });
+    k = norm(k);
+    cfg.tablero.forEach(function (h) { if (norm(h.tecla) === k) h.tecla = ''; });
+    Object.keys(cfg.teclas).forEach(function (a) { cfg.teclas[a] = cfg.teclas[a].filter(function (x) { return norm(x) !== k; }); });
     if (p.tipo === 'hueco') p.h.tecla = k; else cfg.teclas[p.act].push(k);
   }
 
@@ -776,46 +804,126 @@
   // ============================================================ TECLAS
   var NAV = { DPAD_UP: 'ARRIBA', DPAD_DOWN: 'ABAJO', DPAD_LEFT: 'IZQ', DPAD_RIGHT: 'DER', ENTER: 'START', DPAD_CENTER: 'START', NUMPAD_ENTER: 'START', BUTTON_A: 'START', BUTTON_START: 'START', ESCAPE: 'ATRAS', BACK: 'ATRAS', BUTTON_B: 'ATRAS', TAB: 'A', SPACE: 'B' };
   var buf = [], bufT = null, aprendiendo = null;
-  function enCombo(k) {
-    if (cfg.ajustes.modoTeclado !== 'combos' && !(capa && capa.tipo === 'calibrar') && !aprendiendo) return false;
+  // ------------------------------------------------------------ teclas de la máquina
+  // Cada hueco puede mandar varias teclas casi al mismo tiempo (ej. L+Z+T). Se juntan las que llegan juntas,
+  // se ordenan y se comparan con lo calibrado. Así "L+Z+T" (rana) y "L+Z+K" (botella) nunca se confunden.
+  var JUNTAS_MS = 110, MAX_COMBO_MS = 400, bufIni = 0;
+  function norm(k) { return String(k || '').split('+').filter(Boolean).sort().join('+'); }
+  function usaCombos() {
     if ((capa && capa.tipo === 'calibrar') || aprendiendo) return true;
-    return Object.keys(cfg.teclas).some(function (a) { return cfg.teclas[a].some(function (x) { return x.indexOf('+') > 0 && x.split('+').indexOf(k) >= 0; }); });
+    if (cfg.ajustes.modoTeclado === 'combos') return true;
+    var hay = function (x) { return String(x || '').indexOf('+') > 0; };
+    return cfg.tablero.some(function (h) { return hay(h.tecla); }) || Object.keys(cfg.teclas).some(function (a) { return cfg.teclas[a].some(hay); });
   }
   function tecla(nombre) {
     Sonido.desbloquear();
-    buf.push(nombre);
-    if (enCombo(nombre)) { clearTimeout(bufT); bufT = setTimeout(resolverTeclas, 240); } else resolverTeclas();
+    if (botonFisico(nombre, true)) return;
+    if (buf.indexOf(nombre) < 0) buf.push(nombre);
+    if (!usaCombos()) { resolverTeclas(); return; }
+    if (buf.length === 1) bufIni = Date.now();
+    clearTimeout(bufT);
+    bufT = setTimeout(resolverTeclas, Date.now() - bufIni > MAX_COMBO_MS ? 0 : JUNTAS_MS);
+  }
+  /** Qué hueco o acción corresponde a un conjunto de teclas */
+  function buscarAsignado(combo) {
+    var c = norm(combo);
+    var h = cfg.tablero.filter(function (x) { return x.tecla && norm(x.tecla) === c; })[0];
+    if (h) return { h: h };
+    var act = Object.keys(cfg.teclas).filter(function (a) { return cfg.teclas[a].some(function (x) { return norm(x) === c; }); })[0];
+    return act ? { act: act } : null;
   }
   function resolverTeclas() {
     clearTimeout(bufT);
     var ks = buf.splice(0); if (!ks.length) return;
-    var combo = ks.length >= 2 ? ks[0] + '+' + ks[1] : null;
-    if (aprendiendo) { var nom = combo || ks[0]; api.post('/api/tecla', { tecla: nom }).catch(function () { }); var at = $('aprTecla'); if (at) at.textContent = 'Tecla recibida: ' + nom.replace(/KEYCODE_/g, ''); return; }
+    var combo = norm(ks.join('+'));
+    if (aprendiendo) { api.post('/api/tecla', { tecla: combo }).catch(function () { }); var at = $('aprTecla'); if (at) at.textContent = 'Tecla recibida: ' + combo.replace(/KEYCODE_/g, ''); return; }
     if (capa && capa.tipo === 'calibrar' && ks.length === 1 && /ESCAPE|BACK$/.test(ks[0])) { clearTimeout(capa.t); cerrarCapa(); guardarCfg(); render(); return; }
-    if (capa && capa.tipo === 'calibrar') { asignarTecla(capa.pasos[capa.i], combo || ks[0]); Sonido.efecto('menu'); capa.i++; pasoCalibracion(); return; }
-    if (combo) {
-      var alt = ks[1] + '+' + ks[0];
-      var act = Object.keys(cfg.teclas).filter(function (a) { return cfg.teclas[a].indexOf(combo) >= 0 || cfg.teclas[a].indexOf(alt) >= 0; })[0];
-      if (act) { accion(act); ks = ks.slice(2); }
+    if (capa && capa.tipo === 'calibrar') { asignarTecla(capa.pasos[capa.i], combo); Sonido.efecto('menu'); capa.i++; pasoCalibracion(); return; }
+    // 1) el conjunto completo
+    var r = buscarAsignado(combo);
+    if (r) { ejecutar(r); return; }
+    // 2) dos bolas casi al tiempo: llegan las teclas de los dos huecos mezcladas (las que comparten, como L y Z, una sola vez).
+    //    Se toman los combos calibrados que están completos en lo que llegó, sin contar los que son parte de otro más largo.
+    if (ks.length > 1) {
+      var puestos = {}; ks.forEach(function (k) { puestos[k] = 1; });
+      var candidatos = [];
+      cfg.tablero.forEach(function (h) { if (h.tecla) candidatos.push({ k: norm(h.tecla), r: { h: h } }); });
+      Object.keys(cfg.teclas).forEach(function (a) { cfg.teclas[a].forEach(function (x) { candidatos.push({ k: norm(x), r: { act: a } }); }); });
+      var completos = candidatos.filter(function (c) { return c.k.split('+').every(function (p) { return puestos[p]; }); });
+      completos = completos.filter(function (c) {
+        var mio = c.k.split('+');
+        return !completos.some(function (o) { return o !== c && o.k.length > c.k.length && mio.every(function (p) { return o.k.split('+').indexOf(p) >= 0; }); });
+      });
+      if (completos.length) { completos.forEach(function (c) { ejecutar(c.r); }); return; }
     }
     ks.forEach(unaTecla);
   }
+  function ejecutar(r) {
+    if (r.h) unaTeclaHueco(r.h);
+    else if (r.act === 'FIN' && finDeTurno()) return;
+    else accionFisica(r.act);
+  }
+  /** Sensor de bola perdida / fin de turno: en partida pasa el turno, en desafío cuenta un tiro fallado */
+  function finDeTurno() {
+    if (pant === 'desafio' && !capa && des) { desTiro(null); return true; }
+    if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') { resultado(motor.finTurno()); rPartida(); return true; }
+    return false;
+  }
+  function unaTeclaHueco(h) {
+    if (pant === 'desafio' && !capa && des) { desTiro(h); return; }
+    if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') { bola(h); return; }
+    if (pant === 'partida' && capa && capa.tipo === 'ruleta') { bolasEnEspera.push(h); return; }
+    if (pant === 'inicio') aviso(h.nombre + ' (' + h.valor + ') · ' + T.presiona);
+  }
   function unaTecla(k) {
     var corto = k.replace('KEYCODE_', '');
-    var h = cfg.tablero.filter(function (x) { return x.tecla === k; })[0];
-    var act = Object.keys(cfg.teclas).filter(function (a) { return cfg.teclas[a].indexOf(k) >= 0; })[0];
-    if (pant === 'desafio' && !capa && des) {
-      if (h) { desTiro(h); return; }
-      if (act === 'FIN') { desTiro(null); return; }
-    }
-    if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') {
-      if (h) { bola(h); return; }
-      if (act === 'FIN') { resultado(motor.finTurno()); rPartida(); return; }
-    } else if (pant === 'partida' && capa && capa.tipo === 'ruleta' && h) { bolasEnEspera.push(h); return; }
-    if (act) { accion(act); return; }
+    var r = buscarAsignado(k);
+    if (r && r.h) { unaTeclaHueco(r.h); return; }
+    var act = r && r.act;
+    if (act === 'FIN' && finDeTurno()) return;
+    if (act) { accionFisica(act); return; }
     if (NAV[corto]) { accion(NAV[corto]); return; }
-    if (h) { if (pant === 'inicio') aviso(h.nombre + ' (' + h.valor + ') · ' + T.presiona); return; }
     aviso('Tecla ' + corto + ' sin asignar · calíbrala en el menú del operador o desde el celular');
+  }
+  // ------------------------------------------------------------ los dos botones de la máquina: CAMBIAR (A) y ACEPTAR (B)
+  // Mantener los dos 2 s: vuelve al inicio. En el inicio, mantenerlos 6 s: menú del operador.
+  var pulsados = {}, dobleT = null, dobleOpT = null, dobleUsado = false;
+  var conArriba = (function () { try { return localStorage.getItem('blTeclaArriba') === '1'; } catch (e) { return false; } })();
+  function actDeTecla(nombre) { var r = buscarAsignado(nombre); return r && r.act && (r.act === 'A' || r.act === 'B') ? r.act : null; }
+  /** true si la tecla es uno de los dos botones y ya se atendió (se actúa al soltar, para poder detectar los dos juntos) */
+  function botonFisico(nombre, abajo) {
+    if ((capa && capa.tipo === 'calibrar') || aprendiendo) return false;
+    var act = actDeTecla(nombre); if (!act) return false;
+    if (abajo) {
+      pulsados[act] = Date.now();
+      if (pulsados.A && pulsados.B && !dobleT) {
+        dobleUsado = true;
+        dobleT = setTimeout(function () { if (pant !== 'inicio') { salirAlInicio(); aviso('Volviste al inicio', 2500); } }, 2000);
+        dobleOpT = setTimeout(function () { if (pant === 'inicio') { ir('operador'); Sonido.efecto('menu'); } }, 6000);
+      }
+      return conArriba;   // con aviso de "soltar", la acción se hace al soltar
+    }
+    var t = pulsados[act]; delete pulsados[act];
+    clearTimeout(dobleT); clearTimeout(dobleOpT); dobleT = dobleOpT = null;
+    if (!pulsados.A && !pulsados.B) { var usado = dobleUsado; dobleUsado = false; if (!usado && t) accionFisica(act); }
+    return true;
+  }
+  function teclaArriba(nombre) {
+    if (!conArriba) { conArriba = true; try { localStorage.setItem('blTeclaArriba', '1'); } catch (e) { } return; }
+    botonFisico(nombre, false);
+  }
+  function salirAlInicio() {
+    clearInterval(desReloj); des = null; motor = null; cerrarCapa(); ir('inicio');
+  }
+  /** ACEPTAR hace lo que corresponde en cada pantalla; CAMBIAR mueve o alterna */
+  function accionFisica(act) {
+    if (act === 'B') {
+      if (capa) return accion((capa.tipo === 'ganador' && capa.fin) || capa.tipo === 'desafioFin' ? 'START' : 'B');
+      if (pant === 'inicio' || pant === 'liga' || pant === 'partida' || pant === 'sorteo' || pant === 'foto') return accion('START');
+      return accion('B');
+    }
+    if (act === 'A' && !capa && pant === 'foto' && camEstado === 'revisar') return accion('B');
+    accion(act);
   }
   function accion(a) {
     if (capa) {
@@ -979,6 +1087,21 @@
     reloj60: { nombre: 'Contra reloj', desc: '60 segundos por jugador para sumar todos los puntos que pueda. El reloj arranca con el primer tiro.', seg: 60, unidad: 'puntos' }
   };
   var des = null, desReloj = null;
+  /** El desafío en juego con los tiros o segundos elegidos en la configuración */
+  function parametrosDesafio() {
+    var base = DESAFIOS[des ? des.modo : cfg.ajustes.desafio] || DESAFIOS.alto5, D = {};
+    Object.keys(base).forEach(function (k) { D[k] = base[k]; });
+    if (D.seg) { D.seg = segDesafio(); D.desc = D.seg + ' segundos por jugador para sumar todos los puntos que pueda. El reloj arranca con el primer tiro.'; }
+    else { D.tiros = tirosDesafio(); D.desc = D.tiros + ' tiros por jugador: ' + (base.unidad === 'ranas' ? 'gana quien atine más ranas.' : 'gana quien sume más puntos.'); }
+    return D;
+  }
+  /** Los récords se guardan aparte según los tiros o segundos (no se compara 3 tiros con 10) */
+  function claveRecord(modo) {
+    var base = DESAFIOS[modo] || DESAFIOS.alto5, n = base.seg ? segDesafio() : tirosDesafio(), def = base.seg || base.tiros;
+    return n === def ? modo : modo + '_' + n;
+  }
+  function tirosDesafio() { var v = Number(cfg.ajustes.desafioTiros); return v > 0 ? v : (DESAFIOS[cfg.ajustes.desafio] || DESAFIOS.alto5).tiros || 5; }
+  function segDesafio() { var v = Number(cfg.ajustes.desafioSeg); return v > 0 ? v : 60; }
   function iniciarDesafio(comps) {
     var modo = DESAFIOS[cfg.ajustes.desafio] ? cfg.ajustes.desafio : 'alto5';
     des = { modo: modo, comps: comps, lista: comps.map(function (c) { return { c: c, j: c.miembros[0], tiros: [], total: 0, ranas: 0, fin: false, t0: 0 }; }), i: 0 };
@@ -991,7 +1114,7 @@
   }
   function desTiro(h) {
     if (!des) return;
-    var D = DESAFIOS[des.modo], p = des.lista[des.i]; if (!p || p.fin) return;
+    var D = parametrosDesafio(), p = des.lista[des.i]; if (!p || p.fin) return;
     if (D.seg && !p.t0) { if (!h) return; p.t0 = Date.now(); relojDesafio(); }
     var v = h ? Number(h.valor) || 0 : 0;
     p.tiros.push(v); p.total += v; if (h && h.tipo === 'rana') p.ranas++;
@@ -1005,7 +1128,7 @@
     clearInterval(desReloj);
     desReloj = setInterval(function () {
       if (!des) { clearInterval(desReloj); return; }
-      var p = des.lista[des.i], D = DESAFIOS[des.modo];
+      var p = des.lista[des.i], D = parametrosDesafio();
       if (!p || !p.t0 || p.fin) { clearInterval(desReloj); return; }
       var r = Math.max(0, D.seg - (Date.now() - p.t0) / 1000), el = $('desReloj');
       if (el) { el.textContent = Math.ceil(r); el.classList.toggle('poco', r <= 10); }
@@ -1026,21 +1149,21 @@
   }
   function rDesafio() {
     if (!des) { ir('inicio'); return; }
-    var D = DESAFIOS[des.modo], p = des.lista[des.i], orden = ordenDesafio(), rec = ((cfg.records || {})[des.modo] || [])[0];
+    var D = parametrosDesafio(), p = des.lista[des.i], orden = ordenDesafio(), rec = ((cfg.records || {})[claveRecord(des.modo)] || [])[0];
     chips([[T.modo, 'Desafío'], ['Reto', D.nombre]]);
     var marcas = '';
     if (D.tiros) for (var k = 0; k < D.tiros; k++) { var t = p.tiros[k]; marcas += '<span class="ds-t' + (t != null ? ' hecho' : '') + '">' + (t != null ? fmt(t) : '') + '</span>'; }
-    var reloj = D.seg ? '<div class="fc ac"><span class="lb">Tiempo</span><span class="num ds-reloj" id="desReloj">' + (p.t0 ? Math.max(0, Math.ceil(D.seg - (Date.now() - p.t0) / 1000)) : D.seg) + '</span>' + (p.t0 ? '' : '<span class="mu" style="font-size:22px">Arranca con el primer tiro</span>') + '</div>' : '';
-    var izq = '<div class="card on fc ac ds-act"><span class="lb" style="font-size:22px">' + esc(D.nombre) + ' · Turno ' + (des.i + 1) + ' de ' + des.lista.length + '</span>' +
-      '<span class="av" style="width:190px;height:190px;border:6px solid var(--ac);margin-top:16px;flex:none">' + foto(p.j) + '</span>' +
-      '<h1 class="h1 corta" style="font-size:78px;margin-top:10px;max-width:100%">' + esc(p.j.nombre) + '</h1>' +
-      '<div class="f ac jc" style="gap:60px;margin-top:10px"><div class="fc ac"><span class="lb">' + (des.modo === 'rana3' ? 'Ranas' : 'Puntos') + '</span><span class="num" style="font-size:96px;line-height:1">' + fmt(valorDesafio(p)) + '</span></div>' + reloj + '</div>' +
+    var reloj = D.seg ? '<div class="fc ac"><span class="lb" style="font-size:24px">Tiempo</span><span class="num ds-reloj" id="desReloj">' + (p.t0 ? Math.max(0, Math.ceil(D.seg - (Date.now() - p.t0) / 1000)) : D.seg) + '</span>' + (p.t0 ? '' : '<span class="mu" style="font-size:28px">Arranca con el primer tiro</span>') + '</div>' : '';
+    var izq = '<div class="card on fc ac ds-act"><span class="lb" style="font-size:30px">' + esc(D.nombre) + ' · Turno ' + (des.i + 1) + ' de ' + des.lista.length + '</span>' +
+      '<span class="av" style="width:300px;height:300px;border:8px solid var(--ac);margin-top:18px;flex:none">' + foto(p.j) + '</span>' +
+      '<h1 class="h1 corta" style="font-size:120px;margin-top:12px;max-width:100%">' + esc(p.j.nombre) + '</h1>' +
+      '<div class="f ac jc" style="gap:110px;margin-top:14px"><div class="fc ac"><span class="lb" style="font-size:24px">' + (des.modo === 'rana3' ? 'Ranas' : 'Puntos') + '</span><span class="num" style="font-size:170px;line-height:1">' + fmt(valorDesafio(p)) + '</span></div>' + reloj + '</div>' +
       (marcas ? '<div class="f jc ds-tiros">' + marcas + '</div>' : '') +
       (p.fin ? '<span class="lb acc2" style="font-size:28px;margin-top:14px">Turno terminado</span>' : '') + '</div>';
     var der = '<div class="fc ds-lado"><div class="card fc" style="padding:22px 26px"><span class="lb">Récord</span>' +
-      (rec ? '<span class="disp corta" style="font-size:34px">' + esc(rec.nombre) + '</span><span class="num" style="font-size:52px">' + fmt(rec.valor) + ' <small class="mu" style="font-size:22px">' + esc(rec.valor === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</small></span>' : '<span class="mu" style="font-size:24px">Aún no hay récord. ¡Pon el primero!</span>') + '</div>' +
+      (rec ? '<span class="disp corta" style="font-size:42px">' + esc(rec.nombre) + '</span><span class="num" style="font-size:72px">' + fmt(rec.valor) + ' <small class="mu" style="font-size:22px">' + esc(rec.valor === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</small></span>' : '<span class="mu" style="font-size:30px">Aún no hay récord. ¡Pon el primero!</span>') + '</div>' +
       '<div class="card fc" style="padding:18px 22px;margin-top:18px;flex:1;min-height:0;overflow:hidden"><span class="lb">Posiciones</span>' +
-      orden.slice(0, 9).map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + '"><b class="disp acc" style="width:44px">' + (k + 1) + '</b><span class="av" style="width:44px;height:44px;margin-right:12px;flex:none">' + foto(q.j) + '</span><span class="fl corta">' + esc(q.j.nombre) + '</span><b class="num" style="font-size:30px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
+      orden.slice(0, 9).map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + '"><b class="disp acc" style="width:56px;font-size:34px">' + (k + 1) + '</b><span class="av" style="width:64px;height:64px;margin-right:16px;flex:none">' + foto(q.j) + '</span><span class="fl corta">' + esc(q.j.nombre) + '</span><b class="num" style="font-size:42px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
     $('pant').innerHTML = '<div class="ds">' + izq + der + '</div>';
     pie([['FIN', 'Bola perdida'], ['ATRÁS', 'Salir']]);
     publicar();
@@ -1053,8 +1176,8 @@
     }
   }
   function finDesafio() {
-    var D = DESAFIOS[des.modo], orden = ordenDesafio(), g = orden[0];
-    var recs = ((cfg.records || {})[des.modo] || []).slice(), nuevo = false;
+    var D = parametrosDesafio(), orden = ordenDesafio(), g = orden[0];
+    var recs = ((cfg.records || {})[claveRecord(des.modo)] || []).slice(), nuevo = false;
     var hoy = new Date(), fecha = hoy.getDate() + ' ' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][hoy.getMonth()];
     orden.forEach(function (q) {
       var v = valorDesafio(q); if (v <= 0) return;
@@ -1063,7 +1186,7 @@
       recs.sort(function (a, b) { return b.valor - a.valor; }); recs = recs.slice(0, 10);
       if (q === g && v > antes) nuevo = true;
     });
-    guardarRecords(des.modo, recs);
+    guardarRecords(claveRecord(des.modo), recs);
     capa = { tipo: 'desafioFin', sel: 0 };
     var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
     var fila2 = Math.max(52, Math.min(66, Math.floor(480 / Math.max(1, Math.min(7, orden.length))) - 8));
@@ -1081,7 +1204,7 @@
   function guardarRecords(modo, recs) {
     cfg.records = cfg.records || {}; cfg.records[modo] = recs;
     // Se lee la configuración más reciente antes de guardar, para no pisar cambios hechos desde el celular
-    api.records(modo, recs).catch(function () { setTimeout(function () { api.records(modo, recs).catch(function () { aviso('No se pudo guardar el récord'); }); }, 2000); });
+    api.records(modo, recs).then(function () { programarNubeM(5000); }).catch(function () { setTimeout(function () { api.records(modo, recs).catch(function () { aviso('No se pudo guardar el récord'); }); }, 2000); });
   }
   function resumenDesafio() {
     if (!des) return null;
@@ -1090,10 +1213,33 @@
       posiciones: ordenDesafio().map(function (q) { return { nombre: q.j.nombre, valor: valorDesafio(q), tiros: q.tiros.length, fin: q.fin }; }) };
   }
 
+
+  // ============================================================ NUBE (GitHub): la máquina sube sus datos y recibe lo editado por internet
+  var NB = window.BLNube, nubeT = null, nubeSync = null;
+  function nubeActiva() { return !!(NB && !B.WEB && NB.ajustes().activo); }
+  function programarNubeM(ms) { if (!nubeActiva()) return; clearTimeout(nubeT); nubeT = setTimeout(sincronizarNubeM, ms || 20000); }
+  function sincronizarNubeM() {
+    if (!nubeActiva()) return;
+    NB.sincronizar({}).then(function (r) {
+      if (r && r.bajo) { cargarConfig(); api.paquetes().then(Sonido.paquetes).catch(function () { }); }
+      publicar();
+    }, function () { publicar(); });
+  }
+  function iniciarNube() {
+    if (!NB || B.WEB) return;
+    clearInterval(nubeSync);
+    nubeSync = setInterval(function () { if (!motor || motor.st.fase !== 'jugando') sincronizarNubeM(); }, 180000);
+    programarNubeM(15000);
+  }
+  function resumenNube() {
+    if (!NB || B.WEB) return null;
+    var a = NB.ajustes(), u = NB.ultimo();
+    return { activo: !!a.activo, conClave: !!a.clave, t: u.t, ok: u.ok, error: u.error };
+  }
   // ============================================================ COMANDOS DEL CELULAR
   function remoto(c) {
     switch (c.accion) {
-      case 'config': cargarConfig(); break;
+      case 'config': cargarConfig(); programarNubeM(20000); break;
       case 'iniciar': cerrarCapa(); cargarConfig().then(function () { empezar(true, { orden: c.orden, sinFoto: c.sinFoto }); }); break;
       case 'finTurno': if (pant === 'desafio' && des && !capa) desTerminarJugador(); else if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
       case 'torneoJugar': if (pant === 'torneo' || (pant === 'inicio' && torneo && !torneo.campeon)) jugarPartidoTorneo(); break;
@@ -1103,6 +1249,12 @@
       case 'desafioOtra': if (des && capa && capa.tipo === 'desafioFin') { cerrarCapa(); iniciarDesafio(des.comps); } break;
       case 'deshacer': if (motor && motor.deshacer()) { firma = ''; cerrarCapa(); rPartida(); aviso(T.deshacer); } break;
       case 'ajustar': if (motor) { motor.ajustar(c.id, c.delta); rPartida(); } break;
+      case 'nube':
+        if (!NB || B.WEB) break;
+        if (c.activo === false) { var a0 = NB.ajustes(); a0.activo = false; NB.guardarAjustes(a0); clearInterval(nubeSync); publicar(); break; }
+        if (c.clave) { NB.guardarAjustes({ clave: String(c.clave), activo: true, nombre: 'Bolirana' }); aviso('Nube activada: sincronizando con GitHub'); iniciarNube(); programarNubeM(1000); }
+        break;
+      case 'nubeAhora': programarNubeM(200); break;
       case 'menu': if (pant === 'partida' && motor && motor.st.fase === 'jugando' && !capa) abrirMenuJuego(); break;
       case 'terminar': if (motor && motor.st.fase === 'jugando') { cerrarCapa(); motor.terminar(); rPartida(); } break;
       case 'revancha': if (capa && capa.tipo === 'ganador' && capa.fin) revancha(!!c.si); else if (capa && (capa.tipo === 'torneoFin' || capa.tipo === 'desafioFin')) accion(c.si && capa.tipo === 'desafioFin' ? (capa.sel = 0, 'START') : (capa.tipo === 'desafioFin' ? (capa.sel = 1, 'START') : 'START')); break;
@@ -1160,8 +1312,7 @@
   }
   function alActualizar(o) {
     actu = o || { fase: '' };
-    if (o.fase === 'disponible' && pant === 'inicio') aviso('Actualización disponible: versión ' + o.version + ' · instálala desde el menú del operador o el celular', 6000);
-    else if (o.fase === 'descargando') aviso('Descargando actualización ' + (o.pct || 0) + '%', 4000);
+    if (o.fase === 'descargando' && pant !== 'inicio') aviso('Descargando actualización ' + (o.pct || 0) + '%', 4000);
     else if (o.fase === 'instalando') aviso('Instalando la actualización…', 6000);
     else if (o.fase === 'confirmar') aviso('Confirma la instalación en la pantalla de Android', 8000);
     else if (o.fase === 'permiso') aviso('Permite "Instalar apps desconocidas" para Bolirana y vuelve a intentar', 8000);
@@ -1182,6 +1333,7 @@
         comps: st ? st.comps.map(function (c) { return { id: c.id, nombre: c.nombre, puntos: c.puntos, puesto: c.puesto, invitado: c.invitado, blanqueos: c.blanqueos }; }) : [],
         actualizacion: actu,
         torneo: resumenTorneo(),
+        nube: resumenNube(),
         desafio: resumenDesafio(),
         vivo: Date.now()
       }).catch(function () { });
@@ -1275,11 +1427,15 @@
       api.post('/api/tecla', { tecla: nom }).catch(function () { });
       tecla(nom);
     });
+    document.addEventListener('keyup', function (e) {
+      var k2 = e.key && e.key.length === 1 && /[a-z0-9]/i.test(e.key) ? e.key.toUpperCase() : ({ Enter: 'ENTER', Escape: 'ESCAPE', ' ': 'SPACE' })[e.key];
+      if (k2) teclaArriba('KEYCODE_' + k2);
+    });
     document.addEventListener('click', function () { Sonido.desbloquear(); });
   }
 
   window.BL = {
-    tecla: tecla, remoto: remoto,
+    tecla: tecla, teclaArriba: teclaArriba, remoto: remoto,
     vozFin: function (id) { Sonido.vozFin(id); },
     redCambio: function () { leerInfo(); },
     actualizacion: alActualizar
@@ -1290,5 +1446,6 @@
   if (AN && AN.actualizacionBuscar) { setTimeout(function () { AN.actualizacionBuscar(); }, 8000); setInterval(function () { if (!motor) AN.actualizacionBuscar(); }, 6 * 3600 * 1000); }
   escalar(); render(); iniciarAtraccion(); publicar();
   cargarConfig().then(leerInfo); leerInfo(); setInterval(leerInfo, 15000);
+  iniciarNube();
   sondear();
 })();

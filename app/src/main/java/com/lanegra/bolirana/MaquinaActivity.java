@@ -174,6 +174,9 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
             String nombre = KeyEvent.keyCodeToString(c);
             servidor.registrarTecla(nombre);
             js("window.BL&&BL.tecla(" + JSONObject.quote(nombre) + ")");
+        } else if (e.getAction() == KeyEvent.ACTION_UP) {
+            // Al soltar: permite detectar los dos botones mantenidos (volver al inicio / menú del operador)
+            js("window.BL&&BL.teclaArriba&&BL.teclaArriba(" + JSONObject.quote(KeyEvent.keyCodeToString(c)) + ")");
         }
         return true;
     }

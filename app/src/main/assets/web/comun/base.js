@@ -36,6 +36,8 @@
       tema: 'neon', idioma: 'es',
       tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga | torneo | desafio
       desafio: 'alto5',               // rana3 | alto5 | reloj60 (desafíos rápidos)
+      desafioTiros: 0,                // 0 = lo del desafío (3 o 5)
+      desafioSeg: 60,
       nJugadores: 2, equipos: false, nEquipos: 2, porEquipo: 2,
       puntosMeta: 1500, fotoSiempre: false, foto: false, sorteoSalida: true, cambioAutomatico: true, bolasPorTurno: 6,
       monona: '1rana',                // sin | 1rana | 2ranas | 2ranas1bot

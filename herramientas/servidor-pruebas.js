@@ -16,7 +16,7 @@ const WEBS = [path.join(APP, 'maquina', 'assets', 'web'), path.join(APP, 'main',
 const MEDIA = path.join(require('os').tmpdir(), 'bolirana-media'); fs.mkdirSync(MEDIA, { recursive: true });
 const PAQ = path.join(MEDIA, 'paquetes'); fs.mkdirSync(PAQ, { recursive: true });
 let config = {}, estado = {}, cmds = [], tecla = { tecla: '', n: 0 };
-const esperando = new Set(), esperanEst = new Set(); let estadoN = 0;
+const esperando = new Set(), esperanEst = new Set(); let estadoN = 0, datosN = 0;
 const _push = cmds.push.bind(cmds); cmds.push = (...x) => { const r = _push(...x); [...esperando].forEach(w => w.fin()); return r; };
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.webm': 'audio/webm', '.wav': 'audio/wav', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.json': 'application/json' };
 
@@ -59,7 +59,7 @@ http.createServer((req, res) => {
     const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
     if (r === '/') { res.writeHead(302, { Location: '/panel/' }); return res.end(); }
     if (r.startsWith('/api/')) {
-      const a = r.slice(5), q = u.query, ok = () => { cmds.push({ accion: 'config' }); };
+      const a = r.slice(5), q = u.query, ok = () => { cmds.push({ accion: 'config' }); datosN++; estadoN++; [...esperanEst].forEach(w => w()); };
       if (a === 'ping') return json({ app: 'bolirana-lanegra', version: 3 });
       if (a === 'info') return json({ ip: '127.0.0.1', puerto: 8080, bt: '', version: '3.0', versionCodigo: 3 });
       if (a === 'config') { if (req.method === 'POST') { const n = JSON.parse(b); n.media = config.media || {}; n.contador = config.contador || { creditos: 0, jugadas: 0 }; if (config.liga && !n.liga) n.liga = config.liga; conservar(config, n); config = n; ok(); return json({ ok: true }); } return json(config); }
@@ -99,7 +99,7 @@ http.createServer((req, res) => {
       }
       if (a === 'estado') {
         if (req.method === 'POST') { estado = JSON.parse(b); estadoN++; [...esperanEst].forEach(w => w()); return json({ ok: true }); }
-        const dar = () => json(Object.assign({}, estado, { _n: estadoN }));
+        const dar = () => json(Object.assign({}, estado, { _n: estadoN, _datos: datosN }));
         const esp = Math.min(15000, +q.esperar || 0);
         if (esp > 0 && +q.desde >= 0 && estadoN <= +q.desde) { const w = () => { clearTimeout(t); esperanEst.delete(w); dar(); }; const t = setTimeout(w, esp); esperanEst.add(w); return; }
         return dar();

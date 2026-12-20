@@ -233,17 +233,30 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 /* ---------- Desafíos rápidos ---------- */
 .ds { position: absolute; left: 64px; right: 64px; top: 144px; bottom: 76px; display: flex; gap: 40px; }
 .ds-act { flex: 1; min-width: 0; justify-content: center; padding: 24px 40px; overflow: hidden; }
-.ds-lado { width: 520px; flex: none; min-height: 0; }
-.ds-tiros { gap: 18px; margin-top: 24px; }
-.ds-t { width: 104px; height: 72px; border-radius: 14px; border: 2px dashed var(--ln); display: flex; align-items: center; justify-content: center; font-family: var(--fd); font-size: 32px; }
+.ds-lado { width: 600px; flex: none; min-height: 0; }
+.ds-tiros { gap: 22px; margin-top: 30px; }
+.ds-t { width: 150px; height: 104px; border-radius: 14px; border: 2px dashed var(--ln); display: flex; align-items: center; justify-content: center; font-family: var(--fd); font-size: 46px; }
 .ds-t.hecho { border-style: solid; border-color: var(--ac2); background: rgba(45,226,230,.1); }
-.ds-reloj { font-size: 96px; line-height: 1; }
+.ds-reloj { font-size: 170px; line-height: 1; }
 .ds-reloj.poco { color: var(--ac); animation: latido 1s infinite; }
 @keyframes latido { 50% { transform: scale(1.08); } }
-.ds-fila { gap: 0; padding: 7px 8px; border-radius: 10px; font-size: 24px; min-width: 0; }
+.ds-fila { gap: 0; padding: 10px 10px; border-radius: 12px; font-size: 34px; min-width: 0; }
 .ds-fila.on { background: rgba(255,45,120,.14); }
 
 /* QR para conectar el celular */
 #p-inicio .conex { gap: 24px; }
 #p-inicio .conex .qr { flex: none; width: 132px; height: 132px; border-radius: 10px; overflow: hidden; background: #fff; }
 #p-inicio .conex .qr svg { display: block; }
+
+/* Aviso de actualización en la pantalla de inicio */
+#p-inicio .actu-ini { position: absolute; right: 64px; top: 132px; max-width: 520px; padding: 22px 30px; gap: 6px; z-index: 2; }
+#p-inicio .actu-ini .tecla { display: inline-block; padding: 0 12px; border: 2px solid var(--ac); border-radius: 8px; color: var(--tx); }
+#p-inicio .actu-ini .barra { display: block; width: 360px; height: 12px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; margin-top: 6px; }
+#p-inicio .actu-ini .barra i { display: block; height: 100%; background: var(--ac); }
+/* Inicio: la tarjeta del QR y los modos nunca se pisan (los modos se acomodan a la derecha, en dos filas si hace falta) */
+#p-inicio .modos { left: 720px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+#p-inicio .modos > * + * { margin-left: 0; }
+#p-inicio .modos .chip { font-size: 18px !important; padding: 10px 18px !important; }
+#p-inicio .conex { max-width: 620px; }
+/* En el inicio el aviso sale arriba, lejos de la tarjeta del QR y de los modos */
+body.en-inicio #aviso { bottom: auto; top: 132px; left: 64px; transform: none; max-width: 740px; white-space: normal; text-align: left; font-size: 26px; }

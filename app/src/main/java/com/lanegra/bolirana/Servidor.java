@@ -74,6 +74,8 @@ public class Servidor {
     private int baseComandos = 0;
     private volatile String estado = "{}";
     private int estadoN = 0;
+    /** Sube cada vez que cambian los datos (configuración, fotos, sonidos): los celulares conectados los vuelven a leer */
+    private int datosN = 0;
     private volatile String ultimaTecla = "{\"tecla\":\"\",\"n\":0}";
     private int contadorTeclas = 0;
 
@@ -550,8 +552,9 @@ public class Servidor {
                     }
                     e = estado; n = estadoN;
                 }
-                try { JSONObject o = new JSONObject(e); o.put("_n", n); return Respuesta.json(o.toString()); }
-                catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + "}"); }
+                int dn; synchronized (candado) { dn = datosN; }
+                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); return Respuesta.json(o.toString()); }
+                catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + ",\"_datos\":" + dn + "}"); }
             }
             case "tecla":
                 if (post) {
@@ -625,6 +628,7 @@ public class Servidor {
         try (FileOutputStream f = new FileOutputStream(new File(dir, "paquete.json"))) {
             f.write(man.toString().getBytes(StandardCharsets.UTF_8));
         }
+        avisarCambioDatos();
     }
 
     /**
@@ -662,7 +666,10 @@ public class Servidor {
         }
     }
 
+    private void avisarCambioDatos() { synchronized (candado) { datosN++; estadoN++; candado.notifyAll(); } }
+
     private void guardarConfig(JSONObject o) throws IOException {
+
         File tmp = new File(archivoConfig.getPath() + ".tmp");
         try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
         if (!tmp.renameTo(archivoConfig)) {
@@ -670,6 +677,7 @@ public class Servidor {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
         }
+        avisarCambioDatos();
     }
 
     // ------------------------------------------------------------------ archivos

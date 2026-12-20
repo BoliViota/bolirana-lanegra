@@ -25,6 +25,14 @@
   button:active, a.btn2:active { transform: scale(.96); }
   audio { width: 100%; }
   .oculto { display: none !important; }
+  .rc { text-align: left; } .rc-onda { position: relative; height: 96px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--ln); overflow: hidden; touch-action: none; }
+  .rc-onda canvas { position: absolute; inset: 0; } .rc-fuera { position: absolute; top: 0; bottom: 0; background: rgba(0,0,0,.6); pointer-events: none; } .rc-izq { left: 0; } .rc-der { right: 0; }
+  .rc-man { position: absolute; top: 0; bottom: 0; width: 34px; margin-left: -17px; display: flex; justify-content: center; } .rc-man i { width: 4px; height: 100%; background: var(--ac2); border-radius: 2px; }
+  .rc-man::after { content: ''; position: absolute; top: 50%; width: 22px; height: 34px; margin-top: -17px; border-radius: 8px; background: var(--ac2); }
+  .rc-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; display: none; }
+  .rc-datos { display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; color: var(--mu); } .rc-datos b { color: var(--tx); }
+  .rc-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; } .rc-b { padding: 11px 8px; border-radius: 12px; border: 1px solid var(--ln); background: var(--s1); color: var(--tx); font: 600 14px system-ui, sans-serif; }
+  .rc-ayuda { font-size: 12.5px; color: var(--mu); margin: 8px 0 0; }
   .ok { color: #3DDC84; font-weight: 600; }
   .err { color: var(--ac); font-size: 14px; }
 </style>
@@ -42,7 +50,7 @@
   </section>
 
   <section id="paso2" class="oculto" style="width:100%;display:flex;flex-direction:column;gap:10px">
-    <audio id="oir" controls></audio>
+    <div id="editor"></div>
     <button class="btn" id="enviar">Guardar en la bolirana</button>
     <button class="btn2" id="otra">Grabar otra vez</button>
   </section>
@@ -60,6 +68,7 @@
   </section>
   <p class="err" id="error"></p>
 </main>
+<script src="comun/recorte.js"></script>
 <script>
 (function () {
   'use strict';
@@ -67,7 +76,7 @@
   var slot = q.get('slot') || '', titulo = q.get('titulo') || 'Grabar', origenControl = q.get('origen') || '';
   document.getElementById('titulo').textContent = titulo;
   var $ = function (id) { return document.getElementById(id); };
-  var rec = null, flujo = null, trozos = [], blob = null, ini = 0, reloj = null, tipo = 'audio/mp4', ex = 'm4a';
+  var editor = null, rec = null, flujo = null, trozos = [], blob = null, ini = 0, reloj = null, tipo = 'audio/mp4', ex = 'm4a';
 
   if (!slot || !window.opener) {
     if (!window.opener) $('ayuda').textContent = 'Abre esta grabadora desde el control de la bolirana (botón del micrófono).';
@@ -99,8 +108,10 @@
     $('recBtn').textContent = 'GRABAR'; $('recBtn').classList.remove('grabando');
     blob = new Blob(trozos, { type: tipo });
     if (!blob.size) { $('error').textContent = 'La grabación salió vacía. Intenta otra vez.'; return; }
-    $('oir').src = URL.createObjectURL(blob);
     mostrar('paso2');
+    if (editor) editor.cerrar();
+    editor = window.BLRecorte ? BLRecorte.crear($('editor'), blob) : null;
+    if (!editor) $('editor').innerHTML = '<audio controls src="' + URL.createObjectURL(blob) + '" style="width:100%"></audio>';
   }
   $('otra').onclick = function () { $('reloj').textContent = '0:00'; mostrar('paso1'); };
 
@@ -109,8 +120,12 @@
     if (!blob) return;
     if (!window.opener || !origenControl) return sinEnlace();
     $('enviar').textContent = 'Guardando…';
-    blob.arrayBuffer().then(function (datos) {
-      try { window.opener.postMessage({ tipo: 'blGrabacion', slot: slot, mime: tipo, ext: ex, datos: datos }, origenControl); }
+    (editor ? editor.obtener() : Promise.resolve({ blob: blob })).then(function (r) {
+      var final = r.blob, extF = r.ext || ex, mimeF = r.ext === 'wav' ? 'audio/wav' : tipo;
+      return final.arrayBuffer().then(function (datos) { return { datos: datos, ext: extF, mime: mimeF }; });
+    }).then(function (o) {
+      var datos = o.datos;
+      try { window.opener.postMessage({ tipo: 'blGrabacion', slot: slot, mime: o.mime, ext: o.ext, datos: datos }, origenControl); }
       catch (e) { return sinEnlace(); }
       esperaT = setTimeout(sinEnlace, 15000);
     });
