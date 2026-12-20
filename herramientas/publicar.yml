@@ -72,13 +72,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - name: Compilar las dos APK
         if: steps.ver.outputs.nueva == 'si'
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          ./gradlew --no-daemon -PBOLIRANA_REPO=${{ github.repository }} assembleMaquinaRelease assembleControlRelease
+          # Si Maven Central responde "demasiadas solicitudes" (429), se reintenta hasta 3 veces
+          for intento in 1 2 3; do
+            if ./gradlew --no-daemon -PBOLIRANA_REPO=${{ github.repository }} assembleMaquinaRelease assembleControlRelease; then break; fi
+            if [ "$intento" = 3 ]; then echo "::error::La compilación falló 3 veces"; exit 1; fi
+            echo "Reintentando en 60 s…"; sleep 60
+          done
           mkdir -p salida
           cp app/build/outputs/apk/maquina/release/app-maquina-release.apk salida/Bolirana-Maquina.apk
           cp app/build/outputs/apk/control/release/app-control-release.apk salida/Bolirana-Operador.apk
