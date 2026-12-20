@@ -73,9 +73,11 @@
       '<div class="centro"><img src="../img/logo-rana-512.png" alt="" style="width:230px;height:230px;margin-bottom:8px"><span class="lb" style="font-size:20px">Juego de bolirana profesional</span>' +
       '<h1 class="h1 grande">Bolirana</h1><div class="sub"><span class="l"></span><span class="n">' + esc(cfg.nombreSala || 'LaNegra') + '</span><span class="l"></span></div>' +
       '<span class="btn cta">' + esc(T.presiona) + '</span></div>' +
-      '<div class="card conex fc mb8"><span class="lb">' + esc(T.controlCel) + '</span>' +
+      '<div class="card conex f ac mb8">' + (info.ip && !B.WEB ? '<div class="qr">' + B.qrSvg(B.urlPanelMaquina(info.ip, info.puerto), 132) + '</div>' : '') +
+      '<div class="fc"><span class="lb">' + esc(T.controlCel) + '</span>' +
+      (info.ip && !B.WEB ? '<span class="mu" style="font-size:18px">Escanea con la cámara del celular o abre</span>' : '') +
       '<span style="font-size:30px;font-weight:700">' + esc(info.ip ? info.ip + ':' + info.puerto : 'Sin WiFi') + '</span>' +
-      (info.bt ? '<span style="font-size:18px" class="mu">Bluetooth: <b style="color:var(--tx)">' + esc(info.bt) + '</b></span>' : '') + red + '</div>' +
+      (info.bt ? '<span style="font-size:18px" class="mu">Bluetooth: <b style="color:var(--tx)">' + esc(info.bt) + '</b></span>' : '') + red + '</div></div>' +
       '<div class="modos f">' + ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'].map(function (t) { return '<span class="chip' + (t === aj.tipoJuego ? ' on' : '') + '" style="font-size:20px;padding:14px 24px">' + esc(nombreTipo(t)) + '</span>'; }).join('') + '</div>' +
       '<div class="pub oculto" id="pub"></div></div>';
     pie([]);
@@ -1101,6 +1103,7 @@
       case 'desafioOtra': if (des && capa && capa.tipo === 'desafioFin') { cerrarCapa(); iniciarDesafio(des.comps); } break;
       case 'deshacer': if (motor && motor.deshacer()) { firma = ''; cerrarCapa(); rPartida(); aviso(T.deshacer); } break;
       case 'ajustar': if (motor) { motor.ajustar(c.id, c.delta); rPartida(); } break;
+      case 'menu': if (pant === 'partida' && motor && motor.st.fase === 'jugando' && !capa) abrirMenuJuego(); break;
       case 'terminar': if (motor && motor.st.fase === 'jugando') { cerrarCapa(); motor.terminar(); rPartida(); } break;
       case 'revancha': if (capa && capa.tipo === 'ganador' && capa.fin) revancha(!!c.si); else if (capa && (capa.tipo === 'torneoFin' || capa.tipo === 'desafioFin')) accion(c.si && capa.tipo === 'desafioFin' ? (capa.sel = 0, 'START') : (capa.tipo === 'desafioFin' ? (capa.sel = 1, 'START') : 'START')); break;
       case 'ruleta': if (motor && !capa && motor.st.fase === 'jugando') resultado(motor.pedirRuleta(c.tipo || 'bonus', motor.actual())); break;

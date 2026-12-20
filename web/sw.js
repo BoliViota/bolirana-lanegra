@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== location.origin) return;
   const p = decodeURIComponent(u.pathname);
   if (p.startsWith(RAIZ + '/api/')) e.respondWith(api(e.request, u, p.slice(RAIZ.length + 5)).catch((er) => json({ ok: false, error: String(er) }, 500)));
-  else if (p.startsWith(RAIZ + '/media/')) e.respondWith(medio(p.slice(RAIZ.length + 7)));
+  else if (p.startsWith(RAIZ + '/media/')) e.respondWith(medio(p.slice(RAIZ.length + 7), e.request.headers.get('range')));
 });
 
 // ------------------------------------------------------------------ almacenamiento
@@ -50,9 +50,20 @@ const json = (o, st) => new Response(JSON.stringify(o), { status: st || 200, hea
 const MIMES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/mp4', ogg: 'audio/ogg', webm: 'audio/webm', wav: 'audio/wav', mp4: 'video/mp4' };
 function mime(n) { const m = /\.([a-z0-9]+)$/i.exec(n || ''); return (m && MIMES[m[1].toLowerCase()]) || 'application/octet-stream'; }
 
-async function medio(ruta) {
+// El iPhone pide el audio por partes (Range) y si no recibe 206 no lo reproduce
+async function medio(ruta, rango) {
   const r = await (await abrir()).match(RAIZ + '/media/' + ruta.split('?')[0]);
-  return r || new Response('', { status: 404 });
+  if (!r) return new Response('', { status: 404 });
+  const tipo = r.headers.get('Content-Type') || mime(ruta);
+  const datos = await r.arrayBuffer(), largo = datos.byteLength;
+  const m = rango && /bytes=(\d*)-(\d*)/.exec(rango);
+  if (m && largo) {
+    let ini = m[1] === '' ? Math.max(0, largo - Number(m[2] || 0)) : Number(m[1]);
+    let fin = m[1] !== '' && m[2] !== '' ? Math.min(Number(m[2]), largo - 1) : largo - 1;
+    if (ini >= largo || ini > fin) return new Response('', { status: 416, headers: { 'Content-Range': 'bytes */' + largo } });
+    return new Response(datos.slice(ini, fin + 1), { status: 206, headers: { 'Content-Type': tipo, 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + ini + '-' + fin + '/' + largo, 'Content-Length': String(fin - ini + 1) } });
+  }
+  return new Response(datos, { status: 200, headers: { 'Content-Type': tipo, 'Accept-Ranges': 'bytes', 'Content-Length': String(largo) } });
 }
 
 const LIGA = { nombre: 'Liga familiar', puntos: [1000, 800, 600, 400, 400], rondas: [{ n: 1, fecha: '17 dic', resultados: ['Brian', 'Abuela', 'Nadya', 'Juan', 'Caro'], pagaron: 9, aporte: 2000 }, { n: 2, fecha: '', resultados: ['Nadya', 'Erika', 'Juan', 'Brian', 'Luisfer'], pagaron: 8, aporte: 2000 }], aporte: 2000 };

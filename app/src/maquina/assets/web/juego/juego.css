@@ -242,3 +242,8 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 @keyframes latido { 50% { transform: scale(1.08); } }
 .ds-fila { gap: 0; padding: 7px 8px; border-radius: 10px; font-size: 24px; min-width: 0; }
 .ds-fila.on { background: rgba(255,45,120,.14); }
+
+/* QR para conectar el celular */
+#p-inicio .conex { gap: 24px; }
+#p-inicio .conex .qr { flex: none; width: 132px; height: 132px; border-radius: 10px; overflow: hidden; background: #fff; }
+#p-inicio .conex .qr svg { display: block; }

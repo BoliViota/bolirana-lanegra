@@ -344,6 +344,18 @@
     });
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.total - a.total; });
   }
+  /** Código QR como SVG (usa comun/qrcode.js). Fondo blanco con margen, para que la cámara lo lea siempre. */
+  function qrSvg(texto, px) {
+    if (typeof qrcode !== 'function') return '';
+    try {
+      var q = qrcode(0, 'M'); q.addData(texto); q.make();
+      var n = q.getModuleCount(), m = 2, t = n + m * 2, d = '';
+      for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (q.isDark(y, x)) d += 'M' + (x + m) + ' ' + (y + m) + 'h1v1h-1z';
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + t + ' ' + t + '" width="' + px + '" height="' + px + '" shape-rendering="crispEdges" role="img" aria-label="Código QR"><rect width="' + t + '" height="' + t + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+    } catch (e) { return ''; }
+  }
+  /** Dirección del control del celular servido por la máquina (WiFi) */
+  function urlPanelMaquina(ip, puerto) { return 'http://' + ip + ':' + (puerto || 8080) + '/panel/'; }
   function pesos(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-CO'); }
 
   // ------------------------------------------------------------------ comunicación
@@ -459,6 +471,9 @@
     clonar: clonar, fusionar: fusionar, textos: textos, textoVoz: textoVoz, rellenar: rellenar,
     valoresUnicos: valoresUnicos, slots: slots, tablaLiga: tablaLiga, api: api, urlMedia: urlMedia, fotoJugador: fotoJugador,
     RAIZ: RAIZ, WEB: WEB,
+    qrSvg: qrSvg, urlPanelMaquina: urlPanelMaquina,
+    // Grabadora segura (HTTPS) en GitHub Pages: el iPhone no deja usar el micrófono en http://IP-de-la-máquina
+    GRABADORA: 'https://boliviota.github.io/bolirana-lanegra/grabar.html', ORIGEN_GRABADORA: 'https://boliviota.github.io',
     pozoLiga: pozoLiga, deudasLiga: deudasLiga, pagaronRonda: pagaronRonda, pesos: pesos,
     BIBLIOTECA: BIBLIOTECA, CATEGORIAS: CATEGORIAS, clipBiblioteca: clipBiblioteca, urlBiblioteca: urlBiblioteca,
     asignacion: asignacion, asignacionFabrica: asignacionFabrica, urlPaquete: urlPaquete,

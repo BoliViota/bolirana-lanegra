@@ -100,17 +100,23 @@
     const b = e.target.closest('button'); if (!b) return;
     if (!conectado) { toast('Primero conecta con la máquina'); return; }
     tab = b.dataset.tab; if (tab === 'sonidos') { paqs = null; sonVista = null; }
+    setTimeout(barraEnJuego, 0);
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x === b));
     window.scrollTo(0, 0); pintar();
   });
-  $('conex').addEventListener('click', () => { if (N) { vistaConexion = vistaConexion || 'wifi'; conectado = false; pintar(); } });
+  $('conex').addEventListener('click', () => { if (N) { vistaConexion = vistaConexion || 'wifi'; conectado = false; pintar(); } else if (B.WEB) { try { localStorage.removeItem('blModoDemo'); } catch (e) { } pintar(); marcarConexion(); } else modalConectar(); });
 
   // Repintado sin parpadeo: solo cambia lo que de verdad cambió (las fotos, el scroll y los campos se quedan quietos)
   let ultimoHtml = '', ultimaVista = '';
+  // Versión web: el celular es el CONTROL. Sin máquina no hay nada que controlar, así que primero se conecta a la bolirana
+  // (su control lo sirve la propia máquina por WiFi). El modo demostración (pantalla en este navegador) es opcional.
+  function modoDemo() { try { return localStorage.getItem('blModoDemo') === '1'; } catch (e) { return false; } }
   function pintar() {
     const m = $('main');
-    const vista = conectado ? tab : 'conexion';
-    const html = conectado ? { juego: vJuego, jugadores: vJugadores, sonidos: vSonidos, liga: vLiga, mas: vMas }[tab]() : vConexion();
+    const webSinMaquina = B.WEB && !modoDemo();
+    document.body.classList.toggle('sin-tabs', webSinMaquina);
+    const vista = webSinMaquina ? 'conectarWeb' : conectado ? tab : 'conexion';
+    const html = webSinMaquina ? vConectarWeb() : conectado ? { juego: vJuego, jugadores: vJugadores, sonidos: vSonidos, liga: vLiga, mas: vMas }[tab]() : vConexion();
     if (html === ultimoHtml && vista === ultimaVista) return;
     if (vista !== ultimaVista || !m.firstChild) m.innerHTML = html;
     else { const t = document.createElement('template'); t.innerHTML = html; parchar(m, t.content); }
@@ -180,21 +186,73 @@
     if (tipo === 'perdida') { conectado = false; actualizarAviso(); marcarConexion(); toast('Se perdió la conexión con la máquina', 3500); pintar(); }
   };
   function marcarConexion(mal) {
-    const c = $('conex'); c.className = 'conex ' + (conectado && !mal ? 'ok' : 'mal');
-    c.querySelector('span').textContent = conectado && !mal ? (conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') : 'Sin conexión';
+    const c = $('conex'); c.className = 'conex ' + (conectado && !mal && !(B.WEB && !modoDemo()) ? 'ok' : 'mal');
+    c.querySelector('span').textContent = conectado && !mal ? (B.WEB ? (modoDemo() ? 'Demostración' : 'Sin conectar') : conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') : 'Sin conexión';
+  }
+
+  // ------------------------------------------------------------ conectar el celular a la bolirana
+  function ipGuardada() { try { return localStorage.getItem('blIpMaquina') || ''; } catch (e) { return ''; } }
+  function seccionConexion() {
+    if (N) return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">${conectado ? 'Conectado por ' + (conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') + (conexion.nombre ? ' · ' + esc(conexion.nombre) : '') : 'Sin conexión'}</span><button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button></div>`;
+    if (B.WEB) return `<div class="card conecta on"><span class="lb2">Modo demostración</span><span class="t">Estás probando sin máquina: este control maneja una pantalla abierta en este mismo navegador. Para manejar la bolirana de verdad, conecta el celular a la máquina.</span><button class="btn" data-a="salirDemo">Conectar el celular a la bolirana</button></div>`;
+    return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">Conectado a la bolirana en <b>${esc(location.host)}</b></span><button class="btn2" data-a="conectarMaquina">Cómo dejarlo como app en el celular</button></div>`;
+  }
+  function vConectarWeb() {
+    const ip = ipGuardada();
+    return `<div class="cw"><img src="${B.RAIZ}/img/logo-rana-512.png" alt="" class="cw-logo"><h1>Control de la bolirana</h1>
+      <p class="ayuda" style="text-align:center">Este celular es el control. La bolirana tiene su propia app y su propia pantalla.</p>
+      ${ip ? `<button class="btn grande" data-a="abrirMaquina" data-ip="${esc(ip)}">Abrir el control · ${esc(ip)}</button>` : ''}
+      <div class="card conecta"><span class="lb2">${ip ? 'Otra bolirana' : 'Conectar'}</span>
+        <ol class="pasos"><li>Conecta el celular al <b>mismo WiFi</b> que la bolirana (o a su red propia: nombre y clave salen en su pantalla).</li>
+        <li>Escanea con la <b>cámara</b> el código QR de la pantalla de inicio de la bolirana, o escribe la dirección que sale ahí:</li></ol>
+        <div style="display:flex;align-items:center;gap:8px"><span class="ayuda" style="margin:0">http://</span><input type="text" id="cwIp" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20" value="${esc(ip)}" style="flex:1"><span class="ayuda" style="margin:0">:8080</span></div>
+        <div class="ayuda" id="cwErr" style="color:var(--ac);min-height:18px;margin:4px 0 0"></div>
+        <button class="btn" data-a="abrirMaquinaIp">Conectar</button></div>
+      <p class="ayuda">Cuando se abra, en el iPhone toca <b>Compartir → Agregar a inicio</b>: ese ícono abre directo el control de tu bolirana. En Android puedes instalar la app <b>Bolirana Operador</b>, que también conecta por Bluetooth.</p>
+      <button class="btn2" data-a="modoDemo" style="margin-top:18px">Probar sin máquina (modo demostración)</button>
+      <p class="ayuda" style="text-align:center">La demostración abre la pantalla del juego en este mismo navegador.</p></div>`;
+  }
+  function irAMaquina(texto, err) {
+    const v = String(texto || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    const m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{2,5}))?$/.exec(v);
+    if (!m || m[1].split('.').some((n) => Number(n) > 255)) { if (err) err.textContent = 'Escribe la dirección tal como sale en la pantalla, por ejemplo 192.168.42.20'; return; }
+    try { localStorage.setItem('blIpMaquina', m[1]); } catch (e) { }
+    location.href = B.urlPanelMaquina(m[1], m[2] || 8080);
+  }
+  function modalConectar() {
+    if (!B.WEB) {
+      return abrirModal(`<h3>Control de la bolirana</h3><div class="sub">Estás conectado a la máquina en <b>${esc(location.host)}</b>.</div>
+        <ol class="pasos"><li>En el iPhone toca <b>Compartir</b> y luego <b>Agregar a inicio</b>. En Android: menú ⋮ y <b>Agregar a la pantalla principal</b>.</li><li>Desde ese ícono se abre directo el control, como una app.</li><li>El celular debe estar en el mismo WiFi que la bolirana.</li></ol>
+        <button class="btn2" id="cnxCerrar">Listo</button>`), $('cnxCerrar').onclick = cerrarModal;
+    }
+    abrirModal(`<h3>Conectar el celular a la bolirana</h3>
+      <ol class="pasos">
+        <li>Conecta el celular al <b>mismo WiFi</b> que la bolirana. Si la máquina tiene su red propia, su nombre y clave salen en su pantalla de inicio.</li>
+        <li>Con la <b>cámara del celular</b>, escanea el código QR de la pantalla de inicio de la bolirana. Se abre el control.</li>
+        <li>O escribe la dirección que sale en la pantalla, debajo de "Control desde el celular":</li>
+      </ol>
+      <div style="display:flex;align-items:center;gap:8px;margin:6px 0 4px"><span class="ayuda" style="margin:0">http://</span><input type="text" id="cnxIp" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20" value="${esc(ipGuardada())}" style="flex:1"><span class="ayuda" style="margin:0">:8080</span></div>
+      <div class="ayuda" id="cnxErr" style="color:var(--ac);min-height:18px"></div>
+      <button class="btn" id="cnxAbrir">Abrir el control de la bolirana</button>
+      <p class="ayuda">Ya dentro, en el iPhone toca <b>Compartir → Agregar a inicio</b> para tenerlo como app. En Android también puedes instalar la app <b>Bolirana Operador</b>, que conecta por WiFi o Bluetooth.</p>
+      <button class="btn2" id="cnxCerrar">Cerrar</button>`);
+    $('cnxCerrar').onclick = cerrarModal;
+    $('cnxIp').oninput = () => { $('cnxErr').textContent = ''; };
+    $('cnxAbrir').onclick = () => irAMaquina($('cnxIp').value, $('cnxErr'));
   }
 
   // ============================================================ JUEGO
   const TIPOS = [['normal', 'Normal'], ['profesional', 'Profesional'], ['campeonato', 'Campeonato'], ['loteria', 'Lotería'], ['liga', 'Liga'], ['torneo', 'Torneo'], ['desafio', 'Desafío']];
   const DESAFIOS = [['rana3', 'Atina la rana', '3 tiros: gana quien atine más ranas', 'ranas'], ['alto5', 'El más alto', '5 tiros: gana quien sume más puntos', 'puntos'], ['reloj60', 'Contra reloj', '60 segundos para sumar todo lo que pueda', 'puntos']];
   function vJuego() {
-    const st = estado || {};
+    const st = B.WEB && !pantallaAbierta() ? {} : (estado || {});
     if (st.capa === 'desafioFin' && st.desafio) return vDesafioFin(st.desafio);
     if (st.pantalla === 'desafio' && st.desafio) return vDesafioVivo(st.desafio);
     if ((st.pantalla === 'torneo' || st.capa === 'torneoFin') && st.torneo) return vTorneo(st.torneo, st.capa === 'torneoFin');
     if (st.pantalla === 'partida' && st.fase === 'jugando') return (st.tipo === 'torneo' && st.torneo ? `<p class="ayuda" style="margin:0 0 -4px">Torneo · partido en juego</p>` : '') + vEnVivo(st);
     if (st.fase === 'fin' && st.capa === 'ganador') return vFin(st);
-    if (st.pantalla === 'sorteo' || st.pantalla === 'foto') return `<h1>Preparando partida</h1><div class="card on"><b>${st.pantalla === 'foto' ? 'Tomando las fotos en la máquina' : 'Sorteo de salida en la máquina'}</b><p class="ayuda">La partida empieza sola en unos segundos.</p></div>`;
+    if (st.pantalla === 'sorteo' || st.pantalla === 'foto') return `<h1>Preparando partida</h1><div class="card on"><b>${st.pantalla === 'foto' ? 'Tomando las fotos en la máquina' : 'Sorteo de salida en la máquina'}</b><p class="ayuda">${st.pantalla === 'foto' ? 'La máquina toma la foto de cada jugador.' : 'Presiona START en la máquina para empezar.'}</p></div>
+      <button class="btn2 peligro" data-a="cancelarPrep">Cancelar y volver a elegir</button>`;
     return vNueva();
   }
   function vEnVivo(st) {
@@ -208,8 +266,31 @@
         <button class="acc" data-a="ruleta">${IC.wheel}Ruleta</button>
         <button class="acc" data-a="agregarJ">${IC.pm}Agregar</button>
         <button class="acc" data-a="c" data-c="callar">${IC.mute}Silenciar</button>
-        <button class="acc" data-a="terminar">${IC.stop}Terminar</button>
-      </div>`;
+        <button class="acc" data-a="pantallaMenu">${IC.play}Menú en pantalla</button>
+      </div>
+      <button class="btn2 peligro" data-a="terminar">${IC.stop} Terminar la partida</button>`;
+  }
+  function modalTerminar() {
+    const liga = estado && estado.tipo === 'liga';
+    abrirModal(`<h3>Terminar la partida</h3><div class="sub">¿Cómo quieres terminarla?</div>
+      <button class="btn" id="tmRes">Terminar y ver resultados</button>
+      <p class="ayuda" style="margin:-2px 0 10px">Se ordena por los puntos que llevan y sale el ganador${liga ? '. En la liga se guarda la ronda con ese orden' : ''}.</p>
+      <button class="btn2 peligro" id="tmSalir">Cancelar la partida sin resultados</button>
+      <p class="ayuda" style="margin:-2px 0 10px">Vuelve al inicio y no se guarda nada${liga ? ' en la liga' : ''}.</p>
+      <button class="btn2" id="tmSeguir">Seguir jugando</button>`);
+    $('tmRes').onclick = () => { cerrarModal(); cmd('terminar'); toast('Partida terminada'); };
+    $('tmSalir').onclick = () => { if (!confirm('¿Seguro? Se pierden los puntos de esta partida.')) return; cerrarModal(); cmd('salirPartida'); toast('Partida cancelada'); };
+    $('tmSeguir').onclick = cerrarModal;
+  }
+  /** Barra "Partida en juego" sobre las pestañas cuando estás en otra pestaña */
+  function barraEnJuego() {
+    let b = $('barraJuego');
+    const st = estado || {}, jugando = conectado && ((st.pantalla === 'partida' && st.fase === 'jugando') || st.pantalla === 'desafio' || st.pantalla === 'torneo' || st.pantalla === 'sorteo' || st.pantalla === 'foto');
+    if (!b) { b = document.createElement('button'); b.id = 'barraJuego'; b.dataset.a = 'irJuego'; document.body.appendChild(b); }
+    const lz = st.lanzador || (st.comps || [])[st.actual] || {};
+    b.innerHTML = `<i></i><span>${st.pantalla === 'desafio' ? 'Desafío en juego' : st.pantalla === 'torneo' ? 'Torneo en curso' : 'Partida en juego'}${lz.nombre && st.pantalla === 'partida' ? ' · lanza ' + esc(lz.nombre) : ''}</span><b>Ver</b>`;
+    b.classList.toggle('oculto', !(jugando && tab !== 'juego'));
+    document.body.classList.toggle('con-barra', jugando && tab !== 'juego');
   }
   function vFin(st) {
     const o = st.comps.slice().sort((a, b) => a.puesto - b.puesto);
@@ -266,7 +347,7 @@
   }
   function vNueva() {
     const aj = cfg.ajustes;
-    const avisoWeb = B.WEB && !pantallaAbierta() ? `<div class="card on"><b>La pantalla del juego no está abierta</b><p class="ayuda">Ábrela en este mismo navegador (en el televisor o el computador). Al tocar Start se abre sola.</p><button class="btn2" data-a="abrirJuego" style="margin:6px 0 0">Abrir la pantalla del juego</button></div>` : '';
+    const avisoWeb = B.WEB && !pantallaAbierta() ? `<div class="card on conecta"><span class="lb2">¿Dónde vas a jugar?</span><span class="t"><b style="color:var(--tx)">En la bolirana:</b> conecta este celular a la máquina para manejarla.</span><button class="btn" data-a="salirDemo">Conectar el celular a la bolirana</button><span class="t" style="margin-top:6px"><b style="color:var(--tx)">En un televisor o computador:</b> abre la pantalla del juego en este mismo navegador. Al tocar Start se abre sola.</span><button class="btn2" data-a="abrirJuego">Abrir la pantalla del juego aquí</button></div>` : '';
     if (!seleccion) seleccion = cfg.jugadores.slice(0, aj.nJugadores).map((j) => j.id);
     const paso = (k, v, lb) => `<div class="fila"><span class="t">${lb}</span><span class="paso"><button class="ic" data-a="paso" data-k="${k}" data-s="-1" aria-label="Menos">−</button><b>${esc(v)}</b><button class="ic" data-a="paso" data-k="${k}" data-s="1" aria-label="Más">+</button></span></div>`;
     const selk = (k, lb, ops) => `<div class="fila"><span class="t">${lb}</span><select data-a="sel" data-k="${k}">${ops.map((o) => `<option value="${o[0]}"${String(aj[k]) === String(o[0]) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
@@ -498,6 +579,7 @@
     const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
     const teclas = (act, lb) => `<div class="fila"><span class="t">${lb}<small class="tecla${cfg.teclas[act].length ? '' : ' vacia'}">${cfg.teclas[act].length ? esc(cfg.teclas[act].join(' · ').replace(/KEYCODE_/g, '')) : 'sin asignar'}</small></span>${cfg.teclas[act].length ? `<button class="ic" data-a="limpiarTecla" data-k="${act}" aria-label="Quitar">${IC.del}</button>` : ''}<button class="ic on" data-a="aprenderAct" data-k="${act}" data-e="${esc(lb)}" aria-label="Aprender">${IC.play}</button></div>`;
     return `<h1>Operador</h1>
+      ${seccionConexion()}
       <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)} · Toca una sección para abrirla.</p>
       <h2>Mostrar en la pantalla</h2>
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
@@ -584,6 +666,12 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'conectar': toast('Conectando…', 10000); N.conectar(d.t, d.d); break;
       case 'ipManual': { const ip = $('ipManual').value.trim(); if (ip) { toast('Conectando…', 10000); N.conectar('wifi', ip); } break; }
       case 'ajBt': N.abrirAjustesBluetooth(); break;
+      case 'conectarMaquina': modalConectar(); break;
+      case 'cancelarPrep': cmd('salirPartida'); toast('Cancelado'); break;
+      case 'abrirMaquina': irAMaquina(d.ip); break;
+      case 'abrirMaquinaIp': irAMaquina($('cwIp').value, $('cwErr')); break;
+      case 'modoDemo': try { localStorage.setItem('blModoDemo', '1'); } catch (e2) { } pintar(); marcarConexion(); break;
+      case 'salirDemo': try { localStorage.removeItem('blModoDemo'); } catch (e2) { } window.scrollTo(0, 0); pintar(); marcarConexion(); break;
       case 'desconectar': N.desconectar(); conectado = false; marcarConexion(); pintar(); break;
       // juego
       case 'tipo': aj.tipoJuego = d.v; guardar(); pintar(); break;
@@ -626,7 +714,9 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
         abrirModal('<h3>Agregar a la partida</h3>' + fuera.map((j) => `<button class="btn2" data-a="agregarId" data-id="${esc(j.id)}">${esc(j.nombre)}</button>`).join('')); break;
       }
       case 'agregarId': cerrarModal(); cmd('agregar', { id: d.id }); break;
-      case 'terminar': if (confirm('¿Terminar la partida? Se pierden los puntos de esta partida.')) cmd('terminar'); break;
+      case 'terminar': modalTerminar(); break;
+      case 'pantallaMenu': cmd('menu'); toast('Menú abierto en la bolirana', 1500); break;
+      case 'irJuego': tab = 'juego'; document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('activa', b.dataset.tab === 'juego')); window.scrollTo(0, 0); pintar(); barraEnJuego(); break;
       case 'revancha': cmd('revancha', { si: d.v === '1' }); break;
       // jugadores
       case 'foto': menuFoto(Number(d.i)); break;
@@ -766,10 +856,39 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
   }
 
   // ------------------------------------------------------------ grabadora
+  /**
+   * El control abierto desde la máquina (http://IP:8080) no puede usar el micrófono en el iPhone (exige https).
+   * Se abre la grabadora segura de la página web; al terminar, manda el audio a esta ventana y aquí se sube a la máquina.
+   */
+  function grabadoraSegura(slot, titulo, subirA, refrescar, alGuardar) {
+    const url = B.GRABADORA + '?slot=' + encodeURIComponent(slot) + '&titulo=' + encodeURIComponent(titulo) + '&origen=' + encodeURIComponent(location.origin);
+    abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">Se abre la grabadora en una pestaña nueva (necesita internet). Graba, toca <b>Guardar en la bolirana</b> y vuelve aquí.</div>
+      <button class="btn" id="gsAbrir">Abrir la grabadora</button>
+      <button class="btn2" id="gsArchivo">Subir un audio que ya tengo</button>
+      <button class="btn2" id="gsCancel">Cancelar</button>`);
+    let ventana = null;
+    const alMensaje = async (e) => {
+      if (e.origin !== B.ORIGEN_GRABADORA || !e.data || e.data.tipo !== 'blGrabacion' || e.data.slot !== slot) return;
+      const responder = (ok, error) => { try { e.source.postMessage({ tipo: 'blGrabacionOk', ok, error }, B.ORIGEN_GRABADORA); } catch (er) { } };
+      const ex = /^(m4a|webm)$/.test(e.data.ext) ? e.data.ext : 'm4a';
+      try {
+        toast('Guardando…', 6000);
+        await subirA(new Blob([e.data.datos], { type: e.data.mime || 'audio/mp4' }), ex);
+        await refrescar(); if (alGuardar) await alGuardar();
+        responder(true); toast('Grabación guardada en la bolirana'); cerrarModal(); quitar();
+      } catch (er) { responder(false, 'sin conexión'); toast('No se pudo guardar en la bolirana'); }
+    };
+    const quitar = () => window.removeEventListener('message', alMensaje);
+    window.addEventListener('message', alMensaje);
+    $('gsAbrir').onclick = () => { ventana = window.open(url, 'blgrabadora'); if (!ventana) toast('Permite abrir ventanas para usar la grabadora'); };
+    $('gsArchivo').onclick = () => { quitar(); cerrarModal(); elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 6000); try { await subirA(f, ext(f)); toast('Guardado'); await refrescar(); if (alGuardar) await alGuardar(); } catch (er) { toast('No se pudo subir'); } }); };
+    $('gsCancel').onclick = () => { quitar(); cerrarModal(); };
+  }
   function grabar(slot, titulo, paqId, alGuardar) {
     const subirA = (b, ex2) => paqId ? api.subirAPaquete(paqId, slot, b, ex2) : api.subir(slot, b, ex2);
     const refrescar = () => paqId ? cargarPaquetes() : recargar();
     const puedeWeb = navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && window.isSecureContext;
+    if (!(N && N.grabarIniciar) && !puedeWeb && !B.WEB) return grabadoraSegura(slot, titulo, subirA, refrescar, alGuardar);
     if (!(N && N.grabarIniciar) && !puedeWeb) {
       return elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 6000); try { await subirA(f, ext(f)); toast('Guardado'); await refrescar(); if (alGuardar) await alGuardar(); } catch (e) { toast('No se pudo subir'); } }, 'user');
     }
@@ -872,7 +991,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
         if (estado._n != null) estN = estado._n;
         if (!cargada) { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); }
         marcarConexion();
-        actualizarAviso();
+        actualizarAviso(); barraEnJuego();
         const fin = estado.fase === 'fin' || estado.capa === 'desafioFin' || estado.capa === 'torneoFin' ? [estado.capa, estado.fase, estado.tipo, (estado.comps || []).length].join() : '';
         if (fin && fin !== ultimoFin) { setTimeout(recargarSeguro, 1500); setTimeout(recargarSeguro, 6000); }
         ultimoFin = fin;
