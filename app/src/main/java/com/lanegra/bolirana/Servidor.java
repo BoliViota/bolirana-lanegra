@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -68,6 +69,8 @@ public class Servidor {
     private ServerSocket socket;
     private ExecutorService pool;
     private volatile boolean activo;
+    /** Modo demostración del celular: solo atiende a este mismo aparato y guarda sus datos aparte */
+    private final boolean soloLocal;
 
     private final Object candado = new Object();
     private final List<String> comandos = new ArrayList<>();
@@ -79,11 +82,17 @@ public class Servidor {
     private volatile String ultimaTecla = "{\"tecla\":\"\",\"n\":0}";
     private int contadorTeclas = 0;
 
-    public Servidor(Context ctx, Oyente oyente) {
+    public Servidor(Context ctx, Oyente oyente) { this(ctx, oyente, false); }
+
+    public Servidor(Context ctx, Oyente oyente, boolean soloLocal) {
         this.ctx = ctx.getApplicationContext();
         this.oyente = oyente;
+        this.soloLocal = soloLocal;
         File base = this.ctx.getExternalFilesDir(null);
         if (base == null) base = this.ctx.getFilesDir();
+        if (soloLocal) base = new File(base, "demostracion");
+        //noinspection ResultOfMethodCallIgnored
+        base.mkdirs();
         dirMedia = new File(base, "media");
         //noinspection ResultOfMethodCallIgnored
         dirMedia.mkdirs();
@@ -103,7 +112,7 @@ public class Servidor {
             try {
                 socket = new ServerSocket();
                 socket.setReuseAddress(true);
-                socket.bind(new InetSocketAddress(PUERTO));
+                socket.bind(soloLocal ? new InetSocketAddress(InetAddress.getLoopbackAddress(), PUERTO) : new InetSocketAddress(PUERTO));
                 while (activo) {
                     Socket s = socket.accept();
                     pool.execute(() -> atender(s));

@@ -456,7 +456,7 @@
 
   // Guardar la ronda con reintentos: no se puede perder un resultado de la liga
   function guardarRonda(ronda, intento) {
-    api.ronda(ronda).then(function () { cargarConfig(); programarNubeM(5000); }).catch(function () {
+    api.ronda(ronda).then(function () { cargarConfig(); }).catch(function () {
       if (intento < 5) setTimeout(function () { guardarRonda(ronda, intento + 1); }, 2000 * (intento + 1));
       else aviso('No se pudo guardar la ronda de la liga');
     });
@@ -1204,7 +1204,7 @@
   function guardarRecords(modo, recs) {
     cfg.records = cfg.records || {}; cfg.records[modo] = recs;
     // Se lee la configuración más reciente antes de guardar, para no pisar cambios hechos desde el celular
-    api.records(modo, recs).then(function () { programarNubeM(5000); }).catch(function () { setTimeout(function () { api.records(modo, recs).catch(function () { aviso('No se pudo guardar el récord'); }); }, 2000); });
+    api.records(modo, recs).then(function () { }).catch(function () { setTimeout(function () { api.records(modo, recs).catch(function () { aviso('No se pudo guardar el récord'); }); }, 2000); });
   }
   function resumenDesafio() {
     if (!des) return null;
@@ -1214,32 +1214,10 @@
   }
 
 
-  // ============================================================ NUBE (GitHub): la máquina sube sus datos y recibe lo editado por internet
-  var NB = window.BLNube, nubeT = null, nubeSync = null;
-  function nubeActiva() { return !!(NB && !B.WEB && NB.ajustes().activo); }
-  function programarNubeM(ms) { if (!nubeActiva()) return; clearTimeout(nubeT); nubeT = setTimeout(sincronizarNubeM, ms || 20000); }
-  function sincronizarNubeM() {
-    if (!nubeActiva()) return;
-    NB.sincronizar({}).then(function (r) {
-      if (r && r.bajo) { cargarConfig(); api.paquetes().then(Sonido.paquetes).catch(function () { }); }
-      publicar();
-    }, function () { publicar(); });
-  }
-  function iniciarNube() {
-    if (!NB || B.WEB) return;
-    clearInterval(nubeSync);
-    nubeSync = setInterval(function () { if (!motor || motor.st.fase !== 'jugando') sincronizarNubeM(); }, 180000);
-    programarNubeM(15000);
-  }
-  function resumenNube() {
-    if (!NB || B.WEB) return null;
-    var a = NB.ajustes(), u = NB.ultimo();
-    return { activo: !!a.activo, conClave: !!a.clave, t: u.t, ok: u.ok, error: u.error };
-  }
   // ============================================================ COMANDOS DEL CELULAR
   function remoto(c) {
     switch (c.accion) {
-      case 'config': cargarConfig(); programarNubeM(20000); break;
+      case 'config': cargarConfig(); break;
       case 'iniciar': cerrarCapa(); cargarConfig().then(function () { empezar(true, { orden: c.orden, sinFoto: c.sinFoto }); }); break;
       case 'finTurno': if (pant === 'desafio' && des && !capa) desTerminarJugador(); else if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
       case 'torneoJugar': if (pant === 'torneo' || (pant === 'inicio' && torneo && !torneo.campeon)) jugarPartidoTorneo(); break;
@@ -1249,12 +1227,9 @@
       case 'desafioOtra': if (des && capa && capa.tipo === 'desafioFin') { cerrarCapa(); iniciarDesafio(des.comps); } break;
       case 'deshacer': if (motor && motor.deshacer()) { firma = ''; cerrarCapa(); rPartida(); aviso(T.deshacer); } break;
       case 'ajustar': if (motor) { motor.ajustar(c.id, c.delta); rPartida(); } break;
-      case 'nube':
-        if (!NB || B.WEB) break;
-        if (c.activo === false) { var a0 = NB.ajustes(); a0.activo = false; NB.guardarAjustes(a0); clearInterval(nubeSync); publicar(); break; }
-        if (c.clave) { NB.guardarAjustes({ clave: String(c.clave), activo: true, nombre: 'Bolirana' }); aviso('Nube activada: sincronizando con GitHub'); iniciarNube(); programarNubeM(1000); }
-        break;
-      case 'nubeAhora': programarNubeM(200); break;
+      // Modo demostración (celular sin máquina): tirar una bola en un hueco o presionar un botón desde el celular
+      case 'bolaDemo': { var hd = cfg && cfg.tablero.filter(function (x) { return x.id === c.id; })[0]; if (hd) unaTeclaHueco(hd); break; }
+      case 'botonDemo': if (c.b === 'FIN') { if (!finDeTurno()) accionFisica('FIN'); } else if (c.b === 'A' || c.b === 'B') accionFisica(c.b); break;
       case 'menu': if (pant === 'partida' && motor && motor.st.fase === 'jugando' && !capa) abrirMenuJuego(); break;
       case 'terminar': if (motor && motor.st.fase === 'jugando') { cerrarCapa(); motor.terminar(); rPartida(); } break;
       case 'revancha': if (capa && capa.tipo === 'ganador' && capa.fin) revancha(!!c.si); else if (capa && (capa.tipo === 'torneoFin' || capa.tipo === 'desafioFin')) accion(c.si && capa.tipo === 'desafioFin' ? (capa.sel = 0, 'START') : (capa.tipo === 'desafioFin' ? (capa.sel = 1, 'START') : 'START')); break;
@@ -1333,7 +1308,6 @@
         comps: st ? st.comps.map(function (c) { return { id: c.id, nombre: c.nombre, puntos: c.puntos, puesto: c.puesto, invitado: c.invitado, blanqueos: c.blanqueos }; }) : [],
         actualizacion: actu,
         torneo: resumenTorneo(),
-        nube: resumenNube(),
         desafio: resumenDesafio(),
         vivo: Date.now()
       }).catch(function () { });
@@ -1446,6 +1420,6 @@
   if (AN && AN.actualizacionBuscar) { setTimeout(function () { AN.actualizacionBuscar(); }, 8000); setInterval(function () { if (!motor) AN.actualizacionBuscar(); }, 6 * 3600 * 1000); }
   escalar(); render(); iniciarAtraccion(); publicar();
   cargarConfig().then(leerInfo); leerInfo(); setInterval(leerInfo, 15000);
-  iniciarNube();
+  try { localStorage.removeItem('blNube'); localStorage.removeItem('blNubeEstado'); } catch (e) { }
   sondear();
 })();

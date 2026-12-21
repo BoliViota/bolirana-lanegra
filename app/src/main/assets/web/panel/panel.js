@@ -56,7 +56,7 @@
   }
   function guardar(ya) {
     clearTimeout(guardarT);
-    const f = () => api.guardar(cfg).then(() => { toast(enNube() ? 'Guardado · subiendo a la nube' : 'Guardado', 900); programarNube(); }).catch(() => toast('No se pudo guardar'));
+    const f = () => api.guardar(cfg).then(() => { toast('Guardado', 900); }).catch(() => toast('No se pudo guardar'));
     if (ya) return f(); guardarT = setTimeout(() => { guardarT = null; f(); }, 650);
   }
   function cmd(a, d) { return api.cmd(a, d).catch(() => toast('Sin conexión con la máquina')); }
@@ -110,9 +110,10 @@
   let ultimoHtml = '', ultimaVista = '';
   // Versión web: el celular es el CONTROL. Sin máquina no hay nada que controlar, así que primero se conecta a la bolirana
   // (su control lo sirve la propia máquina por WiFi). El modo demostración (pantalla en este navegador) es opcional.
-  function modoWeb() { try { return localStorage.getItem('blModoDemo') === '1' ? 'demo' : localStorage.getItem('blModoNube') === '1' ? 'nube' : ''; } catch (e) { return ''; } }
-  function modoDemo() { return modoWeb() !== ''; }   // hay algo que mostrar en la versión web (demo o nube)
-  function enNube() { return B.WEB && modoWeb() === 'nube'; }
+  function modoDemo() { try { return localStorage.getItem('blModoDemo') === '1'; } catch (e) { return false; } }
+  try { localStorage.removeItem('blModoNube'); localStorage.removeItem('blNube'); localStorage.removeItem('blNubeEstado'); } catch (e) { }
+  /** Demostración: en la web (pantalla del juego en este navegador) o en la app (bolirana simulada dentro del celular) */
+  function enDemo() { return B.WEB ? modoDemo() : !!(N && conexion && conexion.tipo === 'demo' && conectado); }
   function pintar() {
     const m = $('main');
     const webSinMaquina = B.WEB && !modoDemo();
@@ -166,13 +167,15 @@
         <button class="btn" data-a="buscar">Buscar la máquina</button>
         ${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}`;
     }
+    h += `<button class="btn2" data-a="demoApp" style="margin-top:22px">Probar sin máquina (modo demostración)</button>
+      <p class="ayuda" style="text-align:center">Simula una bolirana dentro de este celular, con su pantalla, para conocer la app sin estar en el local.</p>`;
     return h;
   }
   window.__nativoEvento = function (tipo, json) {
     let d = {}; try { d = JSON.parse(json || '{}'); } catch (e) { }
     if (tipo === 'wifi') { encontradas = d.ips || []; if (!encontradas.length) toast('No se encontró la máquina en esta red'); pintar(); }
     if (tipo === 'conexion') {
-      if (d.ok) { conectado = true; conexion = { tipo: d.tipo, nombre: d.nombre }; if (d.tipo === 'wifi') localStorage.setItem('ip', d.nombre); toast('Conectado por ' + (d.tipo === 'bt' ? 'Bluetooth' : 'WiFi')); recargar(); }
+      if (d.ok) { conectado = true; conexion = { tipo: d.tipo, nombre: d.nombre }; if (d.tipo === 'wifi') localStorage.setItem('ip', d.nombre); if (d.tipo === 'demo') { tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); } toast(d.tipo === 'demo' ? 'Modo demostración: bolirana simulada en este celular' : 'Conectado por ' + (d.tipo === 'bt' ? 'Bluetooth' : 'WiFi')); recargar(); }
       else { conectado = false; toast(d.error || 'No se pudo conectar', 3500); pintar(); }
       marcarConexion();
     }
@@ -189,89 +192,14 @@
   };
   function marcarConexion(mal) {
     const c = $('conex'); c.className = 'conex ' + (conectado && !mal && !(B.WEB && !modoDemo()) ? 'ok' : 'mal');
-    c.querySelector('span').textContent = conectado && !mal ? (B.WEB ? (enNube() ? 'Nube' : modoDemo() ? 'Demostración' : 'Sin conectar') : conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') : 'Sin conexión';
+    c.querySelector('span').textContent = conectado && !mal ? (B.WEB ? (modoDemo() ? 'Demostración' : 'Sin conectar') : conexion.tipo === 'demo' ? 'Demostración' : conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') : 'Sin conexión';
   }
 
-  // ------------------------------------------------------------ nube (GitHub)
-  const NB = window.BLNube;
-  let nubeT = null;
-  function programarNube(ms) { if (!enNube()) return; clearTimeout(nubeT); nubeT = setTimeout(() => sincronizarNube(false), ms || 3000); }
-  async function sincronizarNube(avisarFin) {
-    if (!enNube() || !NB) return;
-    try {
-      const r = await NB.sincronizar({ soloBajar: true });
-      if (r && r.bajo) { await recargar(); if (avisarFin) toast('Datos recibidos de la nube'); }
-      else if (avisarFin) toast(r && r.subio ? 'Subido a la nube' : 'Todo al día');
-    } catch (e) { if (avisarFin) toast(e.message || 'No se pudo sincronizar', 4000); }
-    if (tab === 'mas' || tab === 'juego') pintar();
-  }
-  if (NB) setInterval(() => { if (enNube() && document.visibilityState === 'visible' && !guardarT) sincronizarNube(false); }, 30000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programarNube(500); });
-  function haceCuanto(t) { if (!t) return 'nunca'; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'hace ' + s + ' s' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : new Date(t).toLocaleString('es-CO'); }
-  function vNubeJuego() {
-    const u = NB.ultimo();
-    return `<h1>Modo nube</h1>
-      <div class="card conecta on"><span class="lb2">Por internet (GitHub)</span>
-      <span class="t">Aquí editas perfiles, fotos, voces, la liga, el pozo y los ajustes. La bolirana los recibe sola en unos minutos.</span>
-      <span class="t">Para <b style="color:var(--tx)">jugar</b> (Start, puntos en vivo, terminar partida) conecta el celular a la bolirana por WiFi.</span>
-      <span class="t">Última sincronización: <b style="color:var(--tx)">${haceCuanto(u.t)}</b>${u.ok === false ? ` · <span style="color:var(--ac)">${esc(u.error)}</span>` : ''}</span>
-      <button class="btn" data-a="nubeAhora">Sincronizar ahora</button>
-      <button class="btn2" data-a="salirDemo">Conectar a la bolirana por WiFi</button></div>`;
-  }
-  /** Sección de la nube en la pestaña Más */
-  function seccionNube() {
-    if (!NB) return '';
-    if (B.WEB) {
-      if (!enNube()) return '';
-      const u = NB.ultimo();
-      return `${sec('nube', 'Nube (GitHub)', 'Sincronización por internet')}
-        <p class="ayuda">Última sincronización: <b>${haceCuanto(u.t)}</b>${u.ok === false ? ` · <span style="color:var(--ac)">${esc(u.error)}</span>` : ''}. Repositorio ${esc(NB.REPO)}, rama ${esc(NB.RAMA)}.</p>
-        <button class="btn" data-a="nubeAhora">Sincronizar ahora</button>
-        <button class="btn2" data-a="nubeConfigurar">Cambiar la clave de GitHub</button>
-        <button class="btn2 peligro" data-a="nubeSalir">Salir del modo nube en este celular</button>${FIN}`;
-    }
-    const n = (estado && estado.nube) || {};
-    return `${sec('nube', 'Nube (GitHub)', n.activo ? 'Activada en la bolirana' : 'Para editar por internet')}
-      <p class="ayuda">${n.activo ? `La bolirana se sincroniza con GitHub cada pocos minutos${n.conClave ? '' : ' (solo recibe: falta la clave para subir sus rondas y récords)'}. Última: <b>${haceCuanto(n.t)}</b>${n.ok === false ? ` · <span style="color:var(--ac)">${esc(n.error || '')}</span>` : ''}.` : 'Actívala para poder editar perfiles, voces, la liga y el pozo desde cualquier lugar con internet. La bolirana sube aquí sus datos y recibe lo que cambies desde el celular.'}</p>
-      <button class="btn" data-a="nubeConfigurar">${n.activo ? 'Cambiar la clave' : 'Activar la nube en la bolirana'}</button>
-      ${n.activo ? '<button class="btn2" data-a="nubeAhora">Sincronizar ahora</button><button class="btn2 peligro" data-a="nubeDesactivar">Desactivar la nube</button>' : ''}${FIN}`;
-  }
-  function modalNube() {
-    const web = B.WEB, a = NB.ajustes();
-    abrirModal(`<h3>Conectar por internet (GitHub)</h3>
-      <div class="sub">${web ? 'Este celular edita los datos en GitHub y la bolirana los recibe sola.' : 'La bolirana guardará sus datos en GitHub para que los edites desde cualquier lugar.'}</div>
-      <ol class="pasos">
-        <li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained tokens</a> con tu cuenta <b>BoliViota</b>.</li>
-        <li>Nombre: <b>Bolirana</b>. Expiración: la más larga. En <b>Repository access</b> elige <b>Only select repositories</b> → <b>bolirana-lanegra</b>.</li>
-        <li>En <b>Permissions → Contents</b> elige <b>Read and write</b>. Toca <b>Generate token</b> y copia la clave (empieza por <b>github_pat_</b>).</li>
-        <li>Pégala aquí. Se guarda solo en ${web ? 'este celular' : 'la bolirana'}; nunca se sube a GitHub.</li>
-      </ol>
-      <input type="password" id="nbClave" autocomplete="off" placeholder="github_pat_…" value="${web && a.clave ? esc(a.clave) : ''}">
-      <div class="ayuda" id="nbErr" style="color:var(--ac);min-height:18px"></div>
-      <button class="btn" id="nbOk">Probar y guardar</button>
-      <button class="btn2" id="nbCancel">Cancelar</button>`);
-    $('nbCancel').onclick = cerrarModal;
-    $('nbClave').oninput = () => { $('nbErr').textContent = ''; };
-    $('nbOk').onclick = async () => {
-      const clave = ($('nbClave').value || '').trim();
-      if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(clave)) { $('nbErr').textContent = 'Pega la clave completa: empieza por github_pat_'; return; }
-      $('nbOk').textContent = 'Probando…';
-      try { await NB.probarClave(clave); } catch (e) { $('nbOk').textContent = 'Probar y guardar'; $('nbErr').textContent = e.message; return; }
-      if (web) {
-        NB.guardarAjustes({ clave, activo: true, nombre: 'Celular' });
-        try { localStorage.setItem('blModoNube', '1'); localStorage.removeItem('blModoDemo'); } catch (e) { }
-        cerrarModal(); toast('Conectado. Trayendo los datos de la bolirana…', 3000);
-        pintar(); marcarConexion(); sincronizarNube(true);
-      } else {
-        await cmd('nube', { clave, activo: true }); cerrarModal(); toast('Nube activada en la bolirana', 2500);
-      }
-    };
-  }
   // ------------------------------------------------------------ conectar el celular a la bolirana
   function ipGuardada() { try { return localStorage.getItem('blIpMaquina') || ''; } catch (e) { return ''; } }
   function seccionConexion() {
+    if (N && enDemo()) return `<div class="card conecta on"><span class="lb2">Modo demostración</span><span class="t">Una bolirana simulada corre dentro de este celular: su pantalla se ve arriba. Para tirar bolas usa el <b style="color:var(--tx)">tablero de prueba</b> de la pestaña Juego.</span><button class="btn2" data-a="demoPantalla">Pantalla del juego: grande o pequeña</button><button class="btn" data-a="desconectar">Salir y conectar una bolirana de verdad</button></div>`;
     if (N) return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">${conectado ? 'Conectado por ' + (conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') + (conexion.nombre ? ' · ' + esc(conexion.nombre) : '') : 'Sin conexión'}</span><button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button></div>`;
-    if (enNube()) return `<div class="card conecta on"><span class="lb2">Modo nube</span><span class="t">Editas por internet: los cambios llegan a la bolirana en unos minutos. Para jugar en vivo, conéctate a su WiFi.</span><button class="btn2" data-a="salirDemo">Conectar a la bolirana por WiFi</button></div>`;
     if (B.WEB) return `<div class="card conecta on"><span class="lb2">Modo demostración</span><span class="t">Estás probando sin máquina: este control maneja una pantalla abierta en este mismo navegador. Para manejar la bolirana de verdad, conecta el celular a la máquina.</span><button class="btn" data-a="salirDemo">Conectar el celular a la bolirana</button></div>`;
     return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">Conectado a la bolirana en <b>${esc(location.host)}</b></span><button class="btn2" data-a="conectarMaquina">Cómo dejarlo como app en el celular</button></div>`;
   }
@@ -288,7 +216,6 @@
         <div class="ayuda" id="cwErr" style="color:var(--ac);min-height:18px;margin:4px 0 0"></div>
         <button class="btn" data-a="abrirMaquinaIp">Conectar</button></div>
       <p class="ayuda">Cuando se abra, en el iPhone toca <b>Compartir → Agregar a inicio</b>: ese ícono abre directo el control de tu bolirana. En Android puedes instalar la app <b>Bolirana Operador</b>, que también conecta por Bluetooth.</p>
-      <div class="card conecta"><span class="lb2">Por internet</span><span class="t">Desde cualquier lugar, sin estar en el WiFi de la bolirana: edita perfiles, fotos, voces, la liga y el pozo. Se guardan en GitHub y la bolirana los recibe sola en unos minutos. Para jugar en vivo sí hay que estar en su WiFi.</span><button class="btn2" data-a="nubeConfigurar">Conectar por internet (GitHub)</button></div>
       <button class="btn2" data-a="modoDemo" style="margin-top:18px">Probar sin máquina (modo demostración)</button>
       <p class="ayuda" style="text-align:center">La demostración abre la pantalla del juego en este mismo navegador.</p></div>`;
   }
@@ -356,8 +283,24 @@
   // ============================================================ JUEGO
   const TIPOS = [['normal', 'Normal'], ['profesional', 'Profesional'], ['campeonato', 'Campeonato'], ['loteria', 'Lotería'], ['liga', 'Liga'], ['torneo', 'Torneo'], ['desafio', 'Desafío']];
   const DESAFIOS = [['rana3', 'Atina la rana', '3 tiros: gana quien atine más ranas', 'ranas'], ['alto5', 'El más alto', '5 tiros: gana quien sume más puntos', 'puntos'], ['reloj60', 'Contra reloj', '60 segundos para sumar todo lo que pueda', 'puntos']];
+  /** Modo demostración: no hay tablero de verdad, así que las bolas se tiran desde aquí */
+  function tableroDemo(st) {
+    if (!enDemo() || !cfg) return '';
+    if (B.WEB && !pantallaAbierta()) return '';
+    const jugando = (st.pantalla === 'partida' && st.fase === 'jugando' && !st.capa) || (st.pantalla === 'desafio' && !st.capa);
+    const huecos = cfg.tablero.slice().sort((a, b) => b.valor - a.valor);
+    return `<div class="card demo-tab"><span class="lb2">Tablero de prueba · demostración</span>
+      ${jugando ? `<div class="demo-huecos">${huecos.map((h) => `<button class="btn2" data-a="bolaDemo" data-id="${esc(h.id)}">${esc(h.nombre)}<small>${fmt(h.valor)}</small></button>`).join('')}</div>
+      <button class="btn2" data-a="botonDemo" data-v="FIN">Bola perdida (fin de turno)</button>` : '<span class="t">Los huecos aparecen cuando haya una partida en juego.</span>'}
+      <div class="demo-bt"><button class="btn2" data-a="botonDemo" data-v="A">Botón CAMBIAR</button><button class="btn" data-a="botonDemo" data-v="B">Botón ACEPTAR</button></div></div>`;
+  }
   function vJuego() {
-    if (enNube()) return vNubeJuego();
+    const st0 = B.WEB && !pantallaAbierta() ? {} : (estado || {});
+    const v = vJuego0();
+    const enJuego = (st0.pantalla === 'partida' && st0.fase === 'jugando') || st0.pantalla === 'desafio';
+    return enJuego ? tableroDemo(st0) + v : v + tableroDemo(st0);
+  }
+  function vJuego0() {
     const st = B.WEB && !pantallaAbierta() ? {} : (estado || {});
     if (st.capa === 'desafioFin' && st.desafio) return vDesafioFin(st.desafio);
     if (st.pantalla === 'desafio' && st.desafio) return vDesafioVivo(st.desafio);
@@ -699,7 +642,7 @@
       <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)} · Toca una sección para abrirla.</p>
       <h2>Mostrar en la pantalla</h2>
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
-${seccionNube()}${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
+${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
       ${N && N.avisoMostrar ? `<div class="fila"><span class="t">Aviso en la pantalla de bloqueo<small>Quién lanza y botón de siguiente turno sin abrir la app</small></span>${sw(avisoActivo(), 'avisoBloqueo', '')}</div>` : ''}
       <div class="seg"><button data-a="tema" data-v="neon" class="${aj.tema !== 'tv' ? 'on' : ''}">Tema Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Tema Transmisión</button></div>
       <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
@@ -783,16 +726,16 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'ipManual': { const ip = $('ipManual').value.trim(); if (ip) { toast('Conectando…', 10000); N.conectar('wifi', ip); } break; }
       case 'ajBt': N.abrirAjustesBluetooth(); break;
       case 'conectarMaquina': modalConectar(); break;
-      case 'nubeConfigurar': modalNube(); break;
-      case 'nubeAhora': if (B.WEB) sincronizarNube(true); else { cmd('nubeAhora'); toast('Sincronizando la bolirana…'); } break;
-      case 'nubeSalir': if (confirm('¿Salir del modo nube en este celular? Se borra la clave de este celular.')) { NB.guardarAjustes({}); NB.reiniciar(); try { localStorage.removeItem('blModoNube'); } catch (e2) { } pintar(); marcarConexion(); } break;
-      case 'nubeDesactivar': if (confirm('¿Desactivar la nube en la bolirana? Deja de sincronizar con GitHub.')) { cmd('nube', { activo: false }); toast('Nube desactivada'); } break;
       case 'cancelarPrep': cmd('salirPartida'); toast('Cancelado'); break;
       case 'abrirMaquina': irAMaquina(d.ip); break;
       case 'escanearQR': escanearQR(); break;
       case 'abrirMaquinaIp': irAMaquina($('cwIp').value, $('cwErr')); break;
       case 'modoDemo': try { localStorage.setItem('blModoDemo', '1'); } catch (e2) { } pintar(); marcarConexion(); break;
-      case 'salirDemo': try { localStorage.removeItem('blModoDemo'); localStorage.removeItem('blModoNube'); } catch (e2) { } window.scrollTo(0, 0); pintar(); marcarConexion(); break;
+      case 'salirDemo': try { localStorage.removeItem('blModoDemo'); } catch (e2) { } window.scrollTo(0, 0); pintar(); marcarConexion(); break;
+      case 'demoApp': if (N && N.demoIniciar) { toast('Preparando la demostración…', 6000); N.demoIniciar(); } else toast('Esta versión de la app no tiene demostración'); break;
+      case 'demoPantalla': if (N && N.demoPantalla) N.demoPantalla(); break;
+      case 'bolaDemo': cmd('bolaDemo', { id: d.id }); break;
+      case 'botonDemo': cmd('botonDemo', { b: d.v }); break;
       case 'desconectar': N.desconectar(); conectado = false; marcarConexion(); pintar(); break;
       // juego
       case 'tipo': aj.tipoJuego = d.v; guardar(); pintar(); break;

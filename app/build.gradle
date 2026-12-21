@@ -63,6 +63,13 @@ android {
         checkReleaseBuilds false
     }
 
+    // La app del celular también lleva la pantalla del juego y sus sonidos, para el modo demostración
+    sourceSets {
+        control {
+            assets.srcDirs += ['src/maquina/assets']
+        }
+    }
+
     // No comprimir los audios/imágenes del juego
     androidResources {
         noCompress 'mp3', 'm4a', 'ogg', 'wav'

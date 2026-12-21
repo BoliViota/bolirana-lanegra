@@ -24,6 +24,8 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
+import android.view.ViewGroup;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -68,6 +70,12 @@ public class ControlActivity extends Activity {
     private File archivoGrabacion;
     private AvisoPartida aviso;
 
+    // Modo demostración: una bolirana simulada dentro del celular (su servidor + su pantalla)
+    private LinearLayout raiz;
+    private Servidor servidorDemo;
+    private WebView juegoDemo;
+    private boolean demoGrande;
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle b) {
@@ -98,7 +106,11 @@ public class ControlActivity extends Activity {
             evento("aviso", o);
         });
         web.addJavascriptInterface(new Nativo(), "Nativo");
-        setContentView(web);
+        raiz = new LinearLayout(this);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setBackgroundColor(Color.parseColor("#07070D"));
+        raiz.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(raiz);
         web.loadUrl("file:///android_asset/web/panel/index.html");
 
         // Reconexión automática a la última máquina
@@ -115,6 +127,7 @@ public class ControlActivity extends Activity {
     }
 
     private void conectar(String t, String d) {
+        ui.post(this::demoDetener);
         hilos.execute(() -> {
             JSONObject r = new JSONObject();
             try {
@@ -141,6 +154,69 @@ public class ControlActivity extends Activity {
         if (bt != null) { bt.cerrar(); bt = null; }
     }
 
+    // ------------------------------------------------------------------ modo demostración
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void demoIniciar() {
+        cerrarBt();
+        tipo = ""; destino = "";
+        if (servidorDemo == null) {
+            servidorDemo = new Servidor(this, null, true);
+            servidorDemo.iniciar();
+        }
+        if (juegoDemo == null) {
+            juegoDemo = new WebView(this);
+            juegoDemo.setBackgroundColor(Color.BLACK);
+            WebSettings s = juegoDemo.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setMediaPlaybackRequiresUserGesture(false);
+            juegoDemo.setWebViewClient(new WebViewClient());
+            juegoDemo.setWebChromeClient(new WebChromeClient());
+            raiz.addView(juegoDemo, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        demoGrande = false;
+        demoAcomodar();
+        hilos.execute(() -> {
+            JSONObject r = new JSONObject();
+            boolean listo = false;
+            for (int i = 0; i < 20 && !listo; i++) {
+                listo = Red.esMaquina("127.0.0.1", 800);
+                if (!listo) try { Thread.sleep(250); } catch (InterruptedException e) { break; }
+            }
+            try {
+                if (!listo) throw new Exception("No se pudo arrancar la demostración");
+                tipo = "demo"; destino = "127.0.0.1";
+                ui.post(() -> { if (juegoDemo != null) juegoDemo.loadUrl("http://127.0.0.1:" + Servidor.PUERTO + "/juego/"); });
+                r.put("ok", true); r.put("tipo", "demo"); r.put("nombre", "Demostración");
+            } catch (Exception e) {
+                try { r.put("ok", false); r.put("error", e.getMessage()); } catch (Exception ignored) { }
+                ui.post(this::demoDetener);
+            }
+            evento("conexion", r);
+        });
+    }
+
+    /** Pantalla del juego arriba en 16:9, o grande (ocupa casi todo y deja ver el control abajo) */
+    private void demoAcomodar() {
+        if (juegoDemo == null) return;
+        int ancho = getResources().getDisplayMetrics().widthPixels;
+        int alto = getResources().getDisplayMetrics().heightPixels;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) juegoDemo.getLayoutParams();
+        lp.height = demoGrande ? Math.max(ancho * 9 / 16, (int) (alto * 0.62f)) : ancho * 9 / 16;
+        juegoDemo.setLayoutParams(lp);
+    }
+
+    private void demoDetener() {
+        if (juegoDemo != null) {
+            raiz.removeView(juegoDemo);
+            juegoDemo.destroy();
+            juegoDemo = null;
+        }
+        if (servidorDemo != null) { servidorDemo.detener(); servidorDemo = null; }
+        if ("demo".equals(tipo)) { tipo = ""; destino = ""; }
+    }
+
     /** Ejecuta una petición del panel por la conexión activa y devuelve el resultado al JavaScript. */
     private void pedir(String id, String metodo, String ruta, String b64, String tipoCont) {
         hilos.execute(() -> {
@@ -148,7 +224,7 @@ public class ControlActivity extends Activity {
             try {
                 byte[] cuerpo = b64 == null || b64.isEmpty() ? null : Base64.decode(b64, Base64.NO_WRAP);
                 if ("bt".equals(tipo) && bt != null) r = bt.pedir(metodo, ruta, cuerpo, tipoCont);
-                else if ("wifi".equals(tipo)) r = pedirHttp(metodo, ruta, cuerpo, tipoCont);
+                else if ("wifi".equals(tipo) || "demo".equals(tipo)) r = pedirHttp(metodo, ruta, cuerpo, tipoCont);
                 else r = new String[]{"503", "", ""};
             } catch (Exception e) {
                 r = new String[]{"599", "", ""};
@@ -235,8 +311,14 @@ public class ControlActivity extends Activity {
 
         @JavascriptInterface public void conectar(String t, String d) { ControlActivity.this.conectar(t, d); }
 
+        /** Modo demostración: arranca una bolirana simulada dentro del celular y se conecta a ella */
+        @JavascriptInterface public void demoIniciar() { ui.post(ControlActivity.this::demoIniciar); }
+        /** Cambia la pantalla del juego simulado entre pequeña (arriba) y grande */
+        @JavascriptInterface public void demoPantalla() { ui.post(() -> { demoGrande = !demoGrande; demoAcomodar(); }); }
+
         @JavascriptInterface
         public void desconectar() {
+            ui.post(ControlActivity.this::demoDetener);
             cerrarBt(); tipo = ""; destino = "";
             Prefs.de(ControlActivity.this).edit().remove("ultimo").apply();
         }
@@ -400,6 +482,7 @@ public class ControlActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (aviso != null) aviso.cerrar();
+        demoDetener();
         liberar();
         cerrarBt();
         if (actualizador != null) actualizador.cerrar();
