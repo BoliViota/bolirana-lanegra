@@ -53,7 +53,7 @@
       { id: 'j7', nombre: 'Luisfer', av: 7 }
     ],
     ajustes: {
-      tema: 'taberna', idioma: 'es',
+      tema: 'taberna', idioma: 'es', videoIntro: true, videoTransicion: true,
       tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga | torneo | desafio
       desafio: 'alto5',               // rana3 | alto5 | reloj60 (desafíos rápidos)
       desafioTiros: 0,                // 0 = lo del desafío (3 o 5)
@@ -68,7 +68,7 @@
       valoresFondo: [250, 300, 350, 400, 450, 500, 550, 600],   // ruleta de la rana del fondo
       ruletaRanitas: true,
       valoresRuleta: [50, 100, 200, 180, 250, 80, 150, 120],
-      valoresRanitas: [10, 20, 30, 40, 50, 60],
+      valoresRanitas: [200, 220, 240, 260, 280, 300, 320, 340],
       valoresDescuento: [50, 100, 150, 200, 250, 300],
       exactoProfesional: true,
       loteriaValores: [150, 200, 250, 300, 350, 400], premioLoteria: 'gana', bonusLoteria: 500,
@@ -134,6 +134,8 @@
     // La rana del centro vale fijo (solo la rana del fondo tiene ruleta): se aplica una vez a las configuraciones de antes
     // Cuando alguien gana, los demás siguen jugando hasta la meta para definir todos los puestos (se aplica una vez)
     // El tema Taberna (como la portada) queda puesto una vez; después se puede cambiar
+    // Ruleta pequeña de la ranita con los valores de la máquina original (solo si tenía los de antes, sin cambiar)
+    if (r.ajustes.ranitasV !== 1) { if (JSON.stringify(r.ajustes.valoresRanitas) === '[10,20,30,40,50,60]') r.ajustes.valoresRanitas = [200, 220, 240, 260, 280, 300, 320, 340]; r.ajustes.ranitasV = 1; }
     if (r.ajustes.temaV !== 1) { r.ajustes.tema = 'taberna'; r.ajustes.temaV = 1; }
     if (r.ajustes.todosV !== 1) { r.ajustes.terminar = 'todos'; r.ajustes.todosV = 1; }
     if (r.ajustes.ranaFijaV !== 1) { r.ajustes.ruletaBonus = 'nunca'; r.ajustes.ranaFijaV = 1; }
@@ -234,13 +236,13 @@
   var VOZ = {
     es: { cel_rana: '¡Rana! ¡Qué tiro tan bonito!', cel_botella: '¡Botella! ¡Eso es puntería!', cel_ranita: '¡Ranita!', cel_alto: '¡Uy, qué tiro!',
           cel_monona: '¡Moñona! ¡Moñona!', cel_ganador: '¡Tenemos ganador! ¡Felicitaciones, {nombre}!', turno: 'Turno de {nombre}',
-          blanqueo: 'Blanqueo', se_paso: '¡Se pasó!', loteria: '¡Ganó la lotería!', credito: 'Crédito', inicio: '¿Preparados? ¡A jugar!' },
+          blanqueo: 'Blanqueo', se_paso: '¡Se pasó!', loteria: '¡Ganó la lotería!', credito: 'Crédito', inicio: '¿Preparados? ¡A jugar!', perdida: '¡Uy! Casi', gano: '¡Es el ganador!', llego: '¡Llegó a la meta!', empate: '¡Empate! Vamos al desempate', cero: 'Nadie sumó, otra ronda' },
     en: { cel_rana: 'Frog! What a shot!', cel_botella: 'Bottle! Nice aim!', cel_ranita: 'Little frog!', cel_alto: 'Great shot!',
           cel_monona: 'Moñona! Moñona!', cel_ganador: 'We have a winner! Congratulations, {nombre}!', turno: '{nombre}, your turn',
-          blanqueo: 'Blank', se_paso: 'Over the goal!', loteria: 'Lottery won!', credito: 'Credit', inicio: 'Ready? Let\'s play!' },
+          blanqueo: 'Blank', se_paso: 'Over the goal!', loteria: 'Lottery won!', credito: 'Credit', inicio: 'Ready? Let\'s play!', perdida: 'Oops! So close', gano: 'The winner!', llego: 'Reached the goal!', empate: 'It\'s a tie! Tiebreaker', cero: 'Nobody scored, one more round' },
     fr: { cel_rana: 'Grenouille ! Quel tir !', cel_botella: 'Bouteille ! Bien visé !', cel_ranita: 'Petite grenouille !', cel_alto: 'Beau tir !',
           cel_monona: 'Moñona ! Moñona !', cel_ganador: 'Nous avons un gagnant ! Bravo, {nombre} !', turno: 'Au tour de {nombre}',
-          blanqueo: 'Blanc', se_paso: 'Dépassé !', loteria: 'Loterie gagnée !', credito: 'Crédit', inicio: 'Prêts ? On joue !' }
+          blanqueo: 'Blanc', se_paso: 'Dépassé !', loteria: 'Loterie gagnée !', credito: 'Crédit', inicio: 'Prêts ? On joue !', perdida: 'Oh ! Presque', gano: 'Le gagnant !', llego: 'Objectif atteint !', empate: 'Égalité ! Départage', cero: 'Personne n\'a marqué, encore un tour' }
   };
 
   // ------------------------------------------------------------------ biblioteca preestablecida
@@ -334,8 +336,8 @@
     valoresUnicos(cfg).forEach(function (v) {
       L.push({ slot: 'voz_v' + v, grupo: 'voz', etiqueta: v + ' puntos', detalle: cfg.tablero.filter(function (h) { return h.valor === v; }).map(function (h) { return h.nombre; }).join(', ') });
     });
-    [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador'],
-     ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería']]
+    [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador (celebración)'], ['gano', 'Ganó (se dice después del nombre)'], ['llego', 'Llegó a la meta (después del nombre)'],
+     ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['perdida', 'Bola perdida (no le atinó a nada)'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería'], ['empate', 'Empate en el desafío'], ['cero', 'Desafío: nadie sumó']]
       .forEach(function (x) { L.push({ slot: x[0], grupo: 'cel', etiqueta: x[1] }); });
     valoresUnicos(cfg).forEach(function (v) { L.push({ slot: 'cel_v' + v, grupo: 'celv', etiqueta: 'Celebración de ' + v, opcional: true }); });
     L.push({ slot: 'mus_cel', grupo: 'mus', etiqueta: 'Música de celebración', musica: true });

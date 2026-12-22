@@ -69,16 +69,24 @@
   async function recargar() { try { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); } catch (e) { } }
   function aplicarTema() { const t = ['tv', 'neon', 'taberna'].indexOf(cfg.ajustes.tema) >= 0 ? cfg.ajustes.tema : 'taberna'; ['tv', 'neon', 'taberna'].forEach((x) => document.body.classList.toggle('tema-' + x, x === t)); const mc = document.querySelector('meta[name=theme-color]:last-of-type'); if (mc) mc.content = t === 'taberna' ? '#140A04' : '#07070D'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
   function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
+  // Fotos ya traídas de la máquina: se pintan de una vez con su dirección guardada (sin quedar en blanco ni "saltar" al repintar)
+  const fotosListas = {};
   function img(j) {
     const f = B.fotoJugador(cfg, j, '../', true);
-    return f.remota ? `<img data-remota="${esc(f.url)}" alt="" decoding="async">` : `<img src="${esc(f.url)}" alt="" decoding="async" loading="lazy">`;
+    if (!f.remota) return `<img src="${esc(f.url)}" alt="" decoding="async">`;
+    const u = fotosListas[f.url];
+    return u ? `<img data-remota="${esc(f.url)}" data-origen="${esc(f.url)}" src="${esc(u)}" alt="">` : `<img data-remota="${esc(f.url)}" alt="" decoding="async">`;
   }
   function cargarImgs() {
     document.querySelectorAll('img[data-remota]').forEach((el) => {
       const r = el.getAttribute('data-remota');
       if (el.dataset.origen === r) return;
       el.dataset.origen = r;
-      api.medio(r).then((u) => { el.src = u; }).catch(() => { el.dataset.origen = ''; });
+      if (fotosListas[r]) { el.src = fotosListas[r]; return; }
+      api.medio(r).then((u) => {
+        // Se precarga completa antes de mostrarla: aparece de una vez, sin parpadeo
+        const pre = new Image(); pre.onload = pre.onerror = () => { fotosListas[r] = u; document.querySelectorAll('img[data-remota]').forEach((x) => { if (x.getAttribute('data-remota') === r) { x.src = u; x.dataset.origen = r; } }); }; pre.src = u;
+      }).catch(() => { el.dataset.origen = ''; });
     });
   }
   function elegirArchivo(accept, cb, capture) {
@@ -148,7 +156,7 @@
     for (let i = 0; i < b.length; i++) {
       const o = a[i], n = b[i];
       if (!o) { viejo.appendChild(n); continue; }
-      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeType === 1 && o.getAttribute('data-remota') !== n.getAttribute('data-remota') && n.hasAttribute('data-remota') && o.dataset.origen !== n.getAttribute('data-remota'))) { viejo.replaceChild(n, o); continue; }
+      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeType === 1 && o.getAttribute('data-remota') !== n.getAttribute('data-remota') && n.hasAttribute('data-remota') && o.dataset.origen !== n.getAttribute('data-remota') && !fotosListas[n.getAttribute('data-remota')])) { viejo.replaceChild(n, o); continue; }
       if (o.nodeType === 3 || o.nodeType === 8) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; continue; }
       // foto remota ya cargada: se conserva tal cual
       if (o.nodeName === 'IMG' && n.hasAttribute('data-remota') && o.dataset.origen === n.getAttribute('data-remota')) continue;
@@ -366,6 +374,7 @@
         <button class="acc" data-a="c" data-c="callar">${IC.mute}Silenciar</button>
         <button class="acc" data-a="pantallaMenu">${IC.play}Menú en pantalla</button>
       </div>
+      <div class="fila"><span class="t">Pasador automático<small>${cfg.ajustes.cambioAutomatico ? 'Pasa solo al lanzar las ' + st.bolasPorTurno + ' bolas' : 'Manual: se pasa con ACEPTAR o «Fin de turno»'}</small></span><button class="sw${cfg.ajustes.cambioAutomatico ? ' on' : ''}" data-a="pasador" role="switch" aria-checked="${!!cfg.ajustes.cambioAutomatico}" aria-label="Pasador automático"></button></div>
       <button class="btn2 peligro" data-a="terminar">${IC.stop} Terminar la partida</button>`;
   }
   function modalTerminar() {
@@ -813,6 +822,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
         break;
       }
       case 'c': cmd(d.c); break;
+      case 'pasador': cfg.ajustes.cambioAutomatico = !cfg.ajustes.cambioAutomatico; cmd('pasador', { v: cfg.ajustes.cambioAutomatico }); pintar(); break;
       case 'avisoBloqueo': try { localStorage.setItem('avisoBloqueo', avisoActivo() ? '0' : '1'); } catch (e2) { } ultimoAviso = ''; actualizarAviso(); pintar(); break;
       case 'desafioSel': cfg.ajustes.desafio = d.v; guardar(); pintar(); break;
       case 'terminarTorneo': if (await confirmar('¿Abandonar el torneo? Se pierden las llaves.')) cmd('torneoTerminar'); break;

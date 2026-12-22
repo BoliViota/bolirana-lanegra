@@ -69,7 +69,9 @@
     if (h.tipo === 'botella') t.botellas++;
 
     var exacto = st.tipo === 'profesional' && aj.exactoProfesional;
-    if (exacto && c.puntos + valor > meta) {
+    // Si lo que le falta no se puede hacer exacto con los huecos del tablero (ej. faltan 10 y el menor vale 20),
+    // pasarse cuenta como llegar: si no, la partida no terminaría nunca
+    if (exacto && c.puntos + valor > meta && this.alcanzable(meta - c.puntos)) {
       c.puntos = t.ini; t.puntos = 0; t.sePaso = true;
       st.ultimo = { hueco: h.nombre, valor: valor, jugador: this.lanzador().nombre, sePaso: true };
       this.emitir('sepaso', { comp: c, hueco: h });
@@ -82,6 +84,17 @@
     if (h.tipo === 'rana' && aj.ruletaBonus === 'rana') return this.pedirRuleta('bonus', c);
     if (h.tipo === 'ranita' && aj.ruletaRanitas) return this.pedirRuleta('ranitas', c);
     return this.despues(c);
+  };
+
+  /** ¿Se puede sumar exactamente "falta" con los huecos del tablero (cualquier número de bolas)? */
+  Motor.prototype.alcanzable = function (falta) {
+    if (falta <= 0) return true;
+    var vals = {};
+    (this.cfg.tablero || []).forEach(function (h) { var v = Number(h.valor) || 0; if (v > 0 && h.tipo !== 'ruleta' && h.tipo !== 'perdida') vals[v] = 1; });
+    var L = Object.keys(vals).map(Number); if (!L.length) return true;
+    var ok = [true];
+    for (var x = 1; x <= falta; x++) { ok[x] = false; for (var i = 0; i < L.length; i++) if (L[i] <= x && ok[x - L[i]]) { ok[x] = true; break; } }
+    return ok[falta];
   };
 
   Motor.prototype.despues = function (c) {
@@ -111,7 +124,7 @@
       return this.pasar();
     }
     var meta = this.meta();
-    if (st.tipo === 'profesional' && this.aj().exactoProfesional && c.puntos + valor > meta) {
+    if (st.tipo === 'profesional' && this.aj().exactoProfesional && c.puntos + valor > meta && this.alcanzable(meta - c.puntos)) {
       this.emitir('bonusPerdido', { comp: c, valor: valor });
       return this.despues(c);
     }
@@ -147,7 +160,8 @@
       c.puntos += Number(aj.bonusLoteria) || 0;
       if (c.puntos >= this.meta()) return this.gana(c, 'meta');
     }
-    if (t.puntos === 0 && !t.sePaso) {
+    // Blanqueo: lanzó y no sumó nada (pasar el turno sin lanzar ninguna bola no cuenta como blanqueo)
+    if (t.puntos === 0 && !t.sePaso && t.bolas > 0) {
       c.blanqueos++;
       this.emitir('blanqueo', { comp: c, n: c.blanqueos });
       var lim = Math.max(1, Number(aj.limiteBlanqueos) || 3);
@@ -192,23 +206,29 @@
   Motor.prototype.gana = function (c, motivo) {
     var st = this.st;
     if (this.igualaRonda()) {
+      // Todos lanzan el mismo número de turnos: quien llega espera a que cierre la ronda
+      c.esperaGanar = motivo;
       var faltan = st.comps.some(function (x, i) { return i > st.actual && x.puesto == null && !x.esperaGanar; });
       if (faltan) {
-        c.esperaGanar = motivo;
         this.emitir('igualar', { comp: c, motivo: motivo });
         return this.pasar();
       }
+      // Era el último de la ronda: se decide entre todos los que llegaron en esta ronda
+      return this.cerrarRonda() || { ganador: this.ganar(c, motivo) };
     }
     return { ganador: this.ganar(c, motivo) };
   };
-  /** Solo en las partidas que terminan con el primer ganador */
+  /**
+   * Ronda pareja: en todos los tipos de partida (normal, profesional, lotería, campeonato, liga, torneo),
+   * quien llega a la meta espera a que los que faltan en la ronda lancen. Se puede apagar en los ajustes.
+   */
   Motor.prototype.igualaRonda = function () {
-    var st = this.st, aj = this.aj();
-    if (aj.igualarRonda === false) return false;
-    if (st.tipo === 'campeonato' || st.tipo === 'liga' || st.tipo === 'torneo') return false;
-    return aj.terminar !== 'todos';
+    return this.aj().igualarRonda !== false;
   };
-  /** Al cerrar la ronda: gana el que esperaba (si son varios, la moñona primero y luego más puntos) */
+  /**
+   * Al cerrar la ronda: los que llegaron en esta ronda toman puesto, en este orden:
+   * moñona/lotería primero, luego más puntos. Si la partida termina con el primero, solo cuenta el primero.
+   */
   Motor.prototype.cerrarRonda = function () {
     var st = this.st;
     var esperan = st.comps.filter(function (x) { return x.esperaGanar && x.puesto == null; });
@@ -217,7 +237,15 @@
     esperan.sort(function (a, b) { return (peso(b) - peso(a)) || (b.puntos - a.puntos); });
     var g = esperan[0], motivo = g.esperaGanar;
     st.comps.forEach(function (x) { delete x.esperaGanar; });
-    return { ganador: this.ganar(g, motivo) };
+    if (esperan.length === 1) return { ganador: this.ganar(g, motivo) };
+    // Varios llegaron en la misma ronda: el primero y, si la partida sigue, los demás en los puestos siguientes
+    var otros = [];
+    st.puestos++; g.puesto = st.puestos;
+    for (var k = 1; k < esperan.length && !this.debeTerminar(); k++) { st.puestos++; esperan[k].puesto = st.puestos; otros.push(esperan[k]); }
+    var fin = this.debeTerminar();
+    this.emitir('ganador', { comp: g, puesto: g.puesto, motivo: motivo, fin: fin, otros: otros.map(function (x) { return { nombre: x.nombre, puesto: x.puesto }; }) });
+    if (fin) this.terminar(); else st.esperaContinuar = true;
+    return { ganador: g };
   };
 
   Motor.prototype.ganar = function (c, motivo) {
@@ -289,9 +317,15 @@
   Motor.armar = function (cfg, orden) {
     var aj = cfg.ajustes;
     var n = Math.max(1, Math.min(Number(aj.nJugadores) || 2, Number(aj.maxJugadores) || 99));
-    var roster = cfg.jugadores.slice(0, n);
-    for (var i = roster.length; i < n; i++) roster.push({ id: 'auto' + (i + 1), nombre: 'Jugador ' + (i + 1), av: (i % 19) + 1 });
-    if (orden) roster = orden.map(function (id) { return roster.filter(function (j) { return j.id === id; })[0]; }).filter(Boolean);
+    var roster;
+    if (orden && orden.length) {
+      // Jugadores elegidos (de todos los creados), en el orden de salida
+      roster = orden.map(function (id) { return cfg.jugadores.filter(function (j) { return j.id === id; })[0]; }).filter(Boolean);
+    }
+    if (!roster || !roster.length) {
+      roster = cfg.jugadores.slice(0, n);
+      for (var i = roster.length; i < n; i++) roster.push({ id: 'auto' + (i + 1), nombre: 'Jugador ' + (i + 1), av: (i % 19) + 1 });
+    }
     if (!aj.equipos) {
       return roster.map(function (j) { return { id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }; });
     }

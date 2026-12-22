@@ -164,7 +164,9 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 
 /* ---------- capas ---------- */
 .capa { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 30; }
-.capa.velo { background: rgba(0,0,0,.9); }
+/* Pantallas encima de la partida (ganador, meta, menú, ruleta): fondo propio del tema, nada de lo de atrás se transparenta */
+.capa.velo { background: radial-gradient(ellipse at 50% 30%, var(--s2), var(--bg) 70%); }
+.tema-taberna .capa.velo { background: linear-gradient(rgba(14,7,2,.55), rgba(14,7,2,.75)), #140A04 url(../img/fondo-taberna.jpg) center / cover; }
 /* ---- Anuncios de cada bola: A cartel · B franja · C en la tarjeta (se turnan). Siempre sobre fondo propio: nada se pisa */
 #c-tiro { z-index: 45; pointer-events: none; }
 #c-tiro.ver { animation: anVelo 2s ease forwards; }
@@ -276,16 +278,23 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 
 /* ---------- Desafíos rápidos ---------- */
 .ds { position: absolute; left: 64px; right: 64px; top: 144px; bottom: 76px; display: flex; gap: 40px; }
-.ds-act { flex: 1; min-width: 0; justify-content: center; padding: 24px 40px; overflow: hidden; }
+.ds-act { flex: 1; min-width: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ds-foto { height: 430px; flex: none; }
+.ds-foto .tag { position: absolute; top: 22px; z-index: 2; }
+.ds-tag1 { left: 24px; } .ds-tag2 { right: 24px; }
+.ds-cu { flex: 1; min-height: 0; padding: 18px 40px 24px; display: flex; flex-direction: column; justify-content: center; }
+.ds-nom { font-size: 84px; margin: 0 0 6px; max-width: 100%; }
+.ds-val { font-size: 130px; line-height: 1; } .ds-val2 { font-size: 80px; line-height: 1; }
 .ds-lado { width: 600px; flex: none; min-height: 0; }
-.ds-tiros { gap: 22px; margin-top: 30px; }
-.ds-t { width: 150px; height: 104px; border-radius: 14px; border: 2px dashed var(--ln); display: flex; align-items: center; justify-content: center; font-family: var(--fd); font-size: 46px; }
-.ds-t.hecho { border-style: solid; border-color: var(--ac2); background: rgba(45,226,230,.1); }
-.ds-reloj { font-size: 170px; line-height: 1; }
+.ds-tiros { gap: 16px; margin-top: 16px; flex-wrap: wrap; }
+.ds-t { width: 120px; height: 84px; border-radius: 14px; border: 2px dashed var(--ln); display: flex; align-items: center; justify-content: center; font-family: var(--fd); font-size: 38px; }
+.ds-t.hecho { border-style: solid; border-color: var(--ac2); background: var(--s2); color: var(--nu); }
+.ds-reloj { font-size: 130px; line-height: 1; }
 .ds-reloj.poco { color: var(--ac); animation: latido 1s infinite; }
 @keyframes latido { 50% { transform: scale(1.08); } }
 .ds-fila { gap: 0; padding: 10px 10px; border-radius: 12px; font-size: 34px; min-width: 0; }
-.ds-fila.on { background: rgba(255,45,120,.14); }
+.ds-fila.on { background: var(--s2); box-shadow: inset 0 0 0 2px var(--ac); }
+.ds-fila.fuera { opacity: .55; }
 
 /* QR para conectar el celular */
 #p-inicio .conex { gap: 24px; }
@@ -350,7 +359,7 @@ body.en-inicio #aviso { bottom: auto; top: 132px; left: 64px; transform: none; m
 /* ------------------------------------------------------------ pantalla de inicio: taberna */
 body.en-inicio #cab { display: none; }
 #p-inicio.taberna { position: absolute; inset: 0; overflow: hidden; color: #fff7e6; }
-#p-inicio .ti-fondo { position: absolute; inset: 0; background: #120a05 url(../img/fondo-intro.jpg) center / cover no-repeat; transform-origin: 50% 38%; animation: tiZoom 18s ease-in-out infinite alternate; }
+#p-inicio .ti-fondo { position: absolute; inset: 0; background: #120a05 url(../img/fondo-inicio.jpg) center / cover no-repeat; transform-origin: 50% 38%; animation: tiZoom 18s ease-in-out infinite alternate; }
 #p-inicio .ti-sombra { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18,8,2,0) 58%, rgba(18,8,2,.78) 82%, rgba(14,6,1,.95) 100%); }
 @keyframes tiZoom { from { transform: scale(1); } to { transform: scale(1.045); } }
 #p-inicio .ti-led { position: absolute; left: 818px; top: 176px; width: 284px; height: 152px; border-radius: 9px; background-color: #0b0f1e; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.4px); background-size: 6px 6px; box-shadow: inset 0 0 18px rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -432,3 +441,176 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 .tema-taberna #p-inicio .cta { animation: latido 1.6s infinite; }
 @media (prefers-reduced-motion: reduce) { .tema-taberna #p-inicio .cta { animation: none; } }
 .lista .cabl { order: -1; }
+
+/* ---- ¿Quiénes juegan? (elegir de los jugadores creados) */
+.cuerpo.el { display: grid; grid-template-columns: 1fr 420px; grid-gap: 40px; }
+.el-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(3, 226px); gap: 18px; }
+.el-c { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px 12px; min-width: 0; text-align: center; }
+.el-av { width: 120px; height: 120px; border: 4px solid var(--ln); flex: none; }
+.el-c.elegido .el-av { border-color: var(--nu); box-shadow: 0 0 0 4px rgba(255,210,63,.25), 0 0 26px rgba(255,190,40,.45); }
+.el-pos { position: absolute; top: 12px; right: 14px; min-width: 52px; padding: 4px 10px; border-radius: 999px; background: var(--nu); color: #2a1300; font-family: var(--fd); font-size: 22px; text-align: center; }
+.el-nom { display: block; max-width: 100%; margin-top: 12px; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.el-sub { font-size: 16px; margin-top: 4px; white-space: nowrap; }
+.el-nuevo { border-style: dashed; }
+.el-mas { width: 120px; height: 120px; border-radius: 50%; border: 4px dashed var(--ln); display: flex; align-items: center; justify-content: center; font-size: 80px; line-height: 1; color: var(--mu); }
+.el-lado { padding: 24px 26px; min-height: 0; }
+.el-lista { flex: 1; min-height: 0; overflow: hidden; margin-top: 10px; }
+.el-fila { height: 56px; font-size: 24px; font-weight: 700; min-width: 0; }
+.el-fila .corta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.el-emp { font-size: 32px; padding: 22px; margin-top: 16px; flex: none; }
+.el-emp.foco { outline: 4px solid var(--tx); outline-offset: 4px; }
+.el-emp.apagado { opacity: .45; }
+
+/* ---- Los que ya ganaron su puesto: aro dorado y medalla con el puesto (★ si llegó y espera que cierre la ronda) */
+.fj .av { position: relative; overflow: visible; }
+.fj .av img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: var(--av); }
+.fj.gano .av, .fj.enmeta .av { box-shadow: 0 0 0 4px #FFD23F, 0 0 22px rgba(255,200,40,.75); }
+.fj.gano { border-color: rgba(255,210,63,.75) !important; }
+.fj.gano .nm { color: #FFD23F; }
+.medalla { position: absolute; right: -10px; bottom: -6px; min-width: 40px; height: 40px; padding: 0 6px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, #FFE58A, #F7B21B 55%, #D97A06); color: #3A1700; font-family: var(--fd); font-size: 19px; font-weight: 700; box-shadow: 0 2px 6px rgba(0,0,0,.5); z-index: 2; }
+.tj.gano .foto { box-shadow: inset 0 0 0 5px #FFD23F; }
+.podio.con-resto .pd { width: 320px; }
+.gn-resto { padding: 18px 22px; display: flex; flex-direction: column; }
+.gn-cols { display: grid; gap: 10px 22px; margin-top: 14px; }
+.gn-fila { min-width: 0; font-weight: 700; }
+.gn-fila .corta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gn-fila.perdio { opacity: .7; }
+.ds-t.fallo { border-style: solid; opacity: .5; color: var(--mu); }
+
+/* ---- Etiquetas de puesto (como la máquina original): Ganador, Subcampeón, Tercero, Acabó */
+.pz { display: inline-flex; align-items: center; justify-content: center; padding: 6px 18px; border-radius: 10px; font-family: var(--fd); font-size: 22px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; flex: none; text-transform: uppercase; text-shadow: 0 1px 0 rgba(0,0,0,.35); }
+.pz-1 { background: linear-gradient(180deg, #FFF3B0, #F7C531 45%, #C98A0B); color: #3A1A00; text-shadow: none; box-shadow: 0 0 18px rgba(255,200,40,.55); }
+.pz-2 { background: linear-gradient(180deg, #4FC3FF, #0A63C9); color: #fff; }
+.pz-3 { background: linear-gradient(180deg, #A35BFF, #5A16D6); color: #fff; }
+.pz-n { background: var(--s2); color: var(--tx); border: 1px solid var(--ln); }
+.pz-acabo { background: linear-gradient(180deg, #F4F4F4, #A9A9A9 55%, #6E6E6E); color: #262626; text-shadow: none; }
+.pz-mini { font-size: 15px; padding: 3px 10px; margin-left: 8px; }
+.fj .pzf { font-size: 17px; padding: 4px 12px; margin: 0 14px; }
+.podio .pd .pz { font-size: 26px; }
+.tj .tag.puesto.pz-1, .tj .tag.puesto.pz-2, .tj .tag.puesto.pz-3, .tj .tag.puesto.pz-acabo { font-size: 22px; }
+
+/* ---- Caja "Lanzando": esferas del turno y puntos del turno en curso */
+.lanza-caja { display: inline-flex; align-items: center; gap: 22px; padding: 10px 14px 10px 22px; border-radius: 999px; background: rgba(0,0,0,.45); border: 3px solid var(--nu); box-shadow: 0 0 18px rgba(255,200,60,.25); }
+.lanza-caja .esf i { width: 30px; height: 30px; margin-right: 8px; }
+.lanza-caja .esf i:last-child { margin-right: 0; }
+.lanza-caja .esf i.usada { opacity: .16; }
+.lanza-caja .tur { display: inline-flex; align-items: center; gap: 12px; padding: 6px 20px; border-radius: 999px; background: var(--s1); border: 2px solid var(--nu); }
+.lanza-caja .tur .lb { font-size: 16px; }
+.lanza-caja .tur .num { font-size: 40px; line-height: 1; color: var(--nu); }
+
+/* ---- EXTRA BONUS (moñona o lotería que dan puntos de premio) */
+.an-a.an-bonus { background: radial-gradient(circle at 50% 45%, #B5179E 0%, #5B0F7A 55%, #2A0638 100%); border-color: #FFD23F; }
+.an-bonus .an-rayos { position: absolute; inset: -40%; background: repeating-conic-gradient(rgba(255,255,255,.10) 0 8deg, transparent 8deg 20deg); animation: anRayos 6s linear infinite; pointer-events: none; }
+@keyframes anRayos { to { transform: rotate(360deg); } }
+.an-bonus .an-estrellas { position: relative; display: block; color: #FFC21A; font-size: 34px; letter-spacing: .3em; text-shadow: 0 0 12px rgba(255,190,30,.9); }
+.an-bonus .an-et { position: relative; font-family: 'Bungee', var(--fd); color: #FFFFFF; text-transform: uppercase; text-shadow: 0 6px 0 #6B0F86, 0 0 30px rgba(255,120,220,.6); }
+.an-bonus .an-va { position: relative; color: #FFD23F; text-shadow: 0 0 24px rgba(255,200,40,.9); }
+.an-bonus .an-quien, .an-bonus .an-sub { position: relative; }
+@media (prefers-reduced-motion: reduce) { .an-bonus .an-rayos { animation: none; } }
+
+/* ---- Flecha de cambio de jugador */
+#c-turno .ct-flecha { width: 220px; height: 220px; margin-right: 20px; flex: none; overflow: visible; }
+#c-turno .ct-arco { fill: none; stroke: var(--ac2); stroke-width: 22; stroke-linecap: round; stroke-dasharray: 260; stroke-dashoffset: 260; filter: drop-shadow(0 0 10px var(--ac2)); }
+#c-turno .ct-punta { fill: var(--ac2); opacity: 0; filter: drop-shadow(0 0 10px var(--ac2)); }
+#c-turno.on .ct-arco { animation: ctArco .55s .05s ease-out forwards; }
+#c-turno.on .ct-punta { animation: ctPunta .2s .5s ease-out forwards; }
+@keyframes ctArco { to { stroke-dashoffset: 0; } }
+@keyframes ctPunta { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #c-turno .ct-arco { stroke-dashoffset: 0; animation: none !important; } #c-turno .ct-punta { opacity: 1; animation: none !important; } }
+.barra-inf > .lb:first-child, .barra-inf > #esf, .barra-inf > #esf + .hl { display: none; }
+/* Puntos del turno en curso, grandes (se leen de lejos) */
+.tj .pie2 { flex-wrap: wrap; gap: 10px 16px; }
+.tj .lanza-caja { order: -1; width: 100%; justify-content: space-between; padding: 10px 12px 10px 26px; }
+.tj .lanza-caja .esf i { width: 38px; height: 38px; margin-right: 10px; }
+.tj .lanza-caja .tur { padding: 4px 26px 4px 22px; gap: 16px; }
+.tj .lanza-caja .tur .lb { font-size: 20px; }
+.tj .lanza-caja .tur .num { font-size: 76px; line-height: 1; }
+/* Los blanqueos van al lado del puntaje (la fila de abajo es para la caja "Lanzando") */
+.tj .cu { position: relative; }
+.tj .pie2 .blq { position: absolute; right: 36px; top: 128px; font-size: 22px; }
+/* Dos jugadores: la foto cede un poco de alto para que la caja "Lanzando" quepa entera */
+.duo .tj .foto { height: 340px; }
+.duo .tj .pts { font-size: 150px; }
+.duo .tj .pie2 .blq { top: 116px; }
+
+/* ---- Videos a pantalla completa (bienvenida y transición) */
+.vid { position: absolute; inset: 0; z-index: 200; background: #000; opacity: 1; transition: opacity .25s; }
+.vid.sale { opacity: 0; }
+.vid video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+.vid-saltar { position: absolute; right: 40px; bottom: 34px; padding: 10px 20px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff4e0; font-size: 20px; font-weight: 700; opacity: .75; }
+.vid-saltar b { font-family: var(--fd); color: #ffd23f; margin-right: 8px; font-weight: 400; }
+
+/* ============ INICIO: entrada después del video y animación de espera ============ */
+.ti-vida { position: absolute; inset: 0; pointer-events: none; transform-origin: 50% 38%; animation: tiZoom 18s ease-in-out infinite alternate; }
+/* Bombillos que titilan */
+.ti-foco { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: radial-gradient(circle, rgba(255,226,160,.85), rgba(255,180,70,.22) 38%, transparent 70%); mix-blend-mode: screen; animation: tiFoco 3.2s ease-in-out infinite; }
+@keyframes tiFoco { 0%,100% { opacity: .25; } 45% { opacity: .85; } 50% { opacity: .35; } 55% { opacity: .8; } }
+/* Avisos de neón que respiran */
+.ti-neon { position: absolute; width: 230px; height: 260px; margin: -130px 0 0 -115px; border-radius: 50%; background: radial-gradient(ellipse, rgba(140,210,255,.5), rgba(255,210,90,.2) 45%, transparent 70%); mix-blend-mode: screen; animation: tiNeon 4.6s ease-in-out infinite; }
+@keyframes tiNeon { 0%,100% { opacity: .25; } 50% { opacity: .75; } 52% { opacity: .2; } 54% { opacity: .7; } }
+/* Brillo que cruza el letrero dorado cada pocos segundos */
+.ti-brillo { position: absolute; left: 470px; top: 360px; width: 980px; height: 340px; overflow: hidden; -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); }
+.ti-brillo i { position: absolute; top: -30%; left: -25%; width: 150px; height: 160%; background: linear-gradient(90deg, transparent, rgba(255,250,225,.7), transparent); transform: skewX(-22deg); mix-blend-mode: screen; animation: tiBarre 7s ease-in-out infinite; }
+@keyframes tiBarre { 0%, 72% { left: -25%; } 90%, 100% { left: 115%; } }
+/* Chispas doradas que suben de la boca de la rana */
+.ti-chispas i { position: absolute; top: 790px; width: 5px; height: 5px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 8px 3px rgba(255,200,60,.85); opacity: 0; animation: tiChispa 3.1s ease-out infinite; }
+@keyframes tiChispa { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 8% { opacity: 1; } 45% { opacity: 0; transform: translate(18px, -120px) scale(1); } 100% { opacity: 0; transform: translate(18px, -120px); } }
+/* Confeti tricolor que cae despacio */
+.ti-confeti i { position: absolute; top: -30px; width: 12px; height: 18px; border-radius: 2px; opacity: .85; animation: tiCae 10s linear infinite; }
+@keyframes tiCae { 0% { transform: translate(0, -40px) rotate(0); } 100% { transform: translate(60px, 1140px) rotate(720deg); } }
+
+/* Entrada: cada pieza aparece sobre el último cuadro del video */
+#p-inicio.entra .ti-sombra { animation: tiAparece .9s ease-out both; }
+#p-inicio.entra .ti-vida { opacity: 0; animation: tiAparece 1.2s .2s ease-out forwards, tiZoom 18s 1.4s ease-in-out infinite alternate; }
+#p-inicio.entra .ti-led { animation: tiLedOn 1s .15s steps(1) both; }
+@keyframes tiLedOn { 0% { opacity: 0; } 15% { opacity: 1; } 25% { opacity: .2; } 40% { opacity: 1; } 50% { opacity: .4; } 60%, 100% { opacity: 1; } }
+#p-inicio.entra .ti-modo { animation: tiBaja .6s .5s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes tiBaja { from { opacity: 0; translate: 0 -60px; } to { opacity: 1; translate: 0 0; } }
+#p-inicio.entra .ti-qr { animation: tiIzq .7s .7s cubic-bezier(.2,1.2,.4,1) both; }
+@keyframes tiIzq { from { opacity: 0; translate: -620px 0; } to { opacity: 1; translate: 0 0; } }
+#p-inicio.entra .ti-modos span { animation: tiDer .5s cubic-bezier(.2,1.3,.4,1) both; }
+#p-inicio.entra .ti-modos span:nth-child(1) { animation-delay: .9s; } #p-inicio.entra .ti-modos span:nth-child(2) { animation-delay: .97s; } #p-inicio.entra .ti-modos span:nth-child(3) { animation-delay: 1.04s; } #p-inicio.entra .ti-modos span:nth-child(4) { animation-delay: 1.11s; } #p-inicio.entra .ti-modos span:nth-child(5) { animation-delay: 1.18s; } #p-inicio.entra .ti-modos span:nth-child(6) { animation-delay: 1.25s; } #p-inicio.entra .ti-modos span:nth-child(7) { animation-delay: 1.32s; }
+@keyframes tiDer { from { opacity: 0; translate: 120px 0; } to { opacity: 1; translate: 0 0; } }
+#p-inicio.entra .ti-cta { animation: tiSube .8s 1.2s cubic-bezier(.2,1.5,.4,1) both, tiLatido 1.8s 2s ease-in-out infinite; }
+@keyframes tiSube { from { opacity: 0; translate: 0 160px; scale: .7; } to { opacity: 1; translate: 0 0; scale: 1; } }
+@media (prefers-reduced-motion: reduce) { .ti-vida, .ti-vida *, #p-inicio.entra * { animation: none !important; } .ti-vida { opacity: 1 !important; } }
+@keyframes tiAparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- Transición al empezar partida: bolas transparentes encima de todo */
+.alfa { position: absolute; inset: 0; z-index: 190; pointer-events: none; }
+.alfa video { width: 100%; height: 100%; object-fit: cover; display: block; background: transparent; }
+
+/* ---- La partida se arma por partes (body.construye) */
+body.construye #cab { animation: cBaja .55s .05s cubic-bezier(.2,1.2,.4,1) both; }
+@keyframes cBaja { from { opacity: 0; translate: 0 -120px; } to { opacity: 1; translate: 0 0; } }
+body.construye .grupo > .f > .tj, body.construye .duo > .tj:first-child { animation: cIzq .7s .15s cubic-bezier(.2,1.15,.35,1) both; }
+body.construye .duo > .tj:nth-child(2) { animation: cDer .7s .3s cubic-bezier(.2,1.15,.35,1) both; }
+@keyframes cIzq { from { opacity: 0; translate: -700px 0; rotate: -4deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }
+@keyframes cDer { from { opacity: 0; translate: 700px 0; rotate: 4deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }
+body.construye .tj .foto { animation: cFoto .8s .45s cubic-bezier(.3,.9,.3,1) both; }
+@keyframes cFoto { from { clip-path: inset(100% 0 0 0); filter: brightness(2); } 60% { filter: brightness(1.3); } to { clip-path: inset(0 0 0 0); filter: none; } }
+body.construye .tj .badge { animation: cPop .45s 1.05s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes cPop { from { opacity: 0; scale: .3; } to { opacity: 1; scale: 1; } }
+body.construye .tj .nom { animation: cSube .5s .75s cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .tj .faltan, body.construye .tj .miembro { animation: cAparece .5s 1s ease-out both; }
+body.construye .tj .pts { animation: cPop .5s .9s cubic-bezier(.2,1.5,.4,1) both; }
+body.construye .tj .bar i { animation: cBarra .7s 1.05s ease-out both; }
+@keyframes cBarra { from { scale: 0 1; } to { scale: 1 1; } }
+body.construye .tj .bar i { transform-origin: left; }
+body.construye .tj .lanza-caja { animation: cSube .55s 1.15s cubic-bezier(.2,1.3,.4,1) both; }
+body.construye .tj .lanza-caja .esf i { animation: cPop .35s cubic-bezier(.2,1.8,.4,1) both; }
+body.construye .tj .lanza-caja .esf i:nth-child(1) { animation-delay: 1.35s; } body.construye .tj .lanza-caja .esf i:nth-child(2) { animation-delay: 1.43s; } body.construye .tj .lanza-caja .esf i:nth-child(3) { animation-delay: 1.51s; } body.construye .tj .lanza-caja .esf i:nth-child(4) { animation-delay: 1.59s; } body.construye .tj .lanza-caja .esf i:nth-child(5) { animation-delay: 1.67s; } body.construye .tj .lanza-caja .esf i:nth-child(6) { animation-delay: 1.75s; }
+body.construye .tj .blq { animation: cAparece .5s 1.3s ease-out both; }
+@keyframes cSube { from { opacity: 0; translate: 0 50px; } to { opacity: 1; translate: 0 0; } }
+@keyframes cAparece { from { opacity: 0; } to { opacity: 1; } }
+body.construye .lista .cabl { animation: cAparece .4s .35s ease-out both; }
+body.construye .lista .fj { animation: cFila .5s cubic-bezier(.2,1.25,.4,1) both; }
+@keyframes cFila { from { opacity: 0; translate: 260px 0; } to { opacity: 1; translate: 0 0; } }
+body.construye .lista .fj:nth-of-type(1) { animation-delay: .45s; } body.construye .lista .fj:nth-of-type(2) { animation-delay: .53s; } body.construye .lista .fj:nth-of-type(3) { animation-delay: .61s; } body.construye .lista .fj:nth-of-type(4) { animation-delay: .69s; } body.construye .lista .fj:nth-of-type(5) { animation-delay: .77s; } body.construye .lista .fj:nth-of-type(6) { animation-delay: .85s; } body.construye .lista .fj:nth-of-type(7) { animation-delay: .93s; } body.construye .lista .fj:nth-of-type(8) { animation-delay: 1.01s; } body.construye .lista .fj:nth-of-type(n+9) { animation-delay: 1.09s; }
+body.construye #pie, body.construye .barra-inf { animation: cAparece .5s 1.5s ease-out both; }
+/* Desafío */
+body.construye .ds-act { animation: cIzq .7s .15s cubic-bezier(.2,1.15,.35,1) both; }
+body.construye .ds-lado { animation: cDer .7s .3s cubic-bezier(.2,1.15,.35,1) both; }
+body.construye .ds-foto { animation: cFoto .8s .45s cubic-bezier(.3,.9,.3,1) both; }
+@media (prefers-reduced-motion: reduce) { body.construye * { animation: none !important; } }

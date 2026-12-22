@@ -346,6 +346,22 @@
   /** Lo importante (moñona, se pasó, blanqueo, lotería) suena en el momento: corta lo que venía sonando */
   function ahora(tarea) { cortar(); var g = generacion; encolar(function (n) { if (g === generacion) return tarea(n); }); }
 
+  /** "Wah wah": tres notas que bajan (se oye al instante, sin archivos) */
+  function trompetaTriste() {
+    var c = audioCtx(); if (!c) return Promise.resolve();
+    var t = c.currentTime + 0.02, vol = Math.max(0.05, volVoz()) * 0.35;
+    [[392, 0.22], [370, 0.22], [349, 0.55]].forEach(function (n, i) {
+      var o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+      o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 1400;
+      var ini = t + i * 0.26;
+      o.frequency.setValueAtTime(n[0], ini);
+      if (i === 2) { o.frequency.linearRampToValueAtTime(n[0] * 0.94, ini + n[1]); }
+      g.gain.setValueAtTime(0, ini); g.gain.linearRampToValueAtTime(vol, ini + 0.03); g.gain.setValueAtTime(vol, ini + n[1] - 0.06); g.gain.linearRampToValueAtTime(0, ini + n[1]);
+      o.connect(f); f.connect(g); g.connect(c.destination); o.start(ini); o.stop(ini + n[1] + 0.05);
+    });
+    return esperar(1150);
+  }
+
   var Sonido = {
     configurar: function (c) { cfg = c; precargar(); },
     precargar: precargar,
@@ -430,11 +446,30 @@
       ahora(function () { return celebrar('cel_monona', { nombre: jugador.nombre }, 'mus_cel', 'cel', 2500); });
     },
 
-    ganador: function (jugador) {
+    /**
+     * Ganador: primero QUIÉN (su nombre grabado; si no, el audio "Jugador N" de la biblioteca; si no, voz),
+     * luego QUÉ ("¡Es el ganador!" grabado en "Ganó", o voz) y al final la celebración con música.
+     * info: { n: número del jugador en la partida, puesto, frase: 'meta' cuando llegó y espera que cierre la ronda }
+     */
+    ganador: function (jugador, info) {
+      info = info || {};
       Sonido.detenerTodo();
       var g = generacion;
       encolar(function () {
-        return esperar(400).then(function () { if (g === generacion) return celebrar('cel_ganador', { nombre: jugador.nombre }, 'mus_ganador', 'ganador', 6000); });
+        if (!jugador) return;
+        var vale = function () { return g === generacion; };
+        var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id), n = Number(info.n) || 0;
+        var quien = nombre && fuente() !== 'sintetica' ? clip(nombre, volVoz(), 6000)
+          : (n >= 1 && n <= 16 && fuente() !== 'sintetica' && B.clipBiblioteca('jugadores_' + n) ? clip(B.urlBiblioteca('jugadores_' + n), volVoz(), 8000)
+          : tts(jugador.nombre, 1.1, 1, volVoz()));
+        return esperar(300).then(function () { return quien; }).then(function () {
+          if (!vale()) return;
+          var slot = info.frase === 'meta' ? 'llego' : 'gano';
+          var r = resolver(slot, { nombre: jugador.nombre });
+          if (r) return clip(r.url, volVoz(), 8000);
+          var t = info.frase === 'meta' ? '¡Llegó a la meta!' : (!info.puesto || info.puesto === 1) ? '¡Es el ganador!' : 'Queda en el puesto ' + info.puesto;
+          return tts(t, 1.15, 1.05, volVoz());
+        }).then(function () { if (vale()) return celebrar('cel_ganador', { nombre: jugador.nombre }, 'mus_ganador', 'ganador', 6000); });
       });
     },
 
@@ -470,6 +505,18 @@
       ahora(function () {
         if (musicaExtra) return celebrar(slot, vars, 'mus_cel', 'cel', 2200);
         return voz(slot, vars, slot === 'blanqueo' ? 'cel' : 'base');
+      });
+    },
+    /**
+     * Bola perdida (no le atinó a nada): la grabación o voz asignada a "Bola perdida";
+     * si no hay ninguna, un "uy" corto de trompeta triste para que nunca quede en silencio.
+     */
+    perdida: function (jugador) {
+      ahora(function () {
+        var r = resolver('perdida', { nombre: jugador ? jugador.nombre : '' });
+        if (r) return clip(r.url, volVoz(), 6000);
+        if (fuente() === 'sintetica') return tts(txt('perdida', {}), 0.9, 1, volVoz());
+        return trompetaTriste();
       });
     },
     /** Sonido corto inmediato (crédito, menú) sin hacer cola */
