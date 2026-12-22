@@ -806,7 +806,7 @@
 
   // ============================================================ TECLAS
   var NAV = { DPAD_UP: 'ARRIBA', DPAD_DOWN: 'ABAJO', DPAD_LEFT: 'IZQ', DPAD_RIGHT: 'DER', ENTER: 'START', DPAD_CENTER: 'START', NUMPAD_ENTER: 'START', BUTTON_A: 'START', BUTTON_START: 'START', ESCAPE: 'ATRAS', BACK: 'ATRAS', BUTTON_B: 'ATRAS', TAB: 'A', SPACE: 'B' };
-  var buf = [], bufT = null, aprendiendo = null;
+  var buf = [], bufT = null, aprendiendo = null, aprAcum = null;
   // ------------------------------------------------------------ teclas de la máquina
   // Cada hueco puede mandar varias teclas casi al mismo tiempo (ej. L+Z+T). Se juntan las que llegan juntas,
   // se ordenan y se comparan con lo calibrado. Así "L+Z+T" (rana) y "L+Z+K" (botella) nunca se confunden.
@@ -822,10 +822,29 @@
     Sonido.desbloquear();
     if (botonFisico(nombre, true)) return;
     if (buf.indexOf(nombre) < 0) buf.push(nombre);
+    var vivo = $('aprTecla'); if (vivo && aprendiendo) vivo.textContent = 'Teclas recibidas: ' + buf.map(function (k) { return k.replace('KEYCODE_', ''); }).join(' + ');
     if (!usaCombos()) { resolverTeclas(); return; }
     if (buf.length === 1) bufIni = Date.now();
     clearTimeout(bufT);
-    bufT = setTimeout(resolverTeclas, Date.now() - bufIni > MAX_COMBO_MS ? 0 : JUNTAS_MS);
+    bufT = setTimeout(resolverTeclas, esperaCombo());
+  }
+  /**
+   * Cuánto esperar la siguiente tecla. La máquina manda primero L y Z (iguales en todos los huecos) y la letra del hueco
+   * (D, K, T…) puede llegar un poco después: mientras lo recibido sea solo una parte de un hueco, se sigue esperando.
+   */
+  var MAX_PARTE_MS = 1000, ESPERA_APRENDER_MS = 380, MAX_APRENDER_MS = 1500;
+  function esperaCombo() {
+    var pasado = Date.now() - bufIni;
+    if (aprendiendo || (capa && capa.tipo === 'calibrar')) return pasado > MAX_APRENDER_MS ? 0 : ESPERA_APRENDER_MS;
+    var c = norm(buf.join('+')), partes = c.split('+');
+    var asignados = cfg.tablero.map(function (h) { return norm(h.tecla); });
+    Object.keys(cfg.teclas).forEach(function (a) { cfg.teclas[a].forEach(function (x) { asignados.push(norm(x)); }); });
+    asignados = asignados.filter(Boolean);
+    var exacto = asignados.indexOf(c) >= 0;
+    var esParte = asignados.some(function (a) { var ps = a.split('+'); return ps.length > partes.length && partes.every(function (p) { return ps.indexOf(p) >= 0; }); });
+    if (exacto && !esParte) return pasado > MAX_COMBO_MS ? 0 : 40;   // ya está completo: casi de una
+    if (esParte) return Math.max(0, MAX_PARTE_MS - pasado);   // solo L+Z (o L): hasta 1 s para que llegue la letra del hueco
+    return pasado > MAX_COMBO_MS ? 0 : JUNTAS_MS;
   }
   /** Qué hueco o acción corresponde a un conjunto de teclas */
   function buscarAsignado(combo) {
@@ -839,7 +858,12 @@
     clearTimeout(bufT);
     var ks = buf.splice(0); if (!ks.length) return;
     var combo = norm(ks.join('+'));
-    if (aprendiendo) { api.post('/api/tecla', { tecla: combo }).catch(function () { }); var at = $('aprTecla'); if (at) at.textContent = 'Tecla recibida: ' + combo.replace(/KEYCODE_/g, ''); return; }
+    if (aprendiendo) {
+      // Si las teclas de un mismo hueco llegan en dos tandas (L+Z y luego D), se juntan
+      if (aprAcum && Date.now() - aprAcum.t < 1500) combo = norm(aprAcum.k + '+' + combo.split('+').filter(function (x) { return aprAcum.k.split('+').indexOf(x) < 0; }).join('+'));
+      aprAcum = { k: combo, t: Date.now() };
+      api.post('/api/tecla', { tecla: combo }).catch(function () { }); var at = $('aprTecla'); if (at) at.textContent = 'Tecla recibida: ' + combo.replace(/KEYCODE_/g, ''); return;
+    }
     if (capa && capa.tipo === 'calibrar' && ks.length === 1 && /ESCAPE|BACK$/.test(ks[0])) { clearTimeout(capa.t); cerrarCapa(); guardarCfg(); render(); return; }
     if (capa && capa.tipo === 'calibrar') { asignarTecla(capa.pasos[capa.i], combo); Sonido.efecto('menu'); capa.i++; pasoCalibracion(); return; }
     // 1) el conjunto completo
@@ -1261,7 +1285,7 @@
       case 'probar': Sonido.probar(c.slot, c.origen, { nombre: c.nombre || 'Jugador' }, c.paquete, c.clip); break;
       case 'callar': Sonido.detenerTodo(); break;
       case 'aprender':
-        aprendiendo = c.nombre || 'hueco';
+        aprendiendo = c.nombre || 'hueco'; aprAcum = null;
         var el = $('capa'); el.className = 'capa'; el.style.background = 'var(--bg)';
         el.innerHTML = '<div class="fc ac jc" style="position:absolute;left:0;right:0;top:0;bottom:0"><span class="lb" style="font-size:22px">Calibrando desde el celular</span><span class="mu" style="font-size:44px;margin-top:20px">Lanza una bola o presiona:</span><h1 class="h1" style="font-size:130px;margin-top:16px">' + esc(aprendiendo) + '</h1><span class="acc2" id="aprTecla" style="font-size:44px;margin-top:30px"></span></div>';
         el.classList.remove('oculto');

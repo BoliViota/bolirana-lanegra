@@ -1014,8 +1014,12 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       await new Promise((r) => setTimeout(r, 300));
       let r; try { r = await api.get('/api/tecla'); } catch (e) { continue; }
       if (r.n !== n0 && r.tecla) {
-        await new Promise((ok) => setTimeout(ok, 450));           // por si es un combo de dos teclas
-        try { r = await api.get('/api/tecla'); } catch (e) { }
+        // Un hueco manda varias teclas (L, Z y su letra), a veces en dos tandas: se espera a que dejen de llegar
+        const t1 = Date.now(); let n1 = r.n, quieto = Date.now();
+        while (Date.now() - t1 < 4000 && Date.now() - quieto < 1100) {
+          await new Promise((ok) => setTimeout(ok, 250));
+          try { const r2 = await api.get('/api/tecla'); if (r2.n !== n1) { n1 = r2.n; quieto = Date.now(); } r = r2; } catch (e) { }
+        }
         aprendiendo = false; asignar(r.tecla); await guardar(true);
         cmd('aprendido', { tecla: r.tecla, nombre }); cerrarModal(); toast(nombre + ' = ' + r.tecla.replace(/KEYCODE_/g, ''), 2500); pintar(); return;
       }
