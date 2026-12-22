@@ -72,6 +72,7 @@
       valoresDescuento: [50, 100, 150, 200, 250, 300],
       exactoProfesional: true,
       loteriaValores: [150, 200, 250, 300, 350, 400], premioLoteria: 'gana', bonusLoteria: 500,
+      igualarRonda: true,             // si alguien gana, los que faltan en esa ronda lanzan antes de dar el ganador
       terminar: 'primero',            // primero | todos (Normal / Profesional / Lotería)
       cobro: 'gratis', valorJuego: '', creditosPorPartida: 1,
       maxJugadores: 8, puntajeMaximo: 3000, tablero: 'original', publicidad: false,

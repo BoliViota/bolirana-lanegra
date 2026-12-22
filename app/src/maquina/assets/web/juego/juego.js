@@ -489,6 +489,9 @@
     } else if (tipo === 'turno') {
       Sonido.turno(d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
       anunciarTurno(d.comp, d.jugador);
+    } else if (tipo === 'igualar') {
+      etiqueta(d.motivo === 'monona' ? T.mononaT : d.motivo === 'loteria' ? 'Lotería' : '¡Llegó a la meta!', '', d.comp.nombre);
+      aviso(d.comp.nombre + ' espera: los demás lanzan para igualar la ronda', 5000);
     } else if (tipo === 'perdida') {
       var ct2 = $('c-turno'); if (ct2) ct2.className = '';
       etiqueta('Bola perdida', '+0', d.jugador.nombre);
@@ -534,7 +537,7 @@
     clearTimeout(turnoT);
     var st = motor && motor.st; if (!st) return;
     var ronda = st.ronda, act = st.actual, bolas = st.turno.bolas;
-    Sonido.esperarLibre(7000).then(function () {
+    Sonido.esperarLibre(2500).then(function () {
       turnoT = setTimeout(function () {
         if (!motor || motor.st !== st || st.actual !== act || st.ronda !== ronda || st.turno.bolas !== bolas) return;
         resultado(motor.finTurno()); render();
@@ -545,6 +548,11 @@
     if (!motor || motor.st.fase !== 'jugando') return;
     if (motor.st.pendiente || motor.st.esperaContinuar || (capa && capa.tipo === 'ruleta')) { bolasEnEspera.push(h); return; }
     clearTimeout(turnoT);
+    // Ya lanzó todas sus esferas: esta bola es del siguiente jugador (nunca se le suman más bolas de las del turno)
+    if (motor.st.turno.bolas >= motor.bolasTurno()) {
+      var rf = motor.finTurno(); render();
+      if (!rf || !rf.turno || motor.st.fase !== 'jugando' || motor.st.pendiente || motor.st.esperaContinuar) { resultado(rf); return; }
+    }
     resultado(motor.bola(h)); rPartida();
   }
   function soltarEspera() {

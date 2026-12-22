@@ -698,6 +698,7 @@ ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y loter�
       ${tog('exactoProfesional', 'Profesional: llegar exacto')}
       ${selk('premioLoteria', 'Lotería: premio', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusLoteria', 'Bonus de lotería')}
       ${selk('terminar', 'Normal: fin de la partida', [['primero', 'Cuando gana el primero'], ['todos', 'Jugar todos los puestos']])}
+      ${tog('igualarRonda', 'Igualar la ronda antes de dar el ganador')}
       <div class="fila"><span class="t">Ruleta de la rana del fondo<small>separados por coma</small></span><input type="text" value="${esc((aj.valoresFondo || []).join(','))}" data-a="lista" data-k="valoresFondo" style="width:45%"></div>
       <div class="fila"><span class="t">Valores de la ruleta de bonus<small>separados por coma</small></span><input type="text" value="${esc(aj.valoresRuleta.join(','))}" data-a="lista" data-k="valoresRuleta" style="width:45%"></div>
       <div class="fila"><span class="t">Valores ranas pequeñas</span><input type="text" value="${esc(aj.valoresRanitas.join(','))}" data-a="lista" data-k="valoresRanitas" style="width:45%"></div>

@@ -21,7 +21,7 @@
   function audioCtx() {
     if (!ctx) {
       var C = window.AudioContext || window.webkitAudioContext;
-      if (C) ctx = new C();
+      if (C) { try { ctx = new C({ latencyHint: 'playback' }); } catch (e) { ctx = new C(); } }
     }
     if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { } }
     return ctx;
@@ -63,38 +63,24 @@
 
   // ------------------------------------------------------------ archivos de audio
   var clipsActivos = [];
-  // Audios ya cargados en memoria: suenan al instante (sin esperar a que el archivo se descargue y se decodifique)
-  var buffers = {};   // url -> AudioBuffer | Promise
+  // Audios ya cargados en memoria (reproductor normal del sistema: suena limpio, sin cortes).
+  // Se dejan listos al arrancar para que al caer la bola solo haya que darle play.
+  var listos = {};   // url -> elemento <audio> ya cargado
   function cargar(url) {
-    if (!url || buffers[url]) return buffers[url];
-    var c = audioCtx(); if (!c || !window.fetch) return null;
-    buffers[url] = fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-      .then(function (ab) { return new Promise(function (ok, mal) { var p = c.decodeAudioData(ab, ok, mal); if (p && p.then) p.then(ok, mal); }); })
-      .then(function (buf) { buffers[url] = buf; return buf; })
-      .catch(function () { delete buffers[url]; return null; });
-    return buffers[url];
-  }
-  function clipBuffer(buf, volumen, maxMs) {
-    return new Promise(function (resolver) {
-      var c = audioCtx(); var src = c.createBufferSource(), g = c.createGain();
-      src.buffer = buf; g.gain.value = Math.max(0, Math.min(1, volumen == null ? 1 : volumen));
-      src.connect(g); g.connect(c.destination);
-      var h = { pause: function () { try { g.gain.setTargetAtTime(0, c.currentTime, 0.03); src.stop(c.currentTime + 0.12); } catch (e) { } } };
-      var listo = false;
-      function fin() { if (listo) return; listo = true; clipsActivos = clipsActivos.filter(function (x) { return x !== h; }); resolver(); }
-      h._fin = fin; src.onended = fin; clipsActivos.push(h);
-      try { src.start(); } catch (e) { fin(); }
-      setTimeout(function () { h.pause(); fin(); }, Math.min(maxMs || 20000, buf.duration * 1000 + 400));
-    });
+    if (!url || listos[url]) return;
+    var a = new Audio(); a.preload = 'auto'; a.src = url;
+    try { a.load(); } catch (e) { }
+    listos[url] = a;
   }
   function clip(url, volumen, maxMs) {
-    var b = buffers[url];
-    if (b && !b.then && ctx && ctx.state === 'running') return clipBuffer(b, volumen, maxMs);
+    var pre = listos[url];
     cargar(url);   // para la próxima vez
     return new Promise(function (resolver) {
-      var a = new Audio(url);
+      // El ya cargado si está libre; si está sonando (dos bolas seguidas), uno nuevo (sale de la caché del navegador)
+      var a = pre && pre.paused && clipsActivos.indexOf(pre) < 0 ? pre : new Audio(url);
+      if (a === pre) { try { a.currentTime = 0; } catch (e) { } }
       a.volume = Math.max(0, Math.min(1, volumen == null ? 1 : volumen));
-      var listo = false;
+      var listo = false, uso = a._uso = (a._uso || 0) + 1;
       function fin() {
         if (listo) return; listo = true;
         clipsActivos = clipsActivos.filter(function (x) { return x !== a; });
@@ -105,7 +91,8 @@
       clipsActivos.push(a);
       var p = a.play();
       if (p && p.catch) p.catch(fin);
-      setTimeout(function () { try { a.pause(); } catch (e) { } fin(); }, maxMs || 20000);
+      // Tope de duración; si el mismo audio ya se volvió a usar, este tope viejo no lo toca
+      setTimeout(function () { if (a._uso === uso) { try { a.pause(); } catch (e) { } } fin(); }, maxMs || 20000);
     });
   }
 
@@ -308,7 +295,6 @@
   function precargar() {
     clearTimeout(precargaT);
     precargaT = setTimeout(function () {
-      if (!audioCtx()) return;
       var slots = ['cel_rana', 'cel_botella', 'cel_ranita', 'cel_alto', 'turno', 'menu'];
       (cfg.tablero || []).forEach(function (h) { slots.push('voz_v' + h.valor); });
       slots.forEach(function (sl) { try { var r = resolver(sl, { valor: 0, nombre: '' }); if (r) cargar(r.url); } catch (e) { } });

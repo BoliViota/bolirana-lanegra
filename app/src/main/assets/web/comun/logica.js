@@ -55,6 +55,7 @@
     t.bolas++;
     // La bola cayó sin atinar a nada (sensor del hueco de perder): cuenta como tiro, sin puntos
     if (h.tipo === 'perdida') {
+      t.perdidas = (t.perdidas || 0) + 1;
       st.ultimo = { hueco: h.nombre || 'Bola perdida', valor: 0, jugador: this.lanzador().nombre, perdida: true };
       this.emitir('perdida', { comp: c, jugador: this.lanzador() });
       return this.despues(c);
@@ -84,7 +85,7 @@
   };
 
   Motor.prototype.despues = function (c) {
-    if (c.puntos >= this.meta()) return { ganador: this.ganar(c, 'meta') };
+    if (c.puntos >= this.meta()) return this.gana(c, 'meta');
     if (this.st.turno.bolas >= this.bolasTurno() && this.aj().cambioAutomatico) return { finTurno: true };
     return {};
   };
@@ -127,22 +128,24 @@
     this.guardar();
     var completo = t.bolas >= this.bolasTurno();
     var m = aj.monona, hay = false;
-    if (completo && !t.sePaso) {
+    // Moñona: las esferas del turno TODAS adentro (ninguna bola perdida) y las ranas que pida la regla
+    var todasAdentro = (t.bolas - (t.perdidas || 0)) >= this.bolasTurno();
+    if (completo && !t.sePaso && todasAdentro) {
       if (m === '1rana') hay = t.ranas >= 1;
       else if (m === '2ranas') hay = t.ranas >= 2;
       else if (m === '2ranas1bot') hay = t.ranas >= 2 && t.botellas >= 1;
     }
     if (hay) {
       this.emitir('monona', { comp: c });
-      if (aj.efectoMonona === 'gana') return { ganador: this.ganar(c, 'monona') };
+      if (aj.efectoMonona === 'gana') return this.gana(c, 'monona');
       c.puntos += Number(aj.bonusMonona) || 0;
-      if (c.puntos >= this.meta()) return { ganador: this.ganar(c, 'meta') };
+      if (c.puntos >= this.meta()) return this.gana(c, 'meta');
     }
     if (st.tipo === 'loteria' && st.loteria && t.puntos === st.loteria.numero && t.puntos > 0) {
       this.emitir('loteriaGanada', { comp: c, numero: st.loteria.numero });
-      if (aj.premioLoteria === 'gana') return { ganador: this.ganar(c, 'loteria') };
+      if (aj.premioLoteria === 'gana') return this.gana(c, 'loteria');
       c.puntos += Number(aj.bonusLoteria) || 0;
-      if (c.puntos >= this.meta()) return { ganador: this.ganar(c, 'meta') };
+      if (c.puntos >= this.meta()) return this.gana(c, 'meta');
     }
     if (t.puntos === 0 && !t.sePaso) {
       c.blanqueos++;
@@ -167,14 +170,54 @@
     var n = st.comps.length, i = st.actual;
     for (var k = 0; k < n; k++) {
       i = (i + 1) % n;
-      if (i === 0) st.ronda++;
-      if (st.comps[i].puesto == null) break;
+      if (i === 0) {
+        // Terminó la ronda: si alguien esperaba para ganar, ahora sí gana
+        var cierre = this.cerrarRonda();
+        if (cierre) return cierre;
+        st.ronda++;
+      }
+      if (st.comps[i].puesto == null && !st.comps[i].esperaGanar) break;
     }
     st.actual = i;
     var c = this.actual();
     st.turno = { bolas: 0, puntos: 0, ranas: 0, botellas: 0, ini: c.puntos };
     this.emitir('turno', { comp: c, jugador: this.lanzador() });
     return { turno: c };
+  };
+
+  /**
+   * Alguien ganó (meta, moñona o lotería). Si en esta ronda todavía faltan jugadores por lanzar, ellos lanzan primero
+   * (todos con el mismo número de turnos) y al cerrar la ronda se decide quién gana.
+   */
+  Motor.prototype.gana = function (c, motivo) {
+    var st = this.st;
+    if (this.igualaRonda()) {
+      var faltan = st.comps.some(function (x, i) { return i > st.actual && x.puesto == null && !x.esperaGanar; });
+      if (faltan) {
+        c.esperaGanar = motivo;
+        this.emitir('igualar', { comp: c, motivo: motivo });
+        return this.pasar();
+      }
+    }
+    return { ganador: this.ganar(c, motivo) };
+  };
+  /** Solo en las partidas que terminan con el primer ganador */
+  Motor.prototype.igualaRonda = function () {
+    var st = this.st, aj = this.aj();
+    if (aj.igualarRonda === false) return false;
+    if (st.tipo === 'campeonato' || st.tipo === 'liga' || st.tipo === 'torneo') return false;
+    return aj.terminar !== 'todos';
+  };
+  /** Al cerrar la ronda: gana el que esperaba (si son varios, la moñona primero y luego más puntos) */
+  Motor.prototype.cerrarRonda = function () {
+    var st = this.st;
+    var esperan = st.comps.filter(function (x) { return x.esperaGanar && x.puesto == null; });
+    if (!esperan.length) return null;
+    var peso = function (x) { return x.esperaGanar === 'monona' || x.esperaGanar === 'loteria' ? 1 : 0; };
+    esperan.sort(function (a, b) { return (peso(b) - peso(a)) || (b.puntos - a.puntos); });
+    var g = esperan[0], motivo = g.esperaGanar;
+    st.comps.forEach(function (x) { delete x.esperaGanar; });
+    return { ganador: this.ganar(g, motivo) };
   };
 
   Motor.prototype.ganar = function (c, motivo) {
