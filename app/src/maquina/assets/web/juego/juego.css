@@ -614,3 +614,6 @@ body.construye .ds-act { animation: cIzq .7s .15s cubic-bezier(.2,1.15,.35,1) bo
 body.construye .ds-lado { animation: cDer .7s .3s cubic-bezier(.2,1.15,.35,1) both; }
 body.construye .ds-foto { animation: cFoto .8s .45s cubic-bezier(.3,.9,.3,1) both; }
 @media (prefers-reduced-motion: reduce) { body.construye * { animation: none !important; } }
+.medalla svg { width: 22px; height: 22px; }
+.an-bonus .an-estrellas { display: flex; justify-content: center; gap: 14px; }
+.an-bonus .an-estrellas svg { width: 34px; height: 34px; filter: drop-shadow(0 0 8px rgba(255,190,30,.9)); }

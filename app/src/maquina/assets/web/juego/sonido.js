@@ -106,6 +106,11 @@
    * Devuelve { url, dur, origen } o null (entonces se usa la voz sintética o el silencio).
    * origen forzado (para probar): 'biblioteca' | 'paquete' | 'sintetica'; paqId: paquete a usar.
    */
+  /** Sonido de la biblioteca: si el operador lo reemplazó (grabó o subió el suyo), suena el suyo */
+  function urlBib(id) {
+    var propio = cfg.ajustes.paquetePropio && paquetes[cfg.ajustes.paquetePropio];
+    return (propio && B.urlPaquete(propio, 'bib_' + id)) || B.urlBiblioteca(id);
+  }
   function resolver(slot, vars, origen, paqId) {
     var f = origen || fuente();
     if (f === 'sintetica') return null;
@@ -126,7 +131,7 @@
     }).filter(function (id) { return id && B.clipBiblioteca(id); });
     if (!ids.length) return null;
     var id = azar(ids);
-    return { url: B.urlBiblioteca(id), dur: B.clipBiblioteca(id).dur, origen: 'biblioteca' };
+    return { url: urlBib(id), dur: B.clipBiblioteca(id).dur, origen: 'biblioteca' };
   }
 
   /** Reproduce un evento de voz. Resuelve con lo que sonó: { dur } (dur 0 = voz sintética o grabación) o null si no sonó nada. */
@@ -307,7 +312,7 @@
       slots.forEach(function (sl) {
         try { var r = resolver(sl, { valor: 0, nombre: '' }); if (r) cargar(r.url); } catch (e) { }
         // Todos los clips que pueden tocar (se elige uno al azar al sonar): así ninguno llega tarde
-        try { if (fuente() !== 'sintetica') B.asignacion(cfg, sl).forEach(function (id) { if (B.clipBiblioteca(id)) cargar(B.urlBiblioteca(id)); }); } catch (e) { }
+        try { if (fuente() !== 'sintetica') B.asignacion(cfg, sl).forEach(function (id) { if (B.clipBiblioteca(id)) cargar(urlBib(id)); }); } catch (e) { }
       });
     }, 400);
   }
@@ -460,7 +465,7 @@
         var vale = function () { return g === generacion; };
         var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id), n = Number(info.n) || 0;
         var quien = nombre && fuente() !== 'sintetica' ? clip(nombre, volVoz(), 6000)
-          : (n >= 1 && n <= 16 && fuente() !== 'sintetica' && B.clipBiblioteca('jugadores_' + n) ? clip(B.urlBiblioteca('jugadores_' + n), volVoz(), 8000)
+          : (n >= 1 && n <= 16 && fuente() !== 'sintetica' && B.clipBiblioteca('jugadores_' + n) ? clip(urlBib('jugadores_' + n), volVoz(), 8000)
           : tts(jugador.nombre, 1.1, 1, volVoz()));
         return esperar(300).then(function () { return quien; }).then(function () {
           if (!vale()) return;
@@ -488,7 +493,7 @@
     probar: function (slot, origen, vars, paqId, clipId) {
       Sonido.detenerTodo();
       encolar(function () {
-        if (clipId) return B.clipBiblioteca(clipId) ? clip(B.urlBiblioteca(clipId), volVoz(), 16000) : null;
+        if (clipId) return B.clipBiblioteca(clipId) ? clip(urlBib(clipId), volVoz(), 16000) : null;
         if (origen === 'media') { var um = B.urlMedia(cfg, slot); return um ? clip(um, volVoz(), 16000) : null; }
         if (/^mus_/.test(slot)) {
           var m = musica(slot, slot === 'mus_ganador' ? 'ganador' : 'cel', origen, paqId);

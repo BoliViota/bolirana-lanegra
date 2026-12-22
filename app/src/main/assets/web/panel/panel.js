@@ -118,6 +118,22 @@
       $('cfNo').onclick = () => salir(false);
     });
   }
+  /** Pedir un texto o un número con el diseño de la app (nunca la ventanita del navegador) */
+  function pedirTexto(titulo, valor, op) {
+    op = op || {};
+    return new Promise((ok) => {
+      abrirModal(`<h3>${esc(titulo)}</h3>${op.sub ? `<div class="sub">${esc(op.sub)}</div>` : ''}
+        <input id="ptVal" class="pt-campo" type="${op.numero ? 'number' : 'text'}"${op.numero ? ' inputmode="numeric" min="1" step="1"' : ' maxlength="40"'} value="${esc(valor == null ? '' : String(valor))}">
+        ${op.rapidos ? `<div class="pt-rap">${op.rapidos.map((v) => `<button class="btn2" data-v="${v}">${v}</button>`).join('')}</div>` : ''}
+        <button class="btn" id="ptSi">${esc(op.si || 'Aceptar')}</button><button class="btn2" id="ptNo">Cancelar</button>`);
+      const campo = $('ptVal');
+      const listo = () => { const v = campo.value.trim(); cerrarModal(); ok(v || null); };
+      $('ptSi').onclick = listo; $('ptNo').onclick = () => { cerrarModal(); ok(null); };
+      campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') listo(); });
+      document.querySelectorAll('#modalCaja .pt-rap button').forEach((b) => { b.onclick = () => { campo.value = b.dataset.v; listo(); }; });
+      setTimeout(() => { try { campo.focus(); campo.select(); } catch (e) { } }, 60);
+    });
+  }
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !aprendiendo) cerrarModal(); });
 
   // ------------------------------------------------------------ pestañas
@@ -510,6 +526,45 @@
     }
     grabar(slot, titulo, p.id, () => guardar(true));
   }
+  /** Clip de la biblioteca: el reemplazo propio si existe */
+  function urlBib(id) { const p = paqPropio(); return (p && B.urlPaquete(p, 'bib_' + id)) || B.urlBiblioteca(id); }
+  async function asegurarPropio() {
+    let p = paqPropio(); if (p) return p;
+    p = await api.crearPaquete('Mis grabaciones'); cfg.ajustes.paquetePropio = p.id; await guardar(true); await cargarPaquetes(); return paqPropio() || p;
+  }
+  /** Personalizar un momento o un sonido de la biblioteca: grabar, subir archivo o volver al original */
+  function modalPersonalizar(slot, titulo, esBib) {
+    const tiene = !!grabacionPropia(slot);
+    abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">${tiene ? 'Ahora suena tu versión.' : esBib ? 'Ahora suena el sonido original de la biblioteca.' : 'Ahora suena lo elegido de la biblioteca.'}</div>
+      <button class="btn" id="perGrabar">${IC.mic} Grabar mi voz</button>
+      <button class="btn2" id="perSubir">${IC.file} Subir un archivo de audio</button>
+      ${tiene ? '<button class="btn2" id="perOir">' + IC.cel + ' Escuchar mi versión</button><button class="btn2 peligro" id="perBorrar">Volver al original</button>' : ''}
+      <button class="btn2" id="perCancel">Cancelar</button>`);
+    $('perGrabar').onclick = () => { cerrarModal(); grabarPropio(slot, titulo); };
+    $('perSubir').onclick = () => { cerrarModal(); subirPropio(slot); };
+    if (tiene) {
+      $('perOir').onclick = () => { const p = paqPropio(); sonarUrl(B.urlPaquete(p, slot)); };
+      $('perBorrar').onclick = async () => { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, slot); await cargarPaquetes(); guardar(true); toast('Vuelve a sonar el original'); } catch (e) { toast('No se pudo borrar'); } cerrarModal(); pintar(); };
+    }
+    $('perCancel').onclick = cerrarModal;
+  }
+  function subirPropio(slot) {
+    elegirArchivo('audio/*', async (f) => {
+      toast('Subiendo…', 9000);
+      try { const p = await asegurarPropio(); await api.subirAPaquete(p.id, slot, f, ext(f)); await cargarPaquetes(); guardar(true); toast('Guardado: ya suena en la máquina'); pintar(); }
+      catch (e) { toast('No se pudo subir (máx. 30 MB)'); }
+    });
+  }
+  const abiertasSon = new Set();
+  // Momentos agrupados (cada grupo se abre y se cierra)
+  const GRUPOS_MOMENTO = [
+    ['puntos', 'Voz de los puntos', (x) => /^voz_v/.test(x)],
+    ['celebra', 'Celebraciones de tiros', (x) => /^cel_(rana|botella|ranita|alto|monona)$/.test(x)],
+    ['ganar', 'Ganador y meta', (x) => x === 'cel_ganador' || x === 'gano' || x === 'llego'],
+    ['turno', 'Turnos, inicio y menú', (x) => x === 'turno' || x === 'inicio' || x === 'menu'],
+    ['fallos', 'Fallos y castigos', (x) => x === 'blanqueo' || x === 'perdida' || x === 'se_paso'],
+    ['otros', 'Lotería y desafíos', () => true],
+  ];
   function resumenAsig(slot) {
     if (grabacionPropia(slot)) return 'Tu grabación';
     const L = B.asignacion(cfg, slot);
@@ -536,7 +591,7 @@
       <div class="seg"><button data-a="fuente" data-v="biblioteca" class="${f === 'biblioteca' ? 'on' : ''}">Biblioteca</button><button data-a="fuente" data-v="paquete" class="${f === 'paquete' ? 'on' : ''}">Mi paquete</button><button data-a="fuente" data-v="sintetica" class="${f === 'sintetica' ? 'on' : ''}">Voz sintética</button></div>
       <p class="ayuda">${ayudaF}</p>
       ${f === 'paquete' ? `<div class="card">
-        ${paqs.length ? paqs.map((p) => `<div class="fila" style="border:0;padding-left:0;background:none"><button class="radio${p.id === aj.paqueteSonidos ? ' on' : ''}" data-a="usarPaq" data-id="${esc(p.id)}" aria-label="Usar ${esc(p.nombre)}"></button><span class="t">${esc(p.nombre)}<small>${nSon(p)} sonidos${p.id === aj.paqueteSonidos ? ' · en uso' : ''}</small></span><button class="ic" data-a="editarPaq" data-id="${esc(p.id)}" aria-label="Editar">${IC.mic}</button></div>`).join('') : '<p class="ayuda" style="margin:0">Aún no hay paquetes. Crea uno y graba tus voces.</p>'}
+        ${paqs.length ? paqs.map((p) => `<div class="fila" style="border:0;padding-left:0;background:none"><button class="radio${p.id === aj.paqueteSonidos ? ' on' : ''}" data-a="usarPaq" data-id="${esc(p.id)}" aria-label="Usar ${esc(p.nombre)}"></button><span class="t">${esc(p.nombre)}<small>${nSon(p)} ${nSon(p) === 1 ? "sonido" : "sonidos"}${p.id === aj.paqueteSonidos ? ' · en uso' : ''}</small></span><button class="ic" data-a="editarPaq" data-id="${esc(p.id)}" aria-label="Editar">${IC.mic}</button></div>`).join('') : '<p class="ayuda" style="margin:0">Aún no hay paquetes. Crea uno y graba tus voces.</p>'}
         ${!act && paqs.length ? '<p class="ayuda" style="color:var(--ac)">Elige qué paquete usar.</p>' : ''}
         <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Completar con la biblioteca<small>Lo que el paquete no tenga</small></span>${sw(aj.completarConBiblioteca, 'tog', 'data-k="completarConBiblioteca"')}</div></div>` : ''}
       <div class="grid2"><button class="btn2" data-a="nuevoPaq">+ Crear paquete</button><button class="btn2" data-a="importarPaq">${IC.file} Importar paquete</button></div>
@@ -548,13 +603,23 @@
       <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Celebrar tiros desde<small>Los tiros de este puntaje o más tienen celebración</small></span><select data-a="sel" data-k="celebrarDesde">${B.valoresUnicos(cfg).slice().sort((a, b) => a - b).map((v) => `<option value="${v}"${Number(aj.celebrarDesde) === v ? ' selected' : ''}>${v} puntos</option>`).join('')}</select></div></div>
       <h2>Qué suena en cada momento</h2>
       <p class="ayuda">${IC.cel.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} suena en el celular · ${IC.play.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} suena en la bolirana.</p>
-      <p class="ayuda">Toca un momento para elegir sus sonidos de la biblioteca (si eliges varios, suena uno al azar), o toca ${IC.mic.replace('<svg', '<svg style="width:15px;height:15px;vertical-align:-2px;color:var(--ac)"')} para grabar tu propia voz para ese momento. Tu grabación manda sobre la biblioteca; bórrala para volver al sonido original.</p>
-      ${eventos.map((e) => `<div class="fila"><span class="t" data-a="asignar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" style="cursor:pointer">${esc(e.etiqueta)}<small>${esc(resumenAsig(e.slot))}</small></span>
-        <button class="ic" data-a="oir" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la bolirana">${IC.play}</button>${e.slot === 'menu' ? '' : grabacionPropia(e.slot) ? `<button class="ic" data-a="borrarPropio" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" aria-label="Borrar mi grabación">${IC.del}</button>` : `<button class="ic rojo" data-a="grabarPropio" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" aria-label="Grabar mi voz">${IC.mic}</button>`}</div>`).join('')}
+      <p class="ayuda">Toca un momento para elegir sus sonidos de la biblioteca (si eliges varios, suena uno al azar), o toca ${IC.mic.replace('<svg', '<svg style="width:15px;height:15px;vertical-align:-2px;color:var(--ac)"')} para grabar tu voz o subir un archivo para ese momento. Tu grabación manda sobre la biblioteca; bórrala para volver al sonido original.</p>
+      ${(() => {
+        const usados = new Set();
+        return GRUPOS_MOMENTO.map(([gid, gtit, f]) => {
+          const L = eventos.filter((e) => !usados.has(e.slot) && f(e.slot)); L.forEach((e) => usados.add(e.slot));
+          if (!L.length) return '';
+          const propios = L.filter((e) => grabacionPropia(e.slot)).length;
+          return `<details class="card"${abiertasSon.has(gid) ? ' open' : ''} data-son="${gid}"><summary><span class="t"><b>${esc(gtit)}</b><small>${L.length} ${L.length === 1 ? 'momento' : 'momentos'}${propios ? ' · <span style="color:#3DDC84">' + propios + ' con tu voz</span>' : ''}</small></span></summary>
+            ${L.map((e) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t" data-a="asignar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" style="cursor:pointer">${esc(e.etiqueta)}<small>${grabacionPropia(e.slot) ? '<span style="color:#3DDC84">Tu versión</span>' : esc(resumenAsig(e.slot))}</small></span>
+              <button class="ic" data-a="oir" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la bolirana">${IC.play}</button>${e.slot === 'menu' ? '' : `<button class="ic${grabacionPropia(e.slot) ? ' on' : ''}" data-a="personalizar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" aria-label="Grabar o subir mi versión">${IC.mic}</button>`}</div>`).join('')}</details>`;
+        }).join('');
+      })()}
       <button class="btn2" data-a="fabrica">Volver a lo de fábrica</button>
-      <h2>Escuchar la biblioteca</h2>
-      ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card"><summary><span class="t"><b>${esc(B.CATEGORIAS[c])}</b><small>${B.BIBLIOTECA.filter((x) => x.cat === c).length} ${B.BIBLIOTECA.filter((x) => x.cat === c).length === 1 ? 'sonido' : 'sonidos'}</small></span></summary>
-        ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${x.dur.toFixed(1)} s</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la bolirana">${IC.play}</button></div>`).join('')}</details>`).join('')}`;
+      <h2>Biblioteca de sonidos</h2>
+      <p class="ayuda">Escucha cada sonido de fábrica. Con ${IC.mic.replace('<svg', '<svg style="width:15px;height:15px;vertical-align:-2px;color:var(--ac)"')} lo reemplazas por tu voz o por un archivo; se cambia en todos los momentos donde suena.</p>
+      ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card" data-son="bib_${c}"${abiertasSon.has('bib_' + c) ? ' open' : ''}><summary><span class="t"><b>${esc(B.CATEGORIAS[c])}</b><small>${B.BIBLIOTECA.filter((x) => x.cat === c).length} ${B.BIBLIOTECA.filter((x) => x.cat === c).length === 1 ? 'sonido' : 'sonidos'}</small></span></summary>
+        ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${grabacionPropia('bib_' + x.id) ? '<span style="color:#3DDC84">Tu versión</span>' : x.dur.toFixed(1) + ' s'}</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la bolirana">${IC.play}</button><button class="ic${grabacionPropia('bib_' + x.id) ? ' on' : ''}" data-a="personalizar" data-s="bib_${x.id}" data-e="${esc(x.nombre)}" data-b="1" aria-label="Grabar o subir mi versión">${IC.mic}</button></div>`).join('')}</details>`).join('')}`;
   }
   /** Deslizador de volumen: barra con relleno, porcentaje visible y botones − / + */
   function deslizador(k, titulo, icono) {
@@ -578,7 +643,7 @@
     return `<button class="btn2" data-a="volverSon" style="margin-top:0">← Sonidos</button>
       <h1>Paquete</h1>
       <div class="fila"><span class="t">Nombre</span><input type="text" value="${esc(p.nombre)}" data-a="nombrePaq" data-id="${esc(p.id)}" maxlength="40" style="width:60%"></div>
-      <p class="ayuda">${nSon(p)} sonidos grabados. Lo que no grabes ${aj.completarConBiblioteca ? 'suena con la biblioteca' : 'suena con la voz sintética'}.</p>
+      <p class="ayuda">${nSon(p) === 1 ? "1 sonido grabado" : nSon(p) + " sonidos grabados"}. Lo que no grabes ${aj.completarConBiblioteca ? 'suena con la biblioteca' : 'suena con la voz sintética'}.</p>
       <div class="grid2"><button class="btn" data-a="usarPaq" data-id="${esc(p.id)}">${aj.fuenteSonido === 'paquete' && aj.paqueteSonidos === p.id ? 'En uso' : 'Usar este paquete'}</button><button class="btn2" data-a="exportarPaq" data-id="${esc(p.id)}">${IC.file} Exportar</button></div>
       ${grupo('voz', 'Voz que canta el puntaje', 'Lo que se dice en cada tiro.')}
       ${grupo('cel', 'Celebraciones y avisos', 'Suenan después del puntaje.')}
@@ -636,7 +701,7 @@
     }
     if (f !== 'sintetica') {
       const ids = B.asignacion(cfg, slot).map((id) => (id === '@jugador' ? 'jugadores_1' : id)).filter((id) => B.clipBiblioteca(id));
-      if (ids.length) return sonarUrl(B.urlBiblioteca(ids[Math.floor(Math.random() * ids.length)]));
+      if (ids.length) return sonarUrl(urlBib(ids[Math.floor(Math.random() * ids.length)]));
       if (slot === 'cel_botella' || slot === 'cel_alto') {
         const h = slot === 'cel_botella' ? cfg.tablero.find((x) => x.tipo === 'botella') : cfg.tablero.slice().sort((a, b) => b.valor - a.valor).find((x) => x.tipo === 'hueco');
         if (h) return sonarAqui('voz_v' + h.valor, origen, paqId);
@@ -646,7 +711,7 @@
     if (/^mus_/.test(slot)) return toast('Música generada: suena en la pantalla del juego');
     hablarAqui(B.textoVoz(slot, vars, aj.idioma));
   }
-  function oirAqui(id) { sonarUrl(B.urlBiblioteca(id)); }
+  function oirAqui(id) { sonarUrl(urlBib(id)); }
   async function exportarPaquete(id) {
     const p = paqs.find((x) => x.id === id); if (!p) return;
     try {
@@ -714,7 +779,8 @@ ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y loter�
       <div class="fila"><span class="t">Valores del descuento</span><input type="text" value="${esc(aj.valoresDescuento.join(','))}" data-a="lista" data-k="valoresDescuento" style="width:45%"></div>
       <div class="fila"><span class="t">Números de lotería</span><input type="text" value="${esc(aj.loteriaValores.join(','))}" data-a="lista" data-k="loteriaValores" style="width:45%"></div>
 ${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máquina')}
-      <p class="ayuda">Vienen con las teclas de la app original de la bolirana (cada hueco manda L+Z y una letra). Si un hueco no marca bien, toca ▶ y lanza una bola en ese hueco para que la máquina lo reconozca.</p>
+      ${vPlano()}
+      <p class="ayuda">Vienen con las teclas de la app original de la bolirana (cada hueco manda L+Z y una letra). Si un hueco no marca bien, toca ${IC.play.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} y lanza una bola en ese hueco para que la máquina lo reconozca.</p>
       <button class="btn2" data-a="teclasFabrica">Volver a las teclas de fábrica (app original)</button>
       ${selk('tablero', 'Tablero de juego', [['original', 'Original de la máquina'], ['clasico', 'Clásico de 10 huecos'], ['rana', 'Rana']])}
       ${cfg.tablero.map((h, i) => `<div class="card" style="padding:10px"><div style="display:flex;gap:6px"><input type="text" value="${esc(h.nombre)}" data-a="hNombre" data-i="${i}" style="flex:1;min-width:0"><input type="number" value="${h.valor}" data-a="hValor" data-i="${i}" style="width:84px"></div>
@@ -734,13 +800,71 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       <button class="btn2 peligro" data-a="salirMaq">Cerrar el juego en la máquina</button>
       ${N ? '<button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button>' : ''}${FIN}`;
   }
+  // ============================================================ PLANO DE LA MÁQUINA
+  // Dibujo de la bolirana (como la foto real). Cada hueco físico se asigna a un grupo del tablero
+  // tocándolo; empieza sin asignar. Se guarda en ajustes.plano = { hueco: id del grupo }.
+  const PLANO_COLORES = ['#FFD23F', '#E24BD0', '#38C7F2', '#FF7A1F', '#5BD66B', '#4C8DFF', '#B27CFF', '#C9B9A6', '#FF5A5A', '#7BE39A', '#F2A65A', '#9AD0FF'];
+  const PLANO_HUECOS = [
+    ['fondo', 'Rana del fondo', 195, 120, 'rana'], ['rana', 'Rana del centro', 195, 318, 'rana'],
+    ['botI', 'Botella izquierda', 70, 140, 'botella'], ['botD', 'Botella derecha', 320, 140, 'botella'],
+    ['i1', 'Izquierda · fila 1', 130, 248], ['i2', 'Izquierda · fila 2', 82, 292], ['i3', 'Izquierda · fila 3', 124, 334], ['i4', 'Izquierda · fila 4', 70, 392], ['i5', 'Izquierda · fila 5', 118, 452],
+    ['d1', 'Derecha · fila 1', 260, 248], ['d2', 'Derecha · fila 2', 308, 292], ['d3', 'Derecha · fila 3', 266, 334], ['d4', 'Derecha · fila 4', 320, 392], ['d5', 'Derecha · fila 5', 272, 452],
+    ['perdida', 'Canal de bola perdida', 195, 580, 'canal'],
+  ];
+  let planoSel = null;
+  function planoGrupo(spot) {
+    const id = (cfg.ajustes.plano || {})[spot]; if (!id) return null;
+    const i = cfg.tablero.findIndex((h) => h.id === id); if (i < 0) return null;
+    return { h: cfg.tablero[i], color: PLANO_COLORES[i % PLANO_COLORES.length] };
+  }
+  function planoTexto(h) { return h.tipo === 'ruleta' ? 'RUL' : h.tipo === 'perdida' ? '—' : String(h.valor); }
+  function vPlano() {
+    const pieza = ([id, nombre, x, y, forma]) => {
+      const g = planoGrupo(id), on = planoSel === id, c = g ? g.color : '#8a7a66', tx = g ? planoTexto(g.h) : '?';
+      const sel = on ? `<circle cx="${x}" cy="${y}" r="${forma === 'canal' ? 0 : 30}" fill="none" stroke="#fff4e0" stroke-width="3" stroke-dasharray="5 4"/>` : '';
+      let fig = '';
+      if (forma === 'rana') fig = `<path d="M${x - 29} ${y - 18} Q${x} ${y - 42} ${x + 29} ${y - 18} L${x + 34} ${y + 22} Q${x} ${y + 38} ${x - 34} ${y + 22} Z" fill="url(#pOro)" stroke="${c}" stroke-width="3"/><ellipse cx="${x}" cy="${y}" rx="18" ry="14" fill="url(#pHoyo)"/>`;
+      else if (forma === 'botella') fig = `<rect x="${x - 20}" y="${y - 40}" width="40" height="66" rx="8" fill="url(#pOro)" stroke="${c}" stroke-width="3"/><ellipse cx="${x}" cy="${y - 40}" rx="20" ry="7" fill="#FFF1B8" stroke="${c}" stroke-width="3"/><rect x="${x - 9}" y="${y + 6}" width="18" height="20" rx="4" fill="url(#pHoyo)"/>`;
+      else if (forma === 'canal') fig = `<rect x="6" y="${y - 18}" width="378" height="36" rx="10" fill="#2b1606" stroke="${on ? '#fff4e0' : c}" stroke-width="${on ? 3 : 2}" stroke-dasharray="6 5"/>`;
+      else fig = `<circle cx="${x}" cy="${y}" r="18" fill="url(#pHoyo)" stroke="${c}" stroke-width="4"${g ? '' : ' stroke-dasharray="4 3"'}/>`;
+      const ty = forma === 'botella' ? y + 48 : forma === 'rana' ? y + 46 : forma === 'canal' ? y + 5 : y + 5;
+      const etiqueta = forma === 'canal' ? (g ? 'BOLA PERDIDA · ' + esc(g.h.nombre) : 'CANAL DE BOLA PERDIDA · ?') : tx;
+      const txt = forma === 'canal' || forma === 'hueco' || !forma ? `<text x="${x}" y="${ty}" text-anchor="middle" font-size="${forma === 'canal' ? 12 : 13}" font-weight="800" fill="${c}">${etiqueta}</text>`
+        : `<g><rect x="${x - 24}" y="${ty - 14}" width="48" height="20" rx="10" fill="#1d0f05" stroke="${c}" stroke-width="2"/><text x="${x}" y="${ty + 1}" text-anchor="middle" font-size="12" font-weight="800" fill="${c}">${tx}</text></g>`;
+      return `<g data-a="planoHueco" data-s="${id}" role="button" aria-label="${esc(nombre)}${g ? ': ' + esc(g.h.nombre) : ': sin asignar'}" style="cursor:pointer">${sel}${fig}${txt}</g>`;
+    };
+    const asignados = Object.keys(cfg.ajustes.plano || {}).filter((k) => planoGrupo(k)).length;
+    let detalle = '';
+    if (planoSel) {
+      const info = PLANO_HUECOS.find((x) => x[0] === planoSel), g = planoGrupo(planoSel);
+      detalle = `<div class="plano-det"><span class="lb">Hueco elegido · ${esc(info[1])}</span>
+        <b class="plano-nom" style="color:${g ? g.color : 'var(--mu)'}">${g ? esc(g.h.nombre) + ' · ' + esc(planoTexto(g.h)) : 'Sin asignar'}</b>
+        ${g ? `<span class="tecla" style="align-self:flex-start">${g.h.tecla ? esc(g.h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>` : ''}
+        <span class="ayuda" style="margin:8px 0 6px">¿Qué es este hueco?</span>
+        <div class="plano-opc">${cfg.tablero.map((h, i) => `<button class="plano-b${g && g.h.id === h.id ? ' on' : ''}" data-a="planoAsignar" data-g="${esc(h.id)}"><i style="background:${PLANO_COLORES[i % PLANO_COLORES.length]}"></i>${esc(h.nombre)} · ${esc(planoTexto(h))}</button>`).join('')}
+        <button class="plano-b" data-a="planoAsignar" data-g="">Sin asignar</button></div>
+        ${g ? `<button class="btn" data-a="aprenderH" data-i="${cfg.tablero.indexOf(g.h)}">${IC.play} Probar: lanza una bola en este hueco</button>` : ''}</div>`;
+    }
+    return `<div class="plano"><svg viewBox="0 0 390 600" role="img" aria-label="Plano de la máquina: toca un hueco para asignarle su valor">
+      <defs><linearGradient id="pTab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3E3A8"/><stop offset="1" stop-color="#C9A24A"/></linearGradient>
+      <linearGradient id="pOro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset=".5" stop-color="#D9A72E"/><stop offset="1" stop-color="#8A5F0E"/></linearGradient>
+      <radialGradient id="pHoyo"><stop offset="0" stop-color="#1a0d04"/><stop offset=".8" stop-color="#2b1606"/><stop offset="1" stop-color="#6b4a14"/></radialGradient></defs>
+      <rect x="0" y="0" width="390" height="120" rx="14" fill="#1b0e05"/>
+      <path d="M40 100 L350 100 L390 556 L0 556 Z" fill="url(#pTab)"/>
+      <rect x="184" y="166" width="22" height="118" rx="6" fill="none" stroke="#7a5418" stroke-width="3" stroke-dasharray="4 5"/>
+      ${PLANO_HUECOS.map(pieza).join('')}
+    </svg>
+    <p class="ayuda" style="margin:6px 0 0">Toca cada hueco del dibujo y elige qué es. ${asignados ? asignados + ' de ' + PLANO_HUECOS.length + ' asignados.' : 'Todavía ninguno está asignado.'}</p>
+    ${detalle}</div>`;
+  }
+
   // Secciones plegables del Operador: recuerdan cuáles están abiertas entre repintados
   const abiertas = new Set();
   const FIN = '</div></details>';
   function sec(id, titulo, desc) {
     return `<details class="sec" data-sec="${id}"${abiertas.has(id) ? ' open' : ''}><summary><span><b>${titulo}</b><small>${desc}</small></span><i class="flecha"></i></summary><div class="sec-c">`;
   }
-  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches && d.matches('details[data-sec]')) { if (d.open) abiertas.add(d.dataset.sec); else abiertas.delete(d.dataset.sec); } }, true);
+  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches && d.matches('details[data-sec]')) { if (d.open) abiertas.add(d.dataset.sec); else abiertas.delete(d.dataset.sec); } if (d.matches && d.matches('details[data-son]')) { if (d.open) abiertasSon.add(d.dataset.son); else abiertasSon.delete(d.dataset.son); } }, true);
 
   // ------------------------------------------------------------ actualizaciones
   function textoFase(a, propia) {
@@ -831,7 +955,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'pagoDeuda': { const r = cfg.liga.rondas[d.r]; r.deben = r.deben || []; const k = r.deben.indexOf(d.n); if (k >= 0) r.deben.splice(k, 1); else r.deben.push(d.n); guardar(); pintar(); break; }
       case 'saldarDeuda': if (await confirmar('¿Marcar que ' + d.n + ' ya pagó todo lo que debía?')) { cfg.liga.rondas.forEach((r) => { if (r.deben) r.deben = r.deben.filter((x) => x !== d.n); }); guardar(); pintar(); toast(d.n + ' quedó al día'); } break;
       case 'abrirJuego': window.open(B.RAIZ + '/juego/', 'bolirana-juego'); break;
-      case 'ajustar': { const v = parseInt(prompt('¿Cuántos puntos ' + (d.s > 0 ? 'sumar' : 'restar') + '?', '10'), 10); if (v > 0) cmd('ajustar', { id: d.id, delta: v * Number(d.s) }); break; }
+      case 'ajustar': { const v = parseInt(await pedirTexto(d.s > 0 ? 'Sumar puntos' : 'Restar puntos', 10, { numero: true, sub: '¿Cuántos puntos ' + (d.s > 0 ? 'sumar' : 'restar') + '?', rapidos: [20, 25, 40, 50, 100, 150, 200], si: d.s > 0 ? 'Sumar' : 'Restar' }), 10); if (v > 0) cmd('ajustar', { id: d.id, delta: v * Number(d.s) }); break; }
       case 'ruleta': abrirModal(`<h3>Ruleta manual</h3><button class="btn" data-a="rul" data-v="bonus">Bonus</button><button class="btn2" data-a="rul" data-v="ranitas">Ranas pequeñas</button><button class="btn2" data-a="rul" data-v="descuento">Descuento</button>`); break;
       case 'rul': cerrarModal(); cmd('ruleta', { tipo: d.v }); break;
       case 'agregarJ': {
@@ -862,7 +986,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'usarPaq': aj.fuenteSonido = 'paquete'; aj.paqueteSonidos = d.id; guardar(true); toast('Paquete en uso'); pintar(); break;
       case 'editarPaq': sonVista = d.id; window.scrollTo(0, 0); pintar(); break;
       case 'volverSon': sonVista = null; window.scrollTo(0, 0); pintar(); break;
-      case 'nuevoPaq': { const n = prompt('Nombre del paquete', 'Mi paquete'); if (!n) break; try { const p = await api.crearPaquete(n); await cargarPaquetes(); sonVista = p.id; pintar(); } catch (er) { toast('No se pudo crear'); } break; }
+      case 'nuevoPaq': { const n = await pedirTexto('Nombre del paquete', 'Mi paquete', { si: 'Crear paquete' }); if (!n) break; try { const p = await api.crearPaquete(n); await cargarPaquetes(); sonVista = p.id; pintar(); } catch (er) { toast('No se pudo crear'); } break; }
       case 'importarPaq': elegirArchivo('', async (f) => { toast('Importando…', 20000); try { const p = await api.importarPaquete(f); await cargarPaquetes(); toast('Paquete "' + p.nombre + '" importado', 2500); } catch (er) { toast('Ese archivo no es un paquete de sonidos', 3000); } }); break;
       case 'exportarPaq': exportarPaquete(d.id); break;
       case 'borrarPaq': if (await confirmar('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
@@ -874,6 +998,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'probar': if (!enBolirana()) break; marcar(t, 3500); cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); toast('Sonando en la bolirana', 1200); break;
       case 'grabar': grabar(d.s, d.e, d.p); break;
       case 'grabarPropio': grabarPropio(d.s, d.e); break;
+      case 'personalizar': modalPersonalizar(d.s, d.e, d.b === '1'); break;
       case 'borrarPropio': if (await confirmar('¿Borrar tu grabación de "' + d.e + '"? Vuelve a sonar lo de la biblioteca.')) { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, d.s); await cargarPaquetes(); guardar(true); toast('Grabación borrada'); } catch (e2) { toast('No se pudo borrar'); } } break;
       case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'borrarSon': if (await confirmar('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
@@ -891,6 +1016,18 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'aprenderAct': aprender(d.e, (k) => { quitarTecla(k); cfg.teclas[d.k].push(k); }); break;
       case 'aprenderH': { const h = cfg.tablero[d.i]; aprender(h.nombre + ' (' + h.valor + ')', (k) => { quitarTecla(k); h.tecla = k; }); break; }
       case 'borrarH': if (await confirmar('¿Quitar este hueco?')) { cfg.tablero.splice(d.i, 1); guardar(); pintar(); } break;
+      case 'planoHueco': planoSel = planoSel === d.s ? null : d.s; pintar(); break;
+      case 'planoAsignar': {
+        if (!planoSel) break;
+        aj.plano = Object.assign({}, aj.plano || {});
+        if (d.g) aj.plano[planoSel] = d.g; else delete aj.plano[planoSel];
+        // pasa al siguiente hueco sin asignar para ir rápido
+        const k0 = PLANO_HUECOS.findIndex((x) => x[0] === planoSel);
+        const orden = PLANO_HUECOS.slice(k0 + 1).concat(PLANO_HUECOS.slice(0, k0));
+        const sig = orden.find((x) => !planoGrupo(x[0]));
+        if (d.g && sig) planoSel = sig[0];
+        guardar(); pintar(); break;
+      }
       case 'nuevoH': cfg.tablero.push({ id: 'h' + Date.now().toString(36), nombre: 'Hueco nuevo', valor: 10, tipo: 'hueco', tecla: '' }); guardar(); pintar(); break;
       case 'subirPub': elegirArchivo('image/*,video/*', async (f) => { toast('Subiendo…', 20000); try { await api.subir('publicidad', f, ext(f)); aj.publicidad = true; await guardar(true); toast('Publicidad guardada'); recargar(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'kiosco': cmd('launcher', { activar: d.v === '1' }); toast(d.v === '1' ? 'En la máquina elige Bolirana LaNegra como inicio' : 'Listo', 3500); break;

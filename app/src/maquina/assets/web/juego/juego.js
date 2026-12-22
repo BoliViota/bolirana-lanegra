@@ -660,7 +660,7 @@
       if (c.puesto != null) { if (!pzf) { pzf = document.createElement('span'); el.insertBefore(pzf, el.querySelector('.pt')); } pzf.className = 'pzf pz ' + clasePuesto(c, st); pzf.textContent = nombrePuesto(c, st); }
       else if (pzf) pzf.parentNode.removeChild(pzf);
       var med = el.querySelector('.medalla');
-      if (c.puesto != null || c.esperaGanar) { if (!med) { med = document.createElement('span'); med.className = 'medalla'; el.querySelector('.av').appendChild(med); } med.textContent = c.puesto != null ? c.puesto + '°' : '★'; }
+      if (c.puesto != null || c.esperaGanar) { if (!med) { med = document.createElement('span'); med.className = 'medalla'; el.querySelector('.av').appendChild(med); } if (c.puesto != null) med.textContent = c.puesto + '°'; else med.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>'; }
       else if (med) med.parentNode.removeChild(med);
       el.querySelector('.pt').textContent = fmt(c.puntos);
       el.querySelector('.bar i').style.width = Math.min(100, c.puntos / M * 100) + '%';
@@ -863,7 +863,7 @@
     clearTimeout(tiroT);
     c.className = 'capa';
     if (estilo === 'a') {
-      c.innerHTML = '<div class="an-velo"></div><div class="an an-a' + (opc.bonus ? ' an-bonus' : '') + '">' + (opc.bonus ? '<i class="an-rayos" aria-hidden="true"></i><span class="an-estrellas" aria-hidden="true">★ ★ ★ ★ ★</span>' : tri) + '<div class="an-quien">' + av + '<span>' + esc(ju || '') + '</span></div>' + etH + vaH + (sub ? '<div class="an-sub">' + sub + '</div>' : '') + '</div>';
+      c.innerHTML = '<div class="an-velo"></div><div class="an an-a' + (opc.bonus ? ' an-bonus' : '') + '">' + (opc.bonus ? '<i class="an-rayos" aria-hidden="true"></i><span class="an-estrellas" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg></span>' : tri) + '<div class="an-quien">' + av + '<span>' + esc(ju || '') + '</span></div>' + etH + vaH + (sub ? '<div class="an-sub">' + sub + '</div>' : '') + '</div>';
       ajustarTexto(c.querySelector('.an-et'), 860); ajustarTexto(c.querySelector('.an-va'), 860);
     } else if (estilo === 'b') {
       c.innerHTML = '<div class="an-velo"></div><div class="an an-b">' + tri + '<i class="an-tri abajo" aria-hidden="true"><b></b><b></b><b></b></i>' + av +
