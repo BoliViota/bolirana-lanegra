@@ -199,7 +199,7 @@
         <div class="fila"><input type="text" id="ipManual" inputmode="decimal" placeholder="IP, ej. 192.168.1.50" style="flex:1;border:0;background:none" value="${esc(localStorage.getItem('ip') || '')}"><button class="ic" data-a="ipManual" aria-label="Conectar">${IC.play}</button></div>`;
     } else if (v === 'bt') {
       let lista = []; try { lista = JSON.parse(N.listarBluetooth() || '[]'); } catch (e) { }
-      h += `<p class="ayuda">Para usar Bluetooth, empareja primero el celular con la máquina en los ajustes de Bluetooth del celular. No necesita WiFi.</p>
+      h += `
         ${lista.length ? lista.map((d) => `<div class="fila"><span class="t">${esc(d.nombre || 'Sin nombre')}<small>${esc(d.mac)}</small></span><button class="ic on" data-a="conectar" data-t="bt" data-d="${esc(d.mac)}" aria-label="Conectar">${IC.play}</button></div>`).join('') : '<div class="card ayuda">No hay aparatos emparejados.</div>'}
         <button class="btn2" data-a="ajBt">Abrir ajustes de Bluetooth</button><button class="btn2" data-a="vc" data-v="bt">Actualizar lista</button>`;
     } else {
@@ -208,8 +208,7 @@
         <button class="btn" data-a="buscar">Buscar la máquina</button>
         ${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}`;
     }
-    h += `<button class="btn2" data-a="demoApp" style="margin-top:22px">Probar sin máquina (modo demostración)</button>
-      <p class="ayuda" style="text-align:center">Simula una bolirana dentro de este celular, con su pantalla, para conocer la app sin estar en el local.</p>`;
+    h += `<button class="btn2" data-a="demoApp" style="margin-top:22px">Probar sin máquina (modo demostración)</button>`;
     return h;
   }
   window.__nativoEvento = function (tipo, json) {
@@ -301,11 +300,7 @@
     // Desde el ícono de esta página, el iPhone abre la bolirana en una ventana de navegador (es otra dirección).
     // El control queda como app si se agrega a inicio el de la bolirana misma.
     if (esIOS() && enPantallaCompleta()) {
-      abrirModal(`<h3>Tener el control como app</h3>
-        <div class="sub">El iPhone abre la bolirana en una ventana aparte. Para que quede como app, solo una vez:</div>
-        <ol class="pasos"><li>En esa ventana toca la <b>brújula</b> (abajo a la derecha) para abrirla en Safari.</li>
-        <li>En Safari toca <b>Compartir → Agregar a inicio</b>.</li>
-        <li>Desde ahora abre el control con ese ícono: entra directo a tu bolirana, como app.</li></ol>
+      abrirModal(`<h3>Abrir la bolirana</h3>
         <button class="btn" id="iraMaq">Abrir la bolirana</button><button class="btn2" id="iraNo">Cancelar</button>`);
       $('iraMaq').onclick = () => { cerrarModal(); location.href = url; };
       $('iraNo').onclick = cerrarModal;
@@ -317,26 +312,20 @@
   function enPantallaCompleta() { return navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
   /** En el control servido por la bolirana, abierto en Safari: invitar a agregarlo a inicio para que sea app */
   function avisoInstalar() {
+    return '';
     if (N || B.WEB || !esIOS() || enPantallaCompleta()) return '';
     try { if (localStorage.getItem('blAvisoInstalar') === '0') return ''; } catch (e) { }
     return `<div class="card instalar"><b>Tenlo como app</b><span>Toca <b>Compartir</b> <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 11v9h14v-9"/></svg> y luego <b>Agregar a inicio</b>. Ese ícono abre este control directo y sin barras del navegador.</span><button class="x" data-a="cerrarInstalar" aria-label="Cerrar">×</button></div>`;
   }
   function modalConectar() {
     if (!B.WEB) {
-      return abrirModal(`<h3>Control de la bolirana</h3><div class="sub">Estás conectado a la máquina en <b>${esc(location.host)}</b>.</div>
-        <ol class="pasos"><li>En el iPhone toca <b>Compartir</b> y luego <b>Agregar a inicio</b>. En Android: menú ⋮ y <b>Agregar a la pantalla principal</b>.</li><li>Desde ese ícono se abre directo el control, como una app.</li><li>El celular debe estar en el mismo WiFi que la bolirana.</li></ol>
+      return abrirModal(`<h3>Control de la bolirana</h3><div class="sub">${esc(location.host)}</div>
         <button class="btn2" id="cnxCerrar">Listo</button>`), $('cnxCerrar').onclick = cerrarModal;
     }
     abrirModal(`<h3>Conectar el celular a la bolirana</h3>
-      <ol class="pasos">
-        <li>Conecta el celular al <b>mismo WiFi</b> que la bolirana. Si la máquina tiene su red propia, su nombre y clave salen en su pantalla de inicio.</li>
-        <li>Con la <b>cámara del celular</b>, escanea el código QR de la pantalla de inicio de la bolirana. Se abre el control.</li>
-        <li>O escribe la dirección que sale en la pantalla, debajo de "Control desde el celular":</li>
-      </ol>
       <div style="display:flex;align-items:center;gap:8px;margin:6px 0 4px"><span class="ayuda" style="margin:0">http://</span><input type="text" id="cnxIp" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20" value="${esc(ipGuardada())}" style="flex:1"><span class="ayuda" style="margin:0">:8080</span></div>
       <div class="ayuda" id="cnxErr" style="color:var(--ac);min-height:18px"></div>
       <button class="btn" id="cnxAbrir">Abrir el control de la bolirana</button>
-      <p class="ayuda">Ya dentro, en el iPhone toca <b>Compartir → Agregar a inicio</b> para tenerlo como app. En Android también puedes instalar la app <b>Bolirana Operador</b>, que conecta por WiFi o Bluetooth.</p>
       <button class="btn2" id="cnxCerrar">Cerrar</button>`);
     $('cnxCerrar').onclick = cerrarModal;
     $('cnxIp').oninput = () => { $('cnxErr').textContent = ''; };
@@ -397,7 +386,6 @@
     const liga = estado && estado.tipo === 'liga';
     abrirModal(`<h3>Terminar la partida</h3><div class="sub">¿Cómo quieres terminarla?</div>
       <button class="btn" id="tmRes">Terminar y ver resultados</button>
-      <p class="ayuda" style="margin:-2px 0 10px">Se ordena por los puntos que llevan y sale el ganador${liga ? '. En la liga se guarda la ronda con ese orden' : ''}.</p>
       <button class="btn2 peligro" id="tmSalir">Cancelar la partida sin resultados</button>
       <p class="ayuda" style="margin:-2px 0 10px">Vuelve al inicio y no se guarda nada${liga ? ' en la liga' : ''}.</p>
       <button class="btn2" id="tmSeguir">Seguir jugando</button>`);
@@ -483,7 +471,7 @@
       ${cfg.jugadores.map((j) => { const on = seleccion.includes(j.id); return `<div class="fila"><span class="av" style="width:40px;height:40px">${img(j)}</span><span class="t">${esc(j.nombre)}${aj.tipoJuego !== 'liga' && j.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}${aj.tipoJuego === 'liga' && deudaDe(j.nombre) ? `<small style="color:var(--ac)">Debe ${B.pesos(deudaDe(j.nombre))}</small>` : ''}</span>${aj.tipoJuego === 'liga' ? `<button class="chipliga${j.invitado ? ' inv' : ''}" data-a="ligaInv" data-id="${esc(j.id)}">${j.invitado ? 'Invitado' : 'Liga'}</button>` : ''}${sw(on, 'juega', `data-id="${esc(j.id)}"`)}</div>`; }).join('')}
       <button class="btn2" data-a="nuevoRonda">+ Agregar jugador nuevo${aj.tipoJuego === 'liga' ? ' a la ronda' : ''}</button>
       ${aj.tipoJuego === 'liga' ? (() => { const pagan = seleccion.map((id) => cfg.jugadores.find((j) => j.id === id)).filter((j) => j && !j.invitado).length, ap = Number(cfg.liga.aporte) || 0, pz = B.pozoLiga(cfg.liga).total; return `<div class="card pozo"><span class="lb2">Ronda ${cfg.liga.rondas.length + 1}</span><span>${pagan} de la liga × ${B.pesos(ap)} = <b>${B.pesos(pagan * ap)}</b></span><span class="ayuda" style="margin:0">Pozo al terminar la ronda: <b style="color:var(--tx)">${B.pesos(pz + pagan * ap)}</b> · Suman puntos solo los ${cfg.liga.puntos.length} primeros, pero ponen todos los de la liga.</span></div><p class="ayuda">Toca <b>Liga</b> / <b>Invitado</b> para cambiarlo. El invitado juega la ronda pero no pone dinero ni suma puntos.</p>`; })() : ''}
-      ${aj.tipoJuego === 'torneo' ? (estado && estado.torneo && !estado.torneo.campeon ? `<div class="card on pozo"><span class="lb2">Hay un torneo en curso</span><span>${estado.torneo.siguiente ? 'Siguiente: <b>' + esc(estado.torneo.siguiente.a) + '</b> vs <b>' + esc(estado.torneo.siguiente.b) + '</b>' : ''}</span><button class="btn2" data-a="c" data-c="torneoJugar" style="margin:8px 0 0">Seguir el torneo</button><span class="ayuda" style="margin:6px 0 0">Si tocas Start abajo, empieza un torneo nuevo.</span></div>` : `<p class="ayuda">Elige quién juega y toca Start: la máquina sortea las llaves. Partidos uno contra uno; quien gana avanza hasta la final. Si el número no es par, algunos pasan directo.</p>`) : ''}
+      ${aj.tipoJuego === 'torneo' ? (estado && estado.torneo && !estado.torneo.campeon ? `<div class="card on pozo"><span class="lb2">Hay un torneo en curso</span><span>${estado.torneo.siguiente ? 'Siguiente: <b>' + esc(estado.torneo.siguiente.a) + '</b> vs <b>' + esc(estado.torneo.siguiente.b) + '</b>' : ''}</span><button class="btn2" data-a="c" data-c="torneoJugar" style="margin:8px 0 0">Seguir el torneo</button></div>` : ``) : ''}
       ${aj.tipoJuego === 'desafio' ? `<h2>Desafío</h2>${DESAFIOS.map((x) => `<div class="fila" data-a="desafioSel" data-v="${x[0]}" style="cursor:pointer"><button class="radio${aj.desafio === x[0] ? ' on' : ''}" aria-label="${x[1]}"></button><span class="t">${x[1]}<small>${x[2]}</small></span></div>`).join('')}
       ${aj.desafio === 'reloj60' ? `<div class="fila"><span class="t">Tiempo por jugador</span><select data-a="sel" data-k="desafioSeg">${[30, 45, 60, 90, 120].map((v) => `<option value="${v}"${(Number(aj.desafioSeg) || 60) === v ? ' selected' : ''}>${v} segundos</option>`).join('')}</select></div>` : `<div class="fila"><span class="t">Tiros por jugador</span><select data-a="sel" data-k="desafioTiros">${[3, 5, 6, 7, 10].map((v) => `<option value="${v}"${(Number(aj.desafioTiros) || (aj.desafio === 'rana3' ? 3 : 5)) === v ? ' selected' : ''}>${v} tiros</option>`).join('')}</select></div>`}${vRecords()}` : ''}
       ${aj.tipoJuego === 'desafio' ? '<button class="btn grande" data-a="start" style="margin-top:14px">Start</button>' : `<h2>Reglas</h2>
@@ -497,7 +485,7 @@
 
   // ============================================================ JUGADORES
   function vJugadores() {
-    return `<h1>Perfiles</h1><p class="ayuda">Cada perfil queda guardado con su nombre, foto y voz: no hay que volver a escribirlos ni tomar fotos. Para jugar, en <b>Juego</b> solo activas quién juega. Toca la foto para tomarla, subirla o elegir una rana. "Invitado" juega pero no suma en la liga.</p>
+    return `<h1>Perfiles</h1>
       ${cfg.jugadores.map((j, i) => `<div class="card" style="padding:10px"><div style="display:flex;align-items:center;gap:10px">
         <button class="av" data-a="foto" data-i="${i}" aria-label="Foto de ${esc(j.nombre)}">${img(j)}</button>
         <input type="text" value="${esc(j.nombre)}" data-a="nombre" data-i="${i}" maxlength="16" style="flex:1;min-width:0">
@@ -538,15 +526,247 @@
     abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">${tiene ? 'Ahora suena tu versión.' : esBib ? 'Ahora suena el sonido original de la biblioteca.' : 'Ahora suena lo elegido de la biblioteca.'}</div>
       <button class="btn" id="perGrabar">${IC.mic} Grabar mi voz</button>
       <button class="btn2" id="perSubir">${IC.file} Subir un archivo de audio</button>
+      <button class="btn2" id="perTexto">${IC.voz} Voz por texto</button>
       ${tiene ? '<button class="btn2" id="perOir">' + IC.cel + ' Escuchar mi versión</button><button class="btn2 peligro" id="perBorrar">Volver al original</button>' : ''}
       <button class="btn2" id="perCancel">Cancelar</button>`);
     $('perGrabar').onclick = () => { cerrarModal(); grabarPropio(slot, titulo); };
     $('perSubir').onclick = () => { cerrarModal(); subirPropio(slot); };
+    $('perTexto').onclick = () => { cerrarModal(); vozPorTexto(slot, titulo); };
     if (tiene) {
       $('perOir').onclick = () => { const p = paqPropio(); sonarUrl(B.urlPaquete(p, slot)); };
       $('perBorrar').onclick = async () => { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, slot); await cargarPaquetes(); guardar(true); toast('Vuelve a sonar el original'); } catch (e) { toast('No se pudo borrar'); } cerrarModal(); pintar(); };
     }
     $('perCancel').onclick = cerrarModal;
+  }
+  // ------------------------------------------------------------ VOZ POR TEXTO (voz colombiana)
+  // Se escribe lo que debe decir y el celular genera la voz con el modelo colombiano MMS (Meta MMS afinado
+  // por ylacombe, licencia CC BY-NC 4.0: uso no comercial). La primera vez descarga la voz (necesita internet);
+  // después queda guardada en el celular. El audio generado se guarda en la máquina como una grabación propia.
+  const VOZ_MODELO = 'ylacombe/mms-spa-finetuned-colombian-monospeaker';
+  let vozMotor = null;
+  async function cargarVoz(progreso) {
+    if (vozMotor) return vozMotor;
+    const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2');
+    T.env.allowLocalModels = false;
+    const avance = {};
+    const cb = (e) => {
+      if (e && e.file && e.total) { avance[e.file] = [e.loaded || 0, e.total]; let a = 0, t = 0; Object.values(avance).forEach((x) => { a += x[0]; t += x[1]; }); progreso(t ? a / t : 0, t); }
+    };
+    try { vozMotor = await T.pipeline('text-to-speech', VOZ_MODELO, { dtype: 'q8', progress_callback: cb }); }
+    catch (e) { vozMotor = await T.pipeline('text-to-speech', VOZ_MODELO, { dtype: 'fp32', progress_callback: cb }); }
+    return vozMotor;
+  }
+  /** Números a palabras (la voz lee letras, no cifras): 1.500 -> "mil quinientos" */
+  function numeroEnLetras(n) {
+    n = Math.floor(Math.abs(n));
+    if (n === 0) return 'cero';
+    const U = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
+    const D = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+    const C = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+    const cien = (x) => { if (x === 100) return 'cien'; const c = Math.floor(x / 100), r = x % 100; let t = C[c]; if (r) t += (t ? ' ' : '') + (r < 30 ? U[r] : D[Math.floor(r / 10)] + (r % 10 ? ' y ' + U[r % 10] : '')); return t; };
+    const mill = Math.floor(n / 1e6), mil = Math.floor((n % 1e6) / 1000), resto = n % 1000;
+    const p = [];
+    if (mill) p.push(mill === 1 ? 'un millón' : cien(mill).replace(/veintiuno$/, 'veintiún').replace(/uno$/, 'un') + ' millones');
+    if (mil) p.push(mil === 1 ? 'mil' : cien(mil).replace(/veintiuno$/, 'veintiún').replace(/uno$/, 'un') + ' mil');
+    if (resto) p.push(cien(resto));
+    return p.join(' ');
+  }
+  function textoParaVoz(t) {
+    return String(t).replace(/(\d{1,3}(?:[.,]\d{3})+|\d+)/g, (m) => ' ' + numeroEnLetras(parseInt(m.replace(/[.,]/g, ''), 10)) + ' ').replace(/\s+/g, ' ').trim();
+  }
+  function aWav(muestras, frecuencia) {
+    const n = muestras.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, s2) => { for (let i = 0; i < s2.length; i++) v.setUint8(o + i, s2.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, frecuencia, true); v.setUint32(28, frecuencia * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    let max = 0; for (let i = 0; i < n; i++) max = Math.max(max, Math.abs(muestras[i]));
+    const g = max > 0 ? Math.min(4, 0.92 / max) : 1;   // volumen parejo con los demás sonidos
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, muestras[i] * g)) * 32767, true);
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+  // ---- ElevenLabs (voces naturales; plan gratis: 10.000 caracteres al mes, uso no comercial, con crédito)
+  const EL = 'https://api.elevenlabs.io/v1';
+  const elGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const elSet = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { } };
+  const elClave = () => elGet('blElClave');
+  async function elPedir(ruta, op) {
+    op = op || {};
+    let r;
+    try { r = await fetch(EL + ruta, { method: op.metodo || 'GET', headers: Object.assign({ 'xi-api-key': elClave() }, op.json ? { 'Content-Type': 'application/json' } : {}), body: op.json ? JSON.stringify(op.json) : undefined }); }
+    catch (e) { throw new Error('Sin conexión a internet'); }
+    if (!r.ok) {
+      let d = {}; try { d = await r.json(); } catch (e) { }
+      const st = (d.detail && (d.detail.status || d.detail.code)) || '', msg = (d.detail && d.detail.message) || '';
+      if (r.status === 401 || /invalid_api_key|unauthorized/i.test(st)) throw new Error('Clave no válida');
+      if (/quota|credit/i.test(st + msg)) throw new Error('Sin caracteres este mes');
+      if (/missing_permissions/i.test(st)) throw new Error('La clave no tiene permisos completos');
+      throw Object.assign(new Error(msg || ('ElevenLabs respondió con un error (' + r.status + ').')), { codigo: r.status });
+    }
+    return op.binario ? r.blob() : r.json();
+  }
+  const TONOS = [['normal', 'Normal', ''], ['emocion', 'Emocionado', '[excited]'], ['grito', 'Gritando', '[shouting]'], ['burla', 'Burlón', '[mischievously]']];
+  async function elGenerar(texto, tono) {
+    const voz = elGet('blElVoz'); if (!voz) throw new Error('Escoge una voz');
+    const t = TONOS.find((x) => x[0] === tono) || TONOS[0];
+    const ajustes = { stability: 0.4, similarity_boost: 0.8, style: tono === 'normal' ? 0.2 : 0.6, use_speaker_boost: true };
+    const ruta = '/text-to-speech/' + encodeURIComponent(voz) + '?output_format=mp3_44100_128';
+    if (t[2]) {
+      try { return await elPedir(ruta, { metodo: 'POST', binario: true, json: { text: t[2] + ' ' + texto, model_id: 'eleven_v3', language_code: 'es', voice_settings: { stability: 0.5 } } }); }
+      catch (e) { if (!e.codigo || e.codigo >= 500) throw e; }   // si el modelo expresivo no está disponible, se usa el normal
+    }
+    return elPedir(ruta, { metodo: 'POST', binario: true, json: { text: texto, model_id: 'eleven_multilingual_v2', voice_settings: ajustes } });
+  }
+  function elCuenta() {
+    elPedir('/user/subscription').then((d) => {
+      const el = $('vtCuenta'); if (!el || !d) return;
+      const q = Math.max(0, (d.character_limit || 0) - (d.character_count || 0));
+      el.textContent = q.toLocaleString('es-CO') + ' caracteres disponibles este mes';
+    }).catch(() => { });
+  }
+  function elConectar(volver) {
+    abrirModal(`<h3>Voz natural</h3>
+      <input type="password" id="elClave" class="pt-campo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave" value="${esc(elClave())}">
+      <div id="vtEstado" class="vt-estado" aria-live="polite"><span id="vtCuenta"></span></div>
+      <button class="btn" id="elOk">Guardar</button><button class="btn2" id="elNo">Volver</button>`);
+    if (elClave()) elCuenta();
+    $('elNo').onclick = volver;
+    $('elOk').onclick = async () => {
+      const k = $('elClave').value.trim();
+      if (!k) { elSet('blElClave', ''); elSet('blElVoz', ''); elSet('blElVozNombre', ''); toast('Voz natural desactivada'); volver(); return; }
+      const est = $('vtEstado'); $('elOk').disabled = true; est.innerHTML = '<span>Comprobando…</span>';
+      const ant = elClave(); elSet('blElClave', k);
+      try { await elPedir('/voices'); toast('Voz natural activada'); elElegirVoz(volver); }
+      catch (e) { elSet('blElClave', ant); if ($('vtEstado')) { est.innerHTML = '<span class="vt-error">' + esc(e.message) + '</span>'; $('elOk').disabled = false; } }
+    };
+    setTimeout(() => { try { $('elClave').focus(); } catch (e) { } }, 60);
+  }
+  let elMuestra = null;
+  function elOir(url) { try { if (elMuestra) elMuestra.pause(); elMuestra = new Audio(url); elMuestra.play(); } catch (e) { } }
+  function elElegirVoz(volver, pestana) {
+    pestana = pestana || 'colombianas';
+    abrirModal(`<h3>Escoge la voz</h3>
+      <div class="seg dos"><button data-p="colombianas" class="${pestana === 'colombianas' ? 'on' : ''}">Colombianas</button><button data-p="mias" class="${pestana === 'mias' ? 'on' : ''}">Mis voces</button></div>
+      <div id="elLista" class="vt-lista"><div class="vt-estado"><span>Buscando voces…</span></div></div>
+      <button class="btn2" id="elNo">Volver</button>`);
+    document.querySelectorAll('#modalCaja .seg button').forEach((x) => { x.onclick = () => elElegirVoz(volver, x.dataset.p); });
+    $('elNo').onclick = volver;
+    const pintarLista = (voces, compartidas) => {
+      const L = $('elLista'); if (!L) return;
+      if (!voces.length) { L.innerHTML = '<div class="vt-estado"><span>' + (compartidas ? 'Sin resultados' : 'Sin voces') + '</span></div>'; return; }
+      const actual = elGet('blElVoz');
+      L.innerHTML = voces.map((v, i) => {
+        const et = [v.genero, v.acento, v.edad].filter(Boolean).join(' · ');
+        return `<div class="vt-voz${v.id === actual ? ' on' : ''}"><div class="vt-voz-t"><b>${esc(v.nombre)}</b><small>${esc(et)}</small></div>
+          ${v.muestra ? `<button class="ic" data-oir="${i}" aria-label="Escuchar">${IC.play}</button>` : ''}<button class="vt-usar" data-usar="${i}">${v.id === actual ? 'En uso' : 'Usar'}</button></div>`;
+      }).join('');
+      L.querySelectorAll('[data-oir]').forEach((x) => { x.onclick = () => elOir(voces[+x.dataset.oir].muestra); });
+      L.querySelectorAll('[data-usar]').forEach((x) => {
+        x.onclick = async () => {
+          const v = voces[+x.dataset.usar]; x.disabled = true; x.textContent = '…';
+          try {
+            let id = v.id;
+            if (compartidas) {
+              const r = await elPedir('/voices/add/' + encodeURIComponent(v.dueno) + '/' + encodeURIComponent(v.id), { metodo: 'POST', json: { new_name: v.nombre } });
+              id = r.voice_id || id;
+            }
+            elSet('blElVoz', id); elSet('blElVozNombre', v.nombre); if (elMuestra) elMuestra.pause(); toast('Voz escogida: ' + v.nombre); volver();
+          } catch (e) { toast(e.message, 4500); x.disabled = false; x.textContent = 'Usar'; }
+        };
+      });
+    };
+    const generoEs = (g) => ({ male: 'Hombre', female: 'Mujer' })[String(g || '').toLowerCase()] || '';
+    const edadEs = (a) => ({ young: 'Joven', middle_aged: 'Adulto', middle: 'Adulto', old: 'Mayor' })[String(a || '').toLowerCase()] || '';
+    const esColombiana = (v) => /colomb|paisa|bogot|medell|caleñ|costeñ|barranquill/i.test([v.accent, v.locale, v.name, v.description, v.descriptive].join(' '));
+    if (pestana === 'mias') {
+      elPedir('/voices').then((d) => {
+        const vs = (d.voices || []).map((v) => ({ id: v.voice_id, nombre: v.name, genero: generoEs(v.labels && v.labels.gender), acento: (v.labels && v.labels.accent) || '', edad: edadEs(v.labels && v.labels.age), muestra: v.preview_url, col: esColombiana(Object.assign({}, v, v.labels || {})) }));
+        vs.sort((a, b) => (b.col - a.col) || a.nombre.localeCompare(b.nombre));
+        pintarLista(vs, false);
+      }).catch((e) => { const L = $('elLista'); if (L) L.innerHTML = '<div class="vt-estado"><span class="vt-error">' + esc(e.message) + '</span></div>'; });
+    } else {
+      Promise.all([
+        elPedir('/shared-voices?page_size=100&language=es&search=colombia').catch(() => ({ voices: [] })),
+        elPedir('/shared-voices?page_size=100&language=es&accent=colombian').catch(() => ({ voices: [] })),
+      ]).then(([a, b]) => {
+        const vistos = {}, vs = [];
+        (a.voices || []).concat(b.voices || []).forEach((v) => {
+          if (vistos[v.voice_id] || !esColombiana(v)) return; vistos[v.voice_id] = 1;
+          vs.push({ id: v.voice_id, dueno: v.public_owner_id, nombre: v.name, genero: generoEs(v.gender), acento: 'Colombiana', edad: edadEs(v.age), muestra: v.preview_url, uso: v.cloned_by_count || v.usage_character_count_1y || 0 });
+        });
+        vs.sort((x, y) => y.uso - x.uso);
+        pintarLista(vs.slice(0, 40), true);
+      });
+    }
+  }
+  function vozPorTexto(slot, titulo, textoInicial, tonoInicial) {
+    const reabrir = (t) => vozPorTexto(slot, titulo, t !== undefined ? t : ($('vtTexto') ? $('vtTexto').value : textoInicial), tono);
+    let tono = tonoInicial || 'normal';
+    const clave = elClave(), natural = !!clave, nomVoz = elGet('blElVozNombre');
+    abrirModal(`<h3 id="vtTitulo">${esc(titulo)}</h3>
+      ${natural ? `<div class="vt-fila"><div class="vt-voz-t"><b>${esc(nomVoz || 'Escoger voz')}</b></div><button class="vt-usar" id="vtVoz">Cambiar</button></div>
+        <div class="seg" id="vtTono">${TONOS.map((t) => `<button data-t="${t[0]}" class="${t[0] === tono ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` : ''}
+      <textarea id="vtTexto" class="pt-campo vt-texto" rows="3" maxlength="240" placeholder="Lo que dice la voz">${esc(textoInicial || '')}</textarea>
+      <div id="vtEstado" class="vt-estado" aria-live="polite"></div>
+      <button class="btn" id="vtGenerar">${IC.voz} Generar</button><button class="btn2" id="vtCancel">Cancelar</button>
+      <p class="vt-credito">${natural ? 'Voz: ElevenLabs' : 'Voz: MMS · ylacombe'}</p>`);
+    $('vtCancel').onclick = () => { if (elMuestra) elMuestra.pause(); cerrarModal(); };
+    document.querySelectorAll('#vtTono button').forEach((x) => { x.onclick = () => { tono = x.dataset.t; document.querySelectorAll('#vtTono button').forEach((y) => y.classList.toggle('on', y === x)); }; });
+    if ($('vtVoz')) $('vtVoz').onclick = () => { const t = $('vtTexto').value; elElegirVoz(() => reabrir(t)); };
+    // Configuración escondida: mantener presionado el título 2 segundos abre la clave de ElevenLabs
+    let tPres = 0; const tit = $('vtTitulo');
+    const soltar = () => clearTimeout(tPres);
+    tit.addEventListener('pointerdown', () => { tPres = setTimeout(() => { const t = $('vtTexto').value; elConectar(() => reabrir(t)); }, 2000); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tit.addEventListener(ev, soltar));
+    tit.addEventListener('contextmenu', (e) => e.preventDefault());
+    if (natural && !elGet('blElVoz')) { setTimeout(() => elElegirVoz(() => reabrir(textoInicial)), 0); return; }
+    if (!$('vtGenerar')) return;
+    $('vtGenerar').onclick = async () => {
+      const texto = $('vtTexto').value.trim(); if (!texto) { $('vtTexto').focus(); return; }
+      const est = $('vtEstado'), bt = $('vtGenerar'); bt.disabled = true;
+      try {
+        let blob, ext;
+        if (natural) {
+          est.innerHTML = '<span>Generando la voz…</span>';
+          blob = await elGenerar(textoParaVoz(texto), tono); ext = 'mp3';
+        } else {
+          est.innerHTML = '<span>Preparando la voz…</span><i class="vt-barra"><b style="width:0%"></b></i>';
+          const m = await cargarVoz((f, total) => {
+            if (!$('vtEstado')) return;
+            est.innerHTML = `<span>Descargando la voz la primera vez · ${Math.round(f * 100)}%${total ? ' de ' + Math.round(total / 1048576) + ' MB' : ''}</span><i class="vt-barra"><b style="width:${Math.round(f * 100)}%"></b></i>`;
+          });
+          if (!$('vtEstado')) return;
+          est.innerHTML = '<span>Generando la voz…</span>';
+          const r = await m(textoParaVoz(texto)); blob = aWav(r.audio, r.sampling_rate); ext = 'wav';
+        }
+        if (!$('vtEstado')) return;
+        vozVistaPrevia(slot, titulo, texto, tono, blob, ext);
+      } catch (e) {
+        console.warn(e);
+        if ($('vtEstado')) {
+          est.innerHTML = '<span class="vt-error">' + esc(natural ? e.message : 'Sin conexión a internet') + '</span>';
+          bt.disabled = false;
+        }
+      }
+    };
+    setTimeout(() => { try { $('vtTexto').focus(); } catch (e) { } }, 60);
+  }
+  function vozVistaPrevia(slot, titulo, texto, tono, blob, ext) {
+    const u = URL.createObjectURL(blob);
+    abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">«${esc(texto)}»</div>
+      <audio controls src="${u}" class="vt-audio"></audio>
+      <button class="btn" id="vtOk">Guardar en la máquina</button><button class="btn2" id="vtProbar">Guardar y oír en la máquina</button>
+      <button class="btn2" id="vtOtra">Cambiar</button><button class="btn2" id="vtNo">Cancelar</button>`);
+    try { new Audio(u).play(); } catch (e) { }
+    const guardarVoz = async (probar) => {
+      try {
+        toast('Guardando…', 6000);
+        const p = await asegurarPropio(); await api.subirAPaquete(p.id, slot, blob, ext); await cargarPaquetes(); await guardar(true);
+        cerrarModal(); toast('Guardado: ya suena en la máquina'); pintar();
+        if (probar && enBolirana()) cmd('probar', { slot, origen: 'biblioteca' });
+      } catch (e) { toast('No se pudo guardar en la máquina'); }
+    };
+    $('vtOk').onclick = () => guardarVoz(false); $('vtProbar').onclick = () => guardarVoz(true);
+    $('vtOtra').onclick = () => vozPorTexto(slot, titulo, texto, tono); $('vtNo').onclick = cerrarModal;
   }
   function subirPropio(slot) {
     elegirArchivo('audio/*', async (f) => {
@@ -603,7 +823,6 @@
       <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Celebrar tiros desde<small>Los tiros de este puntaje o más tienen celebración</small></span><select data-a="sel" data-k="celebrarDesde">${B.valoresUnicos(cfg).slice().sort((a, b) => a - b).map((v) => `<option value="${v}"${Number(aj.celebrarDesde) === v ? ' selected' : ''}>${v} puntos</option>`).join('')}</select></div></div>
       <h2>Qué suena en cada momento</h2>
       <p class="ayuda">${IC.cel.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} suena en el celular · ${IC.play.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} suena en la bolirana.</p>
-      <p class="ayuda">Toca un momento para elegir sus sonidos de la biblioteca (si eliges varios, suena uno al azar), o toca ${IC.mic.replace('<svg', '<svg style="width:15px;height:15px;vertical-align:-2px;color:var(--ac)"')} para grabar tu voz o subir un archivo para ese momento. Tu grabación manda sobre la biblioteca; bórrala para volver al sonido original.</p>
       ${(() => {
         const usados = new Set();
         return GRUPOS_MOMENTO.map(([gid, gtit, f]) => {
@@ -643,7 +862,7 @@
     return `<button class="btn2" data-a="volverSon" style="margin-top:0">← Sonidos</button>
       <h1>Paquete</h1>
       <div class="fila"><span class="t">Nombre</span><input type="text" value="${esc(p.nombre)}" data-a="nombrePaq" data-id="${esc(p.id)}" maxlength="40" style="width:60%"></div>
-      <p class="ayuda">${nSon(p) === 1 ? "1 sonido grabado" : nSon(p) + " sonidos grabados"}. Lo que no grabes ${aj.completarConBiblioteca ? 'suena con la biblioteca' : 'suena con la voz sintética'}.</p>
+      <p class="ayuda">${nSon(p) === 1 ? "1 sonido grabado" : nSon(p) + " sonidos grabados"}</p>
       <div class="grid2"><button class="btn" data-a="usarPaq" data-id="${esc(p.id)}">${aj.fuenteSonido === 'paquete' && aj.paqueteSonidos === p.id ? 'En uso' : 'Usar este paquete'}</button><button class="btn2" data-a="exportarPaq" data-id="${esc(p.id)}">${IC.file} Exportar</button></div>
       ${grupo('voz', 'Voz que canta el puntaje', 'Lo que se dice en cada tiro.')}
       ${grupo('cel', 'Celebraciones y avisos', 'Suenan después del puntaje.')}
@@ -742,8 +961,7 @@
       <h2>Puntos por puesto</h2>
       <div class="card" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${lg.puntos.map((p, i) => `<label style="font-size:12px;color:var(--mu);text-align:center">${i + 1}°<input type="number" value="${p}" data-a="ptsLiga" data-i="${i}" style="width:100%;margin-top:4px;text-align:center;padding:8px 2px"></label>`).join('')}</div>
       <div class="fila"><span class="t">Aporte por jugador<small>Lo pone cada jugador de la liga en cada ronda; el invitado no pone</small></span><input type="number" inputmode="numeric" step="500" min="0" value="${Number(lg.aporte) || 0}" data-a="aporteLiga" style="width:120px"></div>
-      <div class="fila"><span class="t">Nombre de la liga</span><input type="text" value="${esc(lg.nombre)}" data-a="nombreLiga" style="width:55%"></div>
-      <p class="ayuda">Empates: se desempata por más primeros puestos, luego más segundos, y así.</p>`;
+      <div class="fila"><span class="t">Nombre de la liga</span><input type="text" value="${esc(lg.nombre)}" data-a="nombreLiga" style="width:55%"></div>`;
   }
 
   // ============================================================ MÁS (operador, tablero, máquina)
@@ -780,7 +998,6 @@ ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y loter�
       <div class="fila"><span class="t">Números de lotería</span><input type="text" value="${esc(aj.loteriaValores.join(','))}" data-a="lista" data-k="loteriaValores" style="width:45%"></div>
 ${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máquina')}
       ${vPlano()}
-      <p class="ayuda">Vienen con las teclas de la app original de la bolirana (cada hueco manda L+Z y una letra). Si un hueco no marca bien, toca ${IC.play.replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} y lanza una bola en ese hueco para que la máquina lo reconozca.</p>
       <button class="btn2" data-a="teclasFabrica">Volver a las teclas de fábrica (app original)</button>
       ${selk('tablero', 'Tablero de juego', [['original', 'Original de la máquina'], ['clasico', 'Clásico de 10 huecos'], ['rana', 'Rana']])}
       ${cfg.tablero.map((h, i) => `<div class="card" style="padding:10px"><div style="display:flex;gap:6px"><input type="text" value="${esc(h.nombre)}" data-a="hNombre" data-i="${i}" style="flex:1;min-width:0"><input type="number" value="${h.valor}" data-a="hValor" data-i="${i}" style="width:84px"></div>
@@ -854,7 +1071,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       <rect x="184" y="166" width="22" height="118" rx="6" fill="none" stroke="#7a5418" stroke-width="3" stroke-dasharray="4 5"/>
       ${PLANO_HUECOS.map(pieza).join('')}
     </svg>
-    <p class="ayuda" style="margin:6px 0 0">Toca cada hueco del dibujo y elige qué es. ${asignados ? asignados + ' de ' + PLANO_HUECOS.length + ' asignados.' : 'Todavía ninguno está asignado.'}</p>
+    <p class="ayuda" style="margin:6px 0 0">${asignados} de ${PLANO_HUECOS.length} asignados</p>
     ${detalle}</div>`;
   }
 
@@ -886,7 +1103,6 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     const filaCel = N && N.actualizacionBuscar ? `<div class="fila"><span class="t">App del celular<small>v${esc(N.versionApp ? N.versionApp() : '')}${textoFase(actuCel, true) ? ' · ' + esc(textoFase(actuCel, true)) : ''}</small></span>
         ${actuCel.fase === 'disponible' ? '<button class="ic on" data-a="actCelInstalar" aria-label="Instalar">' + IC.down + '</button>' : '<button class="ic" data-a="actCelBuscar" aria-label="Buscar actualización">' + IC.undo + '</button>'}</div>` : '';
     return `<h2>Actualizaciones</h2>
-      <p class="ayuda">Las versiones nuevas se descargan de internet. Android pide confirmar la instalación.</p>
       ${filaCel}
       <div class="fila"><span class="t">Máquina<small>${infoMaq && infoMaq.version ? 'v' + esc(infoMaq.version) : 'versión desconocida'}${textoFase(am) ? ' · ' + esc(textoFase(am)) : ''}</small></span>
         ${am.fase === 'disponible' ? '<button class="ic on" data-a="actMaqInstalar" aria-label="Actualizar la máquina">' + IC.down + '</button>' : '<button class="ic" data-a="actMaqBuscar" aria-label="Buscar actualización en la máquina">' + IC.undo + '</button>'}</div>`;
