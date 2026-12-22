@@ -487,6 +487,9 @@
     } else if (tipo === 'turno') {
       Sonido.turno(d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
       anunciarTurno(d.comp, d.jugador);
+    } else if (tipo === 'perdida') {
+      var ct2 = $('c-turno'); if (ct2) ct2.className = '';
+      etiqueta('Bola perdida', '+0', d.jugador.nombre);
     } else if (tipo === 'sepaso') {
       etiqueta(T.sePaso, '', d.comp.nombre); Sonido.evento('se_paso', { nombre: d.comp.nombre });
     } else if (tipo === 'blanqueo') {
@@ -755,7 +758,7 @@
   // ------------------------------------------------------------ calibración desde la máquina
   function iniciarCalibracion() {
     var pasos = cfg.tablero.map(function (h) { return { tipo: 'hueco', h: h, nombre: h.nombre + ' (' + h.valor + ')' }; });
-    [['A', 'Botón CAMBIAR'], ['B', 'Botón ACEPTAR'], ['FIN', 'Sensor de bola perdida (fin de turno)']]
+    [['A', 'Botón CAMBIAR'], ['B', 'Botón ACEPTAR'], ['FIN', 'Sensor de bola perdida (cayó sin atinar)']]
       .forEach(function (x) { pasos.push({ tipo: 'accion', act: x[0], nombre: x[1] }); });
     capa = { tipo: 'calibrar', pasos: pasos, i: 0, t: null };
     pasoCalibracion();
@@ -854,7 +857,10 @@
         var mio = c.k.split('+');
         return !completos.some(function (o) { return o !== c && o.k.length > c.k.length && mio.every(function (p) { return o.k.split('+').indexOf(p) >= 0; }); });
       });
+      var actos = completos.map(function (c) { return c.r.act; });
+      if (actos.indexOf('A') >= 0 && actos.indexOf('B') >= 0) { dosBotonesCombo(ks); completos = completos.filter(function (c) { return c.r.act !== 'A' && c.r.act !== 'B'; }); }
       if (completos.length) { completos.forEach(function (c) { ejecutar(c.r); }); return; }
+      if (actos.length) return;
     }
     ks.forEach(unaTecla);
   }
@@ -864,9 +870,11 @@
     else accionFisica(r.act);
   }
   /** Sensor de bola perdida / fin de turno: en partida pasa el turno, en desafío cuenta un tiro fallado */
+  var BOLA_PERDIDA = { id: '__perdida', nombre: 'Bola perdida', valor: 0, tipo: 'perdida' };
   function finDeTurno() {
     if (pant === 'desafio' && !capa && des) { desTiro(null); return true; }
-    if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') { resultado(motor.finTurno()); rPartida(); return true; }
+    // Como en la app original: la bola que cae sin atinar cuenta como tiro sin puntos; al completar las bolas del turno, pasa el turno
+    if (pant === 'partida' && motor && motor.st.fase === 'jugando' && (!capa || capa.tipo === 'ruleta')) { bola(BOLA_PERDIDA); return true; }
     return false;
   }
   function unaTeclaHueco(h) {
@@ -908,7 +916,19 @@
     if (!pulsados.A && !pulsados.B) { var usado = dobleUsado; dobleUsado = false; if (!usado && t) accionFisica(act); }
     return true;
   }
+  // Los dos botones al tiempo cuando la máquina los manda como combos (L+Y y L+U): se cuenta el tiempo hasta que se suelte alguno
+  var dobleCombo = null;
+  function dosBotonesCombo(ks) {
+    if (dobleT) return;
+    dobleCombo = ks.slice(); dobleUsado = true;
+    dobleT = setTimeout(function () { dobleCombo = null; if (pant !== 'inicio') { salirAlInicio(); aviso('Volviste al inicio', 2500); } }, 2000);
+    dobleOpT = setTimeout(function () { if (pant === 'inicio') { ir('operador'); Sonido.efecto('menu'); } }, 6000);
+  }
   function teclaArriba(nombre) {
+    if (dobleCombo && dobleCombo.indexOf(nombre) >= 0) {
+      clearTimeout(dobleT); clearTimeout(dobleOpT); dobleT = dobleOpT = null; dobleCombo = null; dobleUsado = false; pulsados = {};
+      return;
+    }
     if (!conArriba) { conArriba = true; try { localStorage.setItem('blTeclaArriba', '1'); } catch (e) { } return; }
     botonFisico(nombre, false);
   }
@@ -1119,7 +1139,8 @@
     var v = h ? Number(h.valor) || 0 : 0;
     p.tiros.push(v); p.total += v; if (h && h.tipo === 'rana') p.ranas++;
     var ct = $('c-turno'); if (ct) ct.className = '';
-    if (h) { var cel = Sonido.tiro(h, p.j); etiqueta(h.tipo === 'rana' ? T.rana : '', '+' + fmt(v), p.j.nombre); if (cel) confeti(h.tipo === 'rana' ? 2600 : 1200); }
+    if (h && h.tipo === 'ruleta') etiqueta(h.nombre, '+0', p.j.nombre);
+    else if (h) { var cel = Sonido.tiro(h, p.j); etiqueta(h.tipo === 'rana' ? T.rana : '', '+' + fmt(v), p.j.nombre); if (cel) confeti(h.tipo === 'rana' ? 2600 : 1200); }
     else etiqueta('Bola perdida', '', p.j.nombre);
     if (D.tiros && p.tiros.length >= D.tiros) desTerminarJugador();
     rDesafio();

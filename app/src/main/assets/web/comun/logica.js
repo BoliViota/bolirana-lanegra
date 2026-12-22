@@ -53,6 +53,17 @@
     this.guardar();
     var t = st.turno, valor = Number(h.valor) || 0, meta = this.meta();
     t.bolas++;
+    // La bola cayó sin atinar a nada (sensor del hueco de perder): cuenta como tiro, sin puntos
+    if (h.tipo === 'perdida') {
+      st.ultimo = { hueco: h.nombre || 'Bola perdida', valor: 0, jugador: this.lanzador().nombre, perdida: true };
+      this.emitir('perdida', { comp: c, jugador: this.lanzador() });
+      return this.despues(c);
+    }
+    // Hueco de la ruleta: no da puntos por sí mismo, gira la ruleta de bonus
+    if (h.tipo === 'ruleta') {
+      st.ultimo = { hueco: h.nombre || 'Ruleta', valor: 0, jugador: this.lanzador().nombre };
+      return this.pedirRuleta('bonus', c);
+    }
     if (h.tipo === 'rana') { t.ranas++; c.ranas++; }
     if (h.tipo === 'botella') t.botellas++;
 

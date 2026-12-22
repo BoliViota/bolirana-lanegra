@@ -2,7 +2,25 @@
 (function () {
   'use strict';
 
+  // Teclas de fábrica, sacadas de la app original de la bolirana: cada hueco manda tres teclas juntas (L+Z+otra),
+  // los botones mandan L+Y (CAMBIAR) y L+U (ACEPTAR) o 1 y 2 del teclado numérico, y el sensor de la bola
+  // que cae sin atinar a nada manda L+Z+X.
+  function k3() { return Array.prototype.slice.call(arguments).map(function (x) { return 'KEYCODE_' + x; }).sort().join('+'); }
+  var TECLAS_FABRICA = {
+    A: [k3('L', 'Y'), 'KEYCODE_NUMPAD_1'], B: [k3('L', 'U'), 'KEYCODE_NUMPAD_2'], START: [], CREDITO: [], FIN: [k3('L', 'Z', 'X')]
+  };
   var TABLEROS = {
+    // Los huecos de la máquina tal como los cuenta la app original
+    original: [
+      { id: 'rana', nombre: 'Rana', valor: 200, tipo: 'rana', tecla: k3('L', 'Z', 'D') },
+      { id: 'botella', nombre: 'Botella', valor: 150, tipo: 'botella', tecla: k3('L', 'Z', 'K') },
+      { id: 'ranita', nombre: 'Ranita', valor: 100, tipo: 'ranita', tecla: k3('L', 'Z', 'T') },
+      { id: 'h50', nombre: 'Hueco 50', valor: 50, tipo: 'hueco', tecla: k3('L', 'Z', 'G') },
+      { id: 'h40', nombre: 'Hueco 40', valor: 40, tipo: 'hueco', tecla: k3('L', 'Z', 'S') },
+      { id: 'h25', nombre: 'Hueco 25', valor: 25, tipo: 'hueco', tecla: k3('L', 'Z', 'J') },
+      { id: 'h20', nombre: 'Hueco 20', valor: 20, tipo: 'hueco', tecla: k3('L', 'Z', 'H') },
+      { id: 'ruleta', nombre: 'Ruleta', valor: 0, tipo: 'ruleta', tecla: k3('L', 'Z', 'F') }
+    ],
     clasico: [
       { id: 'rana', nombre: 'Rana', valor: 200, tipo: 'rana', tecla: '' },
       { id: 'botella', nombre: 'Botella', valor: 150, tipo: 'botella', tecla: '' },
@@ -53,7 +71,7 @@
       loteriaValores: [150, 200, 250, 300, 350, 400], premioLoteria: 'gana', bonusLoteria: 500,
       terminar: 'primero',            // primero | todos (Normal / Profesional / Lotería)
       cobro: 'gratis', valorJuego: '', creditosPorPartida: 1,
-      maxJugadores: 8, puntajeMaximo: 3000, tablero: 'clasico', publicidad: false,
+      maxJugadores: 8, puntajeMaximo: 3000, tablero: 'original', publicidad: false,
       // Sonidos (se configuran solo desde el celular)
       fuenteSonido: 'biblioteca',     // biblioteca | paquete | sintetica
       paqueteSonidos: '',             // id del paquete personalizado activo
@@ -61,10 +79,10 @@
       completarConBiblioteca: true,   // lo que el paquete no tenga suena con la biblioteca
       asignacion: {},                 // evento -> clips de la biblioteca (vacío = lo de fábrica)
       musicaCelebracion: true, celebrarDesde: 100, decirTurno: true, volVoz: 1, volMusica: 0.6,
-      modoTeclado: 'estandar'          // estandar | combos
+      modoTeclado: 'combos'            // estandar | combos
     },
-    tablero: JSON.parse(JSON.stringify(TABLEROS.clasico)),
-    teclas: { A: [], B: [], START: [], CREDITO: [], FIN: [] },
+    tablero: JSON.parse(JSON.stringify(TABLEROS.original)),
+    teclas: JSON.parse(JSON.stringify(TECLAS_FABRICA)),
     records: {},                      // récords de los desafíos rápidos: { rana3: [{nombre, valor, fecha}], ... }
     liga: {
       nombre: 'Liga familiar',
@@ -80,7 +98,7 @@
     media: {}
   };
 
-  var TIPOS_HUECO = [['hueco', 'Hueco'], ['rana', 'Rana'], ['ranita', 'Ranita'], ['botella', 'Botella']];
+  var TIPOS_HUECO = [['hueco', 'Hueco'], ['rana', 'Rana'], ['ranita', 'Ranita'], ['botella', 'Botella'], ['ruleta', 'Ruleta (gira la ruleta)']];
   var N_RANAS = 19;
 
   function clonar(o) { return JSON.parse(JSON.stringify(o)); }
@@ -93,6 +111,16 @@
     if (c.ajustes) Object.keys(c.ajustes).forEach(function (k) { r.ajustes[k] = c.ajustes[k]; });
     if (Array.isArray(c.tablero) && c.tablero.length) r.tablero = c.tablero.filter(function (h) { return h && h.id; });
     if (c.teclas) Object.keys(r.teclas).forEach(function (k) { if (Array.isArray(c.teclas[k])) r.teclas[k] = c.teclas[k]; });
+    // Configuraciones de antes (tablero clásico de 10 huecos, sin teclas de fábrica): pasan al tablero de la máquina original,
+    // conservando las teclas de 3 que ya se hayan detectado en cada hueco.
+    var IDS_VIEJOS = 'rana,botella,ranita1,ranita2,h50,h40,h25,h20,h10,h5';
+    if (r.tablero.map(function (h) { return h.id; }).join(',') === IDS_VIEJOS) {
+      var antes = {}; r.tablero.forEach(function (h) { if (String(h.tecla || '').split('+').length >= 3) antes[h.id === 'ranita1' ? 'ranita' : h.id] = h.tecla; });
+      r.tablero = clonar(TABLEROS.original);
+      r.tablero.forEach(function (h) { if (antes[h.id]) h.tecla = antes[h.id]; });
+      r.ajustes.tablero = 'original'; r.ajustes.modoTeclado = 'combos';
+    }
+    ['A', 'B', 'FIN'].forEach(function (k) { if (!r.teclas[k] || !r.teclas[k].length) r.teclas[k] = TECLAS_FABRICA[k].slice(); });
     if (c.liga) Object.keys(c.liga).forEach(function (k) { r.liga[k] = c.liga[k]; });
     if (c.records && typeof c.records === 'object') r.records = c.records;
     // Rondas guardadas antes de existir el pozo: las dos primeras de la liga familiar fueron 9 y 8 jugadores
@@ -469,7 +497,7 @@
   }
 
   window.BLBase = {
-    DEF: DEF, TABLEROS: TABLEROS, TIPOS_HUECO: TIPOS_HUECO, N_RANAS: N_RANAS, TX: TX,
+    DEF: DEF, TABLEROS: TABLEROS, TECLAS_FABRICA: TECLAS_FABRICA, TIPOS_HUECO: TIPOS_HUECO, N_RANAS: N_RANAS, TX: TX,
     clonar: clonar, fusionar: fusionar, textos: textos, textoVoz: textoVoz, rellenar: rellenar,
     valoresUnicos: valoresUnicos, slots: slots, tablaLiga: tablaLiga, api: api, urlMedia: urlMedia, fotoJugador: fotoJugador,
     RAIZ: RAIZ, WEB: WEB,

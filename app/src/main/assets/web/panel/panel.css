@@ -242,10 +242,23 @@ body.con-barra main { padding-bottom: calc(160px + env(safe-area-inset-bottom)) 
 /* Versión web sin máquina: pantalla de conexión, sin pestañas */
 body.sin-tabs .tabs, body.sin-tabs #barraJuego { display: none !important; }
 body.sin-tabs main { padding-bottom: calc(40px + env(safe-area-inset-bottom)) !important; }
-.cw { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
-.cw-logo { width: 110px; height: 110px; align-self: center; border-radius: 50%; }
-.cw h1 { text-align: center; margin: 4px 0 0; }
-.cw .btn.grande { margin: 4px 0; }
+.cw { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
+.cw-cab { display: flex; align-items: center; gap: 14px; }
+.cw-logo { width: 60px; height: 60px; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px var(--ac), 0 0 18px rgba(255,60,140,.35); }
+.cw-cab h1 { font-size: 22px; line-height: 1.15; margin: 0; text-align: left; }
+.cw-cab p { margin: 3px 0 0; font-size: 13px; color: var(--mu); line-height: 1.35; }
+.cw .conecta { display: flex; flex-direction: column; gap: 12px; }
+.cw-qr { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--ac); background: rgba(255,60,140,.08); color: var(--tx); text-align: left; font: inherit; cursor: pointer; }
+.cw-qr-ic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--ac); color: #fff; }
+.cw-qr-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cw-qr-tx b { font-size: 16px; }
+.cw-qr-tx small { font-size: 12.5px; color: var(--mu); line-height: 1.3; }
+.cw-qr-fl { font-size: 26px; color: var(--ac); line-height: 1; }
+.cw-o { display: flex; align-items: center; gap: 10px; color: var(--mu); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.cw-o::before, .cw-o::after { content: ''; flex: 1; height: 1px; background: var(--ln, rgba(255,255,255,.12)); }
+.cw-ip { display: flex; align-items: center; gap: 6px; }
+.cw-ip span { color: var(--mu); font-size: 13px; flex: none; }
+.cw-ip input { flex: 1; min-width: 0; }
 
 /* Lector de QR */
 .qrvisor { position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--rs); overflow: hidden; background: #000; margin: 10px 0; }
@@ -274,3 +287,4 @@ body.sin-tabs main { padding-bottom: calc(40px + env(safe-area-inset-bottom)) !i
 .demo-huecos .btn2{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 4px;min-height:58px;font-size:14px;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
 .demo-huecos .btn2 small{font-size:12px;opacity:.7}
 .demo-bt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cw #cwErr:empty { display: none; }

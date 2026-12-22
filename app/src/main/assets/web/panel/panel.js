@@ -205,19 +205,19 @@
   }
   function vConectarWeb() {
     const ip = ipGuardada();
-    return `<div class="cw"><img src="${B.RAIZ}/img/logo-rana-512.png" alt="" class="cw-logo"><h1>Control de la bolirana</h1>
-      <p class="ayuda" style="text-align:center">Este celular es el control. La bolirana tiene su propia app y su propia pantalla.</p>
-      ${ip ? `<button class="btn grande" data-a="abrirMaquina" data-ip="${esc(ip)}">Abrir el control · ${esc(ip)}</button>` : ''}
-      <button class="${ip ? 'btn2' : 'btn grande'}" data-a="escanearQR">${IC.cam || ''} Escanear el código QR de la bolirana</button>
+    const icQR = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17.5 21H21v-3.5"/></svg>';
+    return `<div class="cw"><div class="cw-cab"><img src="${B.RAIZ}/img/logo-rana-512.png" alt="" class="cw-logo"><div><h1>Control de la bolirana</h1>
+      <p>Este celular es el control; la bolirana tiene su propia pantalla.</p></div></div>
+      ${ip ? `<button class="btn" data-a="abrirMaquina" data-ip="${esc(ip)}">Abrir el control · ${esc(ip)}</button>` : ''}
       <div class="card conecta"><span class="lb2">${ip ? 'Otra bolirana' : 'Conectar'}</span>
-        <ol class="pasos"><li>Conecta el celular al <b>mismo WiFi</b> que la bolirana (o a su red propia: nombre y clave salen en su pantalla).</li>
-        <li>Escanea con la <b>cámara</b> el código QR de la pantalla de inicio de la bolirana, o escribe la dirección que sale ahí:</li></ol>
-        <div style="display:flex;align-items:center;gap:8px"><span class="ayuda" style="margin:0">http://</span><input type="text" id="cwIp" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20" value="${esc(ip)}" style="flex:1"><span class="ayuda" style="margin:0">:8080</span></div>
-        <div class="ayuda" id="cwErr" style="color:var(--ac);min-height:18px;margin:4px 0 0"></div>
-        <button class="btn" data-a="abrirMaquinaIp">Conectar</button></div>
-      <p class="ayuda">Cuando se abra, en el iPhone toca <b>Compartir → Agregar a inicio</b>: ese ícono abre directo el control de tu bolirana. En Android puedes instalar la app <b>Bolirana Operador</b>, que también conecta por Bluetooth.</p>
-      <button class="btn2" data-a="modoDemo" style="margin-top:18px">Probar sin máquina (modo demostración)</button>
-      <p class="ayuda" style="text-align:center">La demostración abre la pantalla del juego en este mismo navegador.</p></div>`;
+        <button class="cw-qr" data-a="escanearQR"><span class="cw-qr-ic">${icQR}</span><span class="cw-qr-tx"><b>Escanear el código QR</b><small>Está en la pantalla de inicio de la bolirana</small></span><span class="cw-qr-fl" aria-hidden="true">›</span></button>
+        <div class="cw-o"><span>o escribe la dirección</span></div>
+        <div class="cw-ip"><span>http://</span><input type="text" id="cwIp" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20" value="${esc(ip)}"><span>:8080</span></div>
+        <div class="ayuda" id="cwErr" style="color:var(--ac);min-height:0;margin:0"></div>
+        <button class="btn" data-a="abrirMaquinaIp">Conectar</button>
+        <p class="ayuda" style="margin:0">El celular debe estar en el <b>mismo WiFi</b> que la bolirana, o en su red propia (el nombre y la clave salen en su pantalla).</p></div>
+      <p class="ayuda">Ya conectado, en el iPhone toca <b>Compartir → Agregar a inicio</b> para tener el control como app. En Android también puedes instalar <b>Bolirana Operador</b>.</p>
+      <button class="btn2" data-a="modoDemo">Probar sin máquina (modo demostración)</button></div>`;
   }
   /** Lector de QR con la cámara (la página web es https, así que el iPhone sí deja usar la cámara) */
   function escanearQR() {
@@ -291,7 +291,7 @@
     const huecos = cfg.tablero.slice().sort((a, b) => b.valor - a.valor);
     return `<div class="card demo-tab"><span class="lb2">Tablero de prueba · demostración</span>
       ${jugando ? `<div class="demo-huecos">${huecos.map((h) => `<button class="btn2" data-a="bolaDemo" data-id="${esc(h.id)}">${esc(h.nombre)}<small>${fmt(h.valor)}</small></button>`).join('')}</div>
-      <button class="btn2" data-a="botonDemo" data-v="FIN">Bola perdida (fin de turno)</button>` : '<span class="t">Los huecos aparecen cuando haya una partida en juego.</span>'}
+      <button class="btn2" data-a="botonDemo" data-v="FIN">Bola perdida (cayó sin atinar)</button>` : '<span class="t">Los huecos aparecen cuando haya una partida en juego.</span>'}
       <div class="demo-bt"><button class="btn2" data-a="botonDemo" data-v="A">Botón CAMBIAR</button><button class="btn" data-a="botonDemo" data-v="B">Botón ACEPTAR</button></div></div>`;
   }
   function vJuego() {
@@ -661,14 +661,15 @@ ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y loter�
       <div class="fila"><span class="t">Valores del descuento</span><input type="text" value="${esc(aj.valoresDescuento.join(','))}" data-a="lista" data-k="valoresDescuento" style="width:45%"></div>
       <div class="fila"><span class="t">Números de lotería</span><input type="text" value="${esc(aj.loteriaValores.join(','))}" data-a="lista" data-k="loteriaValores" style="width:45%"></div>
 ${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máquina')}
-      <p class="ayuda">Toca ▶ y lanza una bola en ese hueco: la máquina reconoce la tecla. Para botones por combo, presiona dos huecos a la vez.</p>
-      ${selk('tablero', 'Tablero de juego', [['clasico', 'Clásico'], ['rana', 'Rana']])}
+      <p class="ayuda">Vienen con las teclas de la app original de la bolirana (cada hueco manda L+Z y una letra). Si un hueco no marca bien, toca ▶ y lanza una bola en ese hueco para que la máquina lo reconozca.</p>
+      <button class="btn2" data-a="teclasFabrica">Volver a las teclas de fábrica (app original)</button>
+      ${selk('tablero', 'Tablero de juego', [['original', 'Original de la máquina'], ['clasico', 'Clásico de 10 huecos'], ['rana', 'Rana']])}
       ${cfg.tablero.map((h, i) => `<div class="card" style="padding:10px"><div style="display:flex;gap:6px"><input type="text" value="${esc(h.nombre)}" data-a="hNombre" data-i="${i}" style="flex:1;min-width:0"><input type="number" value="${h.valor}" data-a="hValor" data-i="${i}" style="width:84px"></div>
-        <div style="display:flex;align-items:center;gap:8px;margin-top:8px"><select data-a="hTipo" data-i="${i}">${B.TIPOS_HUECO.map((t) => `<option value="${t[0]}"${t[0] === h.tipo ? ' selected' : ''}>${t[1]}</option>`).join('')}</select>
-        <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:1">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:8px"><select data-a="hTipo" data-i="${i}" style="flex:1 1 0;min-width:0">${B.TIPOS_HUECO.map((t) => `<option value="${t[0]}"${t[0] === h.tipo ? ' selected' : ''}>${t[1]}</option>`).join('')}</select>
+        <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:none;white-space:nowrap">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
         <button class="ic on" data-a="aprenderH" data-i="${i}" aria-label="Aprender tecla">${IC.play}</button><button class="ic" data-a="borrarH" data-i="${i}" aria-label="Quitar hueco">${IC.del}</button></div></div>`).join('')}
       <button class="btn2" data-a="nuevoH">+ Agregar hueco</button>
-      <p class="ayuda">La bolirana usa dos botones: <b>CAMBIAR</b> (mueve o alterna) y <b>ACEPTAR</b> (elige). Mantener los dos 2 segundos vuelve al inicio; en el inicio, 6 segundos abren el menú del operador.</p>${teclas('A', 'Botón CAMBIAR')}${teclas('B', 'Botón ACEPTAR')}${teclas('FIN', 'Fin de turno (bola perdida)')}${teclas('START', 'Botón START (opcional, si la máquina tiene uno)')}
+      <p class="ayuda">La bolirana usa dos botones: <b>CAMBIAR</b> (mueve o alterna) y <b>ACEPTAR</b> (elige). Mantener los dos 2 segundos vuelve al inicio; en el inicio, 6 segundos abren el menú del operador.</p>${teclas('A', 'Botón CAMBIAR')}${teclas('B', 'Botón ACEPTAR')}${teclas('FIN', 'Bola perdida (cayó sin atinar: cuenta como tiro sin puntos)')}${teclas('START', 'Botón START (opcional, si la máquina tiene uno)')}
       ${selk('modoTeclado', 'Modo teclado', [['estandar', 'Estándar'], ['combos', 'Combos de huecos']])}
 ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       ${vActualizaciones()}${FIN}${sec('maquina', 'Máquina', 'Publicidad, red propia y pantalla de inicio')}
@@ -736,6 +737,12 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'demoPantalla': if (N && N.demoPantalla) N.demoPantalla(); break;
       case 'bolaDemo': cmd('bolaDemo', { id: d.id }); break;
       case 'botonDemo': cmd('botonDemo', { b: d.v }); break;
+      case 'teclasFabrica': {
+        if (!confirm('¿Poner los huecos y botones como en la app original de la bolirana? Se reemplazan las teclas detectadas.')) break;
+        cfg.tablero = B.clonar(B.TABLEROS.original); cfg.ajustes.tablero = 'original'; cfg.ajustes.modoTeclado = 'combos';
+        cfg.teclas = B.clonar(B.TECLAS_FABRICA);
+        guardar(true); pintar(); toast('Teclas de fábrica puestas'); break;
+      }
       case 'desconectar': N.desconectar(); conectado = false; marcarConexion(); pintar(); break;
       // juego
       case 'tipo': aj.tipoJuego = d.v; guardar(); pintar(); break;
@@ -862,7 +869,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     const t = e.target, d = t.dataset, aj = cfg.ajustes; if (!d.a) return;
     if (d.a === 'sel') {
       aj[d.k] = /^desafio(Tiros|Seg)$/.test(d.k) ? Number(t.value) : t.value;
-      if (d.k === 'tablero') { const v = {}; cfg.tablero.forEach((h) => { v[h.id] = h.tecla; }); cfg.tablero = B.clonar(B.TABLEROS[t.value]); cfg.tablero.forEach((h) => { h.tecla = v[h.id] || ''; }); }
+      if (d.k === 'tablero') { const v = {}; cfg.tablero.forEach((h) => { v[h.id] = h.tecla; }); cfg.tablero = B.clonar(B.TABLEROS[t.value]); cfg.tablero.forEach((h) => { h.tecla = v[h.id] || h.tecla || ''; }); }
       guardar(); pintar();
     } else if (d.a === 'resultado') { cfg.liga.rondas[d.r].resultados[d.p] = t.value; guardar(); pintar(); }
     else if (d.a === 'hTipo') { cfg.tablero[d.i].tipo = t.value; guardar(); }
