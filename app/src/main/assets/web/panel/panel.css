@@ -299,3 +299,14 @@ body.sin-tabs main { padding-bottom: calc(40px + env(safe-area-inset-bottom)) !i
 .conf-ic { width: 52px; height: 52px; margin: 4px auto 12px; border-radius: 50%; display: grid; place-items: center; font: 800 28px/1 var(--fd); color: var(--ac2); border: 2px solid var(--ac2); }
 .conf-ic.peligro { color: var(--ac); border-color: var(--ac); box-shadow: 0 0 18px rgba(255,61,139,.35); }
 .modal .btn.rojo { background: var(--ac); }
+
+/* ============================================================ TEMA TABERNA (como la portada de la máquina) */
+.tema-taberna { --bg: #140A04; --s1: #22120A; --s2: #31190B; --ln: rgba(255,200,90,.26); --tx: #FFF4E0; --mu: #D9BF98; --ac: #FFB627; --ac2: #FF7A1F; --nu: #FFD23F; --fd: 'Bungee', 'Chakra Petch', sans-serif; --fw: 400; --fi: normal; --rd: 18px; --rs: 14px; }
+.tema-taberna body, body.tema-taberna { background: #140A04 url(../img/fondo-taberna.jpg) center top / cover fixed no-repeat; }
+.tema-taberna h1 { color: #FFCF4A; text-transform: none; text-shadow: 0 3px 0 #8A3A00, 0 0 18px rgba(255,170,40,.35); }
+.tema-taberna .top { background: rgba(20,10,3,.94); border-bottom: 0; }
+.tema-taberna .top::after { content: ''; position: absolute; left: 0; right: 0; bottom: -5px; height: 5px; background: linear-gradient(90deg, #FCD116 0 50%, #003893 50% 75%, #CE1126 75% 100%); }
+.tema-taberna .card { background: rgba(34,18,7,.9); border: 1px solid rgba(255,200,90,.26); }
+.tema-taberna .btn { background: linear-gradient(180deg, #FFE58A 0%, #F7B21B 48%, #D97A06 100%); color: #3A1700; box-shadow: 0 0 0 2px #FFE08A, 0 0 22px rgba(255,170,40,.45); }
+.tema-taberna .btn2 { background: rgba(30,15,5,.75); border-color: rgba(255,200,90,.45); }
+.tema-taberna .tabs { background: #140A04; }

@@ -53,7 +53,7 @@
       { id: 'j7', nombre: 'Luisfer', av: 7 }
     ],
     ajustes: {
-      tema: 'neon', idioma: 'es',
+      tema: 'taberna', idioma: 'es',
       tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga | torneo | desafio
       desafio: 'alto5',               // rana3 | alto5 | reloj60 (desafíos rápidos)
       desafioTiros: 0,                // 0 = lo del desafío (3 o 5)
@@ -133,6 +133,8 @@
     }
     // La rana del centro vale fijo (solo la rana del fondo tiene ruleta): se aplica una vez a las configuraciones de antes
     // Cuando alguien gana, los demás siguen jugando hasta la meta para definir todos los puestos (se aplica una vez)
+    // El tema Taberna (como la portada) queda puesto una vez; después se puede cambiar
+    if (r.ajustes.temaV !== 1) { r.ajustes.tema = 'taberna'; r.ajustes.temaV = 1; }
     if (r.ajustes.todosV !== 1) { r.ajustes.terminar = 'todos'; r.ajustes.todosV = 1; }
     if (r.ajustes.ranaFijaV !== 1) { r.ajustes.ruletaBonus = 'nunca'; r.ajustes.ranaFijaV = 1; }
     if (!Array.isArray(r.ajustes.valoresFondo) || !r.ajustes.valoresFondo.length) r.ajustes.valoresFondo = DEF.ajustes.valoresFondo.slice();

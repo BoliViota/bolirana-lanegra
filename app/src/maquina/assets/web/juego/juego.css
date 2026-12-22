@@ -165,12 +165,56 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 /* ---------- capas ---------- */
 .capa { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 30; }
 .capa.velo { background: rgba(0,0,0,.9); }
-#c-tiro { z-index: 25; pointer-events: none; display: flex; flex-direction: column; align-items: center; padding-top: 150px; }
-#c-tiro .ju { font-size: 30px; margin-bottom: 10px; }
-#c-tiro .et { font-size: 200px; line-height: 1.05; }
-#c-tiro .va { font-size: 330px; line-height: .9; }
-.tema-neon #c-tiro .va { -webkit-text-stroke: 4px #000; }
-#c-tiro.ver { animation: tiro 1.9s cubic-bezier(.2,1.4,.4,1) forwards; }
+/* ---- Anuncios de cada bola: A cartel · B franja · C en la tarjeta (se turnan). Siempre sobre fondo propio: nada se pisa */
+#c-tiro { z-index: 45; pointer-events: none; }
+#c-tiro.ver { animation: anVelo 2s ease forwards; }
+@keyframes anVelo { 0% { opacity: 0; } 8% { opacity: 1; } 84% { opacity: 1; } 100% { opacity: 0; } }
+.an-velo { position: absolute; inset: 0; background: rgba(8,4,2,.66); }
+.an-tri { position: absolute; left: 0; right: 0; top: 0; height: 10px; display: flex; }
+.an-tri.abajo { top: auto; bottom: 0; }
+.an-tri b { flex: 1; background: #FCD116; } .an-tri b:first-child { flex: 2; } .an-tri b:nth-child(2) { background: #003893; } .an-tri b:nth-child(3) { background: #CE1126; }
+.an-av { display: block; flex: none; border-radius: 50%; overflow: hidden; border: 4px solid var(--nu); background: var(--s2); }
+.an-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.an .an-et, .an-c .an-et { display: block; white-space: nowrap; line-height: 1.05; margin: 0; }
+.an .an-va, .an-c .an-va { display: block; white-space: nowrap; line-height: 1; -webkit-text-stroke: 0 !important; }
+/* A · cartel al centro */
+.an-a { position: absolute; left: 50%; top: 540px; width: 980px; transform: translate(-50%,-50%); padding: 50px 60px 46px; border-radius: 34px; overflow: hidden; text-align: center;
+  background: linear-gradient(180deg, var(--s2), var(--s1)); border: 4px solid var(--nu); box-shadow: 0 0 0 10px rgba(255,194,58,.12), 0 0 90px rgba(255,150,30,.4), 0 30px 80px rgba(0,0,0,.7); }
+.an-a .an-quien { display: flex; align-items: center; justify-content: center; gap: 16px; font-family: var(--fd); font-size: 34px; color: var(--mu); }
+.an-a .an-quien span:last-child { max-width: 700px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-a .an-av { width: 64px; height: 64px; border-width: 3px; }
+.an-a .an-et { font-size: 150px; margin-top: 12px; }
+.an-a .an-va { font-size: 190px; }
+.an-a .an-sub { margin-top: 16px; font-size: 26px; font-weight: 700; color: var(--mu); }
+.an-a .an-sub b { color: var(--nu); }
+#c-tiro.an-a-v .an-a { animation: anPop .55s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes anPop { 0% { transform: translate(-50%,-50%) scale(.5); opacity: 0; } 100% { transform: translate(-50%,-50%) scale(1); opacity: 1; } }
+/* B · franja de lado a lado */
+.an-b { position: absolute; left: 0; right: 0; top: 390px; height: 300px; display: flex; align-items: center; gap: 50px; padding: 0 110px; overflow: hidden;
+  background: linear-gradient(180deg, var(--s2), var(--s1)); box-shadow: 0 0 80px rgba(0,0,0,.8); }
+.an-b .an-av { width: 200px; height: 200px; border-width: 5px; box-shadow: 0 0 40px rgba(255,170,40,.45); }
+.an-b .an-txt { flex: 1; min-width: 0; }
+.an-b .an-lb { display: block; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.an-b .an-et { font-size: 130px; }
+.an-b .an-va { flex: none; font-size: 200px; }
+#c-tiro.an-b-v .an-b { animation: anFranja .5s cubic-bezier(.2,.9,.3,1) both; }
+@keyframes anFranja { 0% { clip-path: inset(0 100% 0 0); } 100% { clip-path: inset(0 0 0 0); } }
+/* C · dentro de la tarjeta del jugador (tapa solo su foto) */
+.an-c { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 30px;
+  background: radial-gradient(ellipse at 50% 40%, var(--s2), var(--s1) 78%); animation: anC .45s cubic-bezier(.2,1.3,.4,1) both; }
+.an-c.fuera { animation: anCfuera .3s ease forwards; }
+.an-c .an-bola { position: absolute; left: 24px; top: 22px; }
+.an-c .an-et { font-size: 104px; }
+.an-c .an-va { font-size: 170px; }
+.an-c .an-et + .an-va { font-size: 150px; }
+@keyframes anC { 0% { opacity: 0; transform: scale(.85); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes anCfuera { to { opacity: 0; } }
+/* Sin jugador a la vista (desafíos, inicio): cartel compacto */
+.an-mini { position: absolute; left: 50%; top: 540px; transform: translate(-50%,-50%); padding: 40px 70px; border-radius: 30px; text-align: center; max-width: 1240px;
+  background: linear-gradient(180deg, var(--s2), var(--s1)); border: 3px solid var(--nu); box-shadow: 0 20px 70px rgba(0,0,0,.7); }
+.an-mini .lb { display: block; font-size: 26px; }
+.an-mini .an-et { font-size: 120px; } .an-mini .an-va { font-size: 170px; }
+@media (prefers-reduced-motion: reduce) { #c-tiro .an, .an-c { animation: none !important; } }
 #confeti { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 40; pointer-events: none; }
 #aviso { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 50; font-size: 30px; padding: 18px 36px; white-space: nowrap; }
 .rueda { position: relative; width: 860px; height: 860px; }
@@ -349,3 +393,42 @@ body.en-inicio #aviso { top: 96px; }
 .sr-num { font-size: 230px; line-height: .9; }
 .sr-num.sr-cae { animation: rlPop .5s cubic-bezier(.2,1.4,.4,1) both; }
 .row.sr-nuevo { animation: rlSube .4s both; }
+
+/* En la partida, las ayudas de los botones van bajo la lista de jugadores (no encima de la tarjeta) */
+body.en-partida #pie { left: 1124px; }
+body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { display: none; }
+
+/* ============================================================ TEMA TABERNA (como la portada) */
+.tema-taberna {
+  --bg: #140A04; --s1: #22120A; --s2: #31190B; --ln: rgba(255,200,90,.3); --tx: #FFF4E0; --mu: #D9BF98;
+  --ac: #FFB627; --ac2: #FF7A1F; --nu: #FFD23F;
+  --fd: 'Bungee', 'Chakra Petch', sans-serif; --fw: 400; --fi: normal; --tr: .01em; --rd: 22px; --rs: 14px; --av: 50%;
+}
+.tema-taberna #escenario { background: #140A04 url(../img/fondo-taberna.jpg) center / cover no-repeat; }
+.tema-taberna #cab { background: linear-gradient(180deg, rgba(20,10,3,.96), rgba(20,10,3,.72)); border-bottom: 0; }
+.tema-taberna #cab::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; background: linear-gradient(90deg, #FCD116 0 50%, #003893 50% 75%, #CE1126 75% 100%); }
+.tema-taberna .marca .m1 { color: #FFCF4A; text-shadow: 0 3px 0 #8A3A00, 0 0 18px rgba(255,170,40,.5); text-transform: none; }
+.tema-taberna .marca .m2 { font-family: var(--fd); font-style: normal; font-weight: 400; color: #FF6A1F; }
+.tema-taberna .h1 { color: #FFCF4A; text-shadow: 0 4px 0 #8A3A00, 0 0 26px rgba(255,170,40,.45); }
+.tema-taberna .lb { letter-spacing: .14em; color: #FFD23F; font-weight: 800; }
+.tema-taberna .card { background: rgba(34,18,7,.9); border: 2px solid rgba(255,200,90,.3); }
+.tema-taberna .card.on { background: linear-gradient(180deg, #3A1D09, #22120A); border-color: #FFC23A; box-shadow: 0 0 0 5px rgba(255,194,58,.14), 0 0 48px rgba(255,160,40,.32); }
+.tema-taberna .row { background: rgba(34,18,7,.88); border: 2px solid rgba(255,200,90,.22); }
+.tema-taberna .row.on { background: linear-gradient(90deg, rgba(90,40,8,.94), rgba(40,18,5,.94)); border-color: #FFC23A; box-shadow: 0 0 26px rgba(255,160,40,.3); }
+.tema-taberna .btn { background: linear-gradient(180deg, #FFE58A 0%, #F7B21B 48%, #D97A06 100%); color: #3A1700; border-radius: 999px; text-transform: none; box-shadow: 0 0 0 3px #FFE08A, 0 0 30px rgba(255,170,40,.55); }
+.tema-taberna .btn2 { border: 2px solid rgba(255,200,90,.55); border-radius: 999px; text-transform: none; }
+.tema-taberna .btn2.on { border-color: #FFD23F; background: rgba(90,40,8,.9); }
+.tema-taberna .num { font-family: 'Doto', monospace; font-weight: 900; font-style: normal; letter-spacing: 0; color: #FF7A1F; text-shadow: 0 0 14px rgba(255,110,30,.85), 0 0 36px rgba(255,60,0,.4); }
+.tema-taberna .chip { border-radius: 999px; border: 2px solid rgba(255,200,90,.45); background: rgba(30,15,5,.85); color: #F3DCB8; font-weight: 700; }
+.tema-taberna .chip b { color: #FFD23F; }
+.tema-taberna .chip.on { background: #FFD23F; color: #3A1700; border-color: #FFE58A; }
+.tema-taberna .kc { border-radius: 10px; border: 2px solid #FFC23A; color: #FFD23F; background: rgba(30,15,5,.9); }
+.tema-taberna .tag { background: #FF4B1F; color: #fff; border-radius: 999px; font-family: var(--fd); box-shadow: 0 0 18px rgba(255,75,31,.6); }
+.tema-taberna .bar, .tema-taberna .bar i { border-radius: 999px; }
+.tema-taberna .bar { background: rgba(255,255,255,.08); }
+.tema-taberna .bar i { background: linear-gradient(90deg, #FFD23F, #FF7A1F); box-shadow: 0 0 12px rgba(255,140,40,.6); }
+.tema-taberna .acc { color: #FFB627; } .tema-taberna .acc2 { color: #FF7A1F; }
+.tema-taberna .disp { color: inherit; }
+.tema-taberna #p-inicio .cta { animation: latido 1.6s infinite; }
+@media (prefers-reduced-motion: reduce) { .tema-taberna #p-inicio .cta { animation: none; } }
+.lista .cabl { order: -1; }

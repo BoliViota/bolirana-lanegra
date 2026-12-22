@@ -67,7 +67,7 @@
     recargar();
   }
   async function recargar() { try { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); } catch (e) { } }
-  function aplicarTema() { const tv = cfg.ajustes.tema === 'tv'; document.body.classList.toggle('tema-tv', tv); document.body.classList.toggle('tema-neon', !tv); $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
+  function aplicarTema() { const t = ['tv', 'neon', 'taberna'].indexOf(cfg.ajustes.tema) >= 0 ? cfg.ajustes.tema : 'taberna'; ['tv', 'neon', 'taberna'].forEach((x) => document.body.classList.toggle('tema-' + x, x === t)); const mc = document.querySelector('meta[name=theme-color]:last-of-type'); if (mc) mc.content = t === 'taberna' ? '#140A04' : '#07070D'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
   function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
   function img(j) {
     const f = B.fotoJugador(cfg, j, '../', true);
@@ -686,7 +686,7 @@
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
 ${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
       ${N && N.avisoMostrar ? `<div class="fila"><span class="t">Aviso en la pantalla de bloqueo<small>Quién lanza y botón de siguiente turno sin abrir la app</small></span>${sw(avisoActivo(), 'avisoBloqueo', '')}</div>` : ''}
-      <div class="seg"><button data-a="tema" data-v="neon" class="${aj.tema !== 'tv' ? 'on' : ''}">Tema Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Tema Transmisión</button></div>
+      <div class="seg"><button data-a="tema" data-v="taberna" class="${aj.tema !== 'tv' && aj.tema !== 'neon' ? 'on' : ''}">Taberna</button><button data-a="tema" data-v="neon" class="${aj.tema === 'neon' ? 'on' : ''}">Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Transmisión</button></div>
       <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
       ${selk('idioma', 'Idioma', [['es', 'Español'], ['en', 'English'], ['fr', 'Français']])}
       ${num('maxJugadores', 'Máximo de jugadores')}${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}

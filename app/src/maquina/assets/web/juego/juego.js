@@ -67,6 +67,7 @@
   function render() {
     $('cab').style.display = '';
     document.body.classList.toggle('en-inicio', pant === 'inicio');
+    document.body.classList.toggle('en-partida', pant === 'partida');
     var f = { inicio: rInicio, config: rConfig, foto: rFoto, sorteo: rSorteo, partida: rPartida, operador: rOperador, liga: rLiga, torneo: rTorneo, desafio: rDesafio }[pant];
     if (f) f();
   }
@@ -492,6 +493,9 @@
       var pz = el.querySelector('.puesto');
       if (c.puesto != null) { pz.style.display = ''; pz.textContent = c.puesto + '° ' + T.puesto; } else pz.style.display = 'none';
     });
+    // La lista se ordena por posición (quien va ganando arriba) y las filas se deslizan a su nuevo lugar
+    var filasFj = Array.prototype.slice.call(cont.querySelectorAll('.fj'));
+    var antes = {}; filasFj.forEach(function (el) { antes[el.getAttribute('data-id')] = el.getBoundingClientRect().top; });
     Array.prototype.forEach.call(cont.querySelectorAll('.fj'), function (el) {
       var c = st.comps.filter(function (x) { return x.id === el.getAttribute('data-id'); })[0]; if (!c) return;
       el.className = 'fj row' + (c === act && st.fase === 'jugando' ? ' on' : '');
@@ -499,10 +503,20 @@
       el.querySelector('.nm').textContent = (c.puesto === 1 ? '★ ' : '') + c.nombre + (c.invitado ? ' · ' + T.invitado : '');
       el.querySelector('.pt').textContent = fmt(c.puntos);
       el.querySelector('.bar i').style.width = Math.min(100, c.puntos / M * 100) + '%';
-      el.style.order = st.comps.indexOf(c);
+      el.style.order = orden.indexOf(c);
+    });
+    var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!quieto) filasFj.forEach(function (el) {
+      var a = antes[el.getAttribute('data-id')]; if (a == null) return;
+      var esc2 = (document.getElementById('escenario').getBoundingClientRect().height / 1080) || 1;
+      var d = (a - el.getBoundingClientRect().top) / esc2;
+      if (Math.abs(d) < 2) return;
+      el.style.transition = 'none'; el.style.transform = 'translateY(' + d + 'px)';
+      void el.offsetWidth;
+      el.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1)'; el.style.transform = '';
     });
     if (!dos) {
-      var alto = Math.min(150, Math.floor((900 - 12 * n) / n)), fa = Math.max(44, alto - 26);
+      var alto = Math.min(150, Math.floor((850 - 12 * n) / n)), fa = Math.max(44, alto - 26);
       Array.prototype.forEach.call(cont.querySelectorAll('.fj'), function (el) {
         el.style.height = alto + 'px';
         var a = el.querySelector('.av'); a.style.width = fa + 'px'; a.style.height = fa + 'px';
@@ -566,8 +580,8 @@
       Sonido.turno(d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
       anunciarTurno(d.comp, d.jugador);
     } else if (tipo === 'igualar') {
-      etiqueta(d.motivo === 'monona' ? T.mononaT : d.motivo === 'loteria' ? 'Lotería' : '¡Llegó a la meta!', '', d.comp.nombre);
-      aviso(d.comp.nombre + ' espera: los demás lanzan para igualar la ronda', 5000);
+      // Llegó a la meta pero faltan jugadores en la ronda: se le celebra y los demás igualan
+      setTimeout(function () { mostrarLlegoMeta(d); }, 700);
     } else if (tipo === 'perdida') {
       var ct2 = $('c-turno'); if (ct2) ct2.className = '';
       etiqueta('Bola perdida', '+0', d.jugador.nombre);
@@ -635,13 +649,70 @@
     var q = bolasEnEspera.splice(0); q.forEach(function (h) { bola(h); });
   }
 
-  var tiroT = null;
+  var tiroT = null, anEstilo = 0;
+  /** Busca al jugador (foto) y a su equipo (tarjeta) por el nombre que trae el anuncio */
+  function quienEs(nombre) {
+    var st = motor && motor.st; if (!st || !nombre) return null;
+    for (var i = 0; i < st.comps.length; i++) {
+      var c = st.comps[i];
+      if (c.nombre === nombre) return { c: c, m: c.miembros[c.mi % c.miembros.length] };
+      for (var k = 0; k < c.miembros.length; k++) if (c.miembros[k].nombre === nombre) return { c: c, m: c.miembros[k] };
+    }
+    return null;
+  }
+  /** Achica la letra hasta que el texto quepa en su ancho (nunca se sale ni pisa otro texto) */
+  function ajustarTexto(el, ancho) {
+    if (!el) return;
+    // Se mide el ancho real del texto (como línea suelta) y se ajusta la letra en un solo paso
+    var t = parseFloat(getComputedStyle(el).fontSize) || 100, d = el.style.display;
+    el.style.display = 'inline-block'; var w = el.offsetWidth; el.style.display = d;
+    if (w > ancho && ancho > 0) el.style.fontSize = Math.max(30, Math.floor(t * ancho / w)) + 'px';
+  }
+  /**
+   * Anuncio de cada bola. Tres diseños que se van turnando (sin tapar textos: siempre sobre su propio fondo):
+   *   A · cartel al centro   B · franja de lado a lado   C · dentro de la tarjeta del jugador
+   * Las bolas sencillas (sin título) salen en la tarjeta (C) para no interrumpir; las celebraciones rotan A → B → C.
+   */
   function etiqueta(et, va, ju) {
-    var c = $('c-tiro');
-    $('tiroEt').textContent = et; $('tiroEt').style.display = et ? '' : 'none';
-    $('tiroVa').textContent = va; $('tiroJu').textContent = ju || '';
-    c.classList.remove('oculto', 'ver'); void c.offsetWidth; c.classList.add('ver');
-    clearTimeout(tiroT); tiroT = setTimeout(function () { c.classList.add('oculto'); c.classList.remove('ver'); }, 1950);
+    var c = $('c-tiro'); if (!c) return;
+    var q = quienEs(ju), st = motor && motor.st;
+    var tarjeta = pant === 'partida' && q ? document.querySelector('#escenario .tj[data-id="' + (window.CSS && CSS.escape ? CSS.escape(q.c.id) : q.c.id) + '"] .foto') : null;
+    var grande = !!et && va !== '+0';
+    var estilo = !grande ? 'c' : ['a', 'b', 'c'][anEstilo++ % 3];
+    if (estilo === 'c' && !tarjeta) estilo = grande ? 'a' : 'mini';
+    var bolaTx = '';
+    if (st && st.fase === 'jugando' && st.turno && q && st.comps[st.actual] === q.c) bolaTx = 'Bola ' + Math.max(1, st.turno.bolas) + ' de ' + motor.bolasTurno();
+    var sub = '';
+    if (st && q && grande && /^\+/.test(va)) sub = (st.comps[st.actual] === q.c && st.turno ? 'Turno <b>+' + fmt(st.turno.puntos) + '</b> · ' : '') + 'Total <b>' + fmt(q.c.puntos) + '</b>';
+    var av = q ? '<span class="an-av">' + foto(q.m) + '</span>' : '';
+    var vaH = va ? '<span class="num an-va">' + esc(va) + '</span>' : '';
+    var etH = et ? '<span class="h1 an-et">' + esc(et) + '</span>' : '';
+    var tri = '<i class="an-tri" aria-hidden="true"><b></b><b></b><b></b></i>';
+    var viejo = document.querySelector('.an-c'); if (viejo) viejo.parentNode.removeChild(viejo);
+    clearTimeout(tiroT);
+    c.className = 'capa';
+    if (estilo === 'a') {
+      c.innerHTML = '<div class="an-velo"></div><div class="an an-a">' + tri + '<div class="an-quien">' + av + '<span>' + esc(ju || '') + '</span></div>' + etH + vaH + (sub ? '<div class="an-sub">' + sub + '</div>' : '') + '</div>';
+      ajustarTexto(c.querySelector('.an-et'), 860); ajustarTexto(c.querySelector('.an-va'), 860);
+    } else if (estilo === 'b') {
+      c.innerHTML = '<div class="an-velo"></div><div class="an an-b">' + tri + '<i class="an-tri abajo" aria-hidden="true"><b></b><b></b><b></b></i>' + av +
+        '<div class="an-txt"><span class="lb an-lb">' + esc((ju || '') + (bolaTx ? ' · ' + bolaTx : '')) + '</span>' + etH + '</div>' + vaH + '</div>';
+      var bv = c.querySelector('.an-va'), bt = c.querySelector('.an-et');
+      ajustarTexto(bv, 620); ajustarTexto(bt, 1500 - 260 - (bv ? bv.offsetWidth : 0));
+    } else if (estilo === 'c') {
+      c.className = 'capa oculto'; c.innerHTML = '';
+      var d = document.createElement('div'); d.className = 'an-c';
+      d.innerHTML = (bolaTx ? '<span class="tag an-bola">' + esc(bolaTx) + '</span>' : '') + etH + vaH;
+      tarjeta.appendChild(d);
+      ajustarTexto(d.querySelector('.an-et'), tarjeta.clientWidth - 60); ajustarTexto(d.querySelector('.an-va'), tarjeta.clientWidth - 60);
+      tiroT = setTimeout(function () { d.classList.add('fuera'); setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 350); }, 1900);
+      return;
+    } else {
+      c.innerHTML = '<div class="an an-mini">' + (ju ? '<span class="lb">' + esc(ju) + '</span>' : '') + etH + vaH + '</div>';
+      ajustarTexto(c.querySelector('.an-et'), 1100); ajustarTexto(c.querySelector('.an-va'), 1100);
+    }
+    void c.offsetWidth; c.classList.add('ver', 'an-' + estilo + '-v');
+    tiroT = setTimeout(function () { c.className = 'capa oculto'; c.innerHTML = ''; }, 2050);
   }
 
   // ------------------------------------------------------------ ruleta
@@ -651,7 +722,8 @@
     var css = getComputedStyle(document.body);
     var c1 = css.getPropertyValue('--ac').trim(), c2 = css.getPropertyValue('--s2').trim(), oro = css.getPropertyValue('--nu').trim() || '#FFD23F';
     var descuento = d.tipo === 'descuento';
-    var oscuro = tema ? c1 : (descuento ? '#3A1010' : '#3A1030');
+    var taberna = document.body.classList.contains('tema-taberna');
+    var oscuro = tema ? c1 : taberna ? (descuento ? '#5A1608' : '#4A2410') : (descuento ? '#3A1010' : '#3A1030');
     var path = '', txt = '';
     vals.forEach(function (v, i) {
       var a0 = (i * seg - 90 - seg / 2) * Math.PI / 180, a1 = ((i + 1) * seg - 90 - seg / 2) * Math.PI / 180, am = (i * seg - 90) * Math.PI / 180;
@@ -704,6 +776,29 @@
   }
 
   // ------------------------------------------------------------ ganador / revancha
+  /** Celebración de quien llegó a la meta cuando los demás todavía deben igualar la ronda */
+  function mostrarLlegoMeta(d) {
+    if (!motor) return;
+    var c = d.comp, m = c.miembros[(c.mi || 0) % c.miembros.length] || c.miembros[0];
+    var titulo = d.motivo === 'monona' ? T.mononaT : d.motivo === 'loteria' ? T.ganaLoteria : '¡Llegó a la meta!';
+    capa = { tipo: 'meta', t0: Date.now() };
+    var el = $('capa'); el.className = 'capa velo';
+    el.innerHTML = '<div class="fc ac" style="position:absolute;left:0;right:0;top:150px"><span class="acc">' + ICO.trofeo + '</span>' +
+      '<span class="lb" style="font-size:26px;margin-top:10px">' + esc(titulo) + '</span>' +
+      '<h1 class="h1" style="font-size:120px;margin-top:6px">' + esc(c.nombre) + '</h1>' +
+      '<span class="num" style="font-size:90px">' + fmt(c.puntos) + ' pts</span>' +
+      '<span class="av" style="width:200px;height:200px;border:6px solid var(--ac);margin-top:24px">' + foto(m) + '</span>' +
+      '<span class="card" style="margin-top:34px;padding:16px 34px;font-size:28px;font-weight:700">Los demás lanzan para igualar la ronda</span></div>';
+    el.classList.remove('oculto');
+    confeti(4000); Sonido.ganador(m);
+    pie([['ACEPTAR', 'Seguir jugando']]);
+    setTimeout(cerrarLlegoMeta, 6000);
+  }
+  function cerrarLlegoMeta() {
+    if (!(capa && capa.tipo === 'meta')) return false;
+    cerrarCapa(); rPartida(); soltarEspera();
+    return true;
+  }
   /** Ganó uno pero la partida sigue (se juegan todos los puestos): vuelve a la partida */
   function seguirTrasGanador() {
     if (!(capa && capa.tipo === 'ganador' && !capa.fin) || !motor) return false;
@@ -810,7 +905,7 @@
   function opcionesOperador() {
     var aj = cfg.ajustes, rango = function (a, b, s) { var r = []; for (var i = a; i <= b; i += (s || 1)) r.push(i); return r; };
     return [
-      { k: 'tema', t: 'Tema visual', vals: ['neon', 'tv'], lb: function (v) { return v === 'tv' ? 'Transmisión' : 'Neón'; } },
+      { k: 'tema', t: 'Tema visual', vals: ['taberna', 'neon', 'tv'], lb: function (v) { return v === 'tv' ? 'Transmisión' : v === 'neon' ? 'Neón' : 'Taberna'; } },
       { k: 'idioma', t: 'Idioma', vals: ['es', 'en', 'fr'], lb: function (v) { return { es: 'Español', en: 'English', fr: 'Français' }[v]; } },
       { k: 'maxJugadores', t: 'Máximo de jugadores', vals: rango(2, 16) },
       { k: 'puntajeMaximo', t: 'Puntaje máximo', vals: rango(1000, 10000, 500), lb: fmt },
@@ -1013,13 +1108,13 @@
   function finDeTurno() {
     if (pant === 'desafio' && !capa && des) { desTiro(null); return true; }
     // Como en la app original: la bola que cae sin atinar cuenta como tiro sin puntos; al completar las bolas del turno, pasa el turno
-    if (pant === 'partida' && capa && capa.tipo === 'ganador' && !capa.fin && seguirTrasGanador()) { bola(BOLA_PERDIDA); return true; }
+    if (pant === 'partida' && capa && (capa.tipo === 'ganador' && !capa.fin ? seguirTrasGanador() : cerrarLlegoMeta())) { bola(BOLA_PERDIDA); return true; }
     if (pant === 'partida' && motor && motor.st.fase === 'jugando' && (!capa || capa.tipo === 'ruleta')) { bola(BOLA_PERDIDA); return true; }
     return false;
   }
   function unaTeclaHueco(h) {
     // Si alguien acaba de ganar y la partida sigue, la bola ya es del siguiente jugador
-    if (pant === 'partida' && seguirTrasGanador()) { bola(h); return; }
+    if (pant === 'partida' && (seguirTrasGanador() || cerrarLlegoMeta())) { bola(h); return; }
     if (pant === 'desafio' && !capa && des) { desTiro(h); return; }
     if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') { bola(h); return; }
     if (pant === 'partida' && capa && capa.tipo === 'ruleta') { bolasEnEspera.push(h); return; }
@@ -1164,6 +1259,7 @@
         return;
       }
       if (capa.tipo === 'ganador' && !capa.fin) { if (a === 'A' || a === 'B' || a === 'START') seguirTrasGanador(); return; }
+      if (capa.tipo === 'meta') { if ((a === 'A' || a === 'B' || a === 'START') && Date.now() - capa.t0 > 800) cerrarLlegoMeta(); return; }
       if (capa.tipo === 'ganador' && capa.fin) {
         if (a === 'A' || a === 'B' || a === 'IZQ' || a === 'DER') { capa.sel = 1 - capa.sel; marcarRevancha(); }
         else if (a === 'START') revancha(capa.sel === 0);
@@ -1578,7 +1674,9 @@
   // ------------------------------------------------------------ configuración
   function aplicarTema() {
     var aj = cfg.ajustes;
-    document.body.className = aj.tema === 'tv' ? 'tema-tv' : 'tema-neon';
+    var temas = { tv: 'tema-tv', neon: 'tema-neon', taberna: 'tema-taberna' };
+    ['tema-tv', 'tema-neon', 'tema-taberna'].forEach(function (c) { document.body.classList.remove(c); });
+    document.body.classList.add(temas[aj.tema] || 'tema-taberna');
     T = B.textos(aj.idioma);
     $('sala').textContent = cfg.nombreSala || 'LaNegra';
     if (AN && AN.idioma) AN.idioma(aj.idioma);

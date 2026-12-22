@@ -274,11 +274,15 @@
     cola.push(tarea);
     if (!corriendo) correr();
   }
+  var soltarTarea = null;   // termina ya la tarea que suena (al cortar)
   function correr() {
     corriendo = true;
     var t = cola.shift();
-    if (!t) { corriendo = false; return; }
-    Promise.resolve().then(function () { return t(cola.length); }).catch(function (e) { console.warn(e); }).then(correr);
+    if (!t) { corriendo = false; soltarTarea = null; return; }
+    var hecho = false;
+    function siguiente() { if (hecho) return; hecho = true; soltarTarea = null; correr(); }
+    soltarTarea = siguiente;
+    Promise.resolve().then(function () { return t(cola.length); }).catch(function (e) { console.warn(e); }).then(siguiente);
   }
   var generacion = 0;
   /** Calla todo lo que suena o espera turno (una bola nueva no espera a que termine el sonido anterior) */
@@ -288,6 +292,8 @@
     clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
     if (pendientesVozHay()) callarTts();
     musicas.slice().forEach(function (m) { m.parar(250); });
+    // La tarea que estaba sonando se suelta ya: lo nuevo suena en el momento, no detrás
+    if (soltarTarea) soltarTarea();
   }
   function pendientesVozHay() { return Object.keys(pendientesVoz).length > 0; }
   /** Deja cargados los sonidos de los puntajes y celebraciones del tablero */
@@ -295,10 +301,14 @@
   function precargar() {
     clearTimeout(precargaT);
     precargaT = setTimeout(function () {
-      var slots = ['cel_rana', 'cel_botella', 'cel_ranita', 'cel_alto', 'turno', 'menu'];
-      (cfg.tablero || []).forEach(function (h) { slots.push('voz_v' + h.valor); });
-      slots.forEach(function (sl) { try { var r = resolver(sl, { valor: 0, nombre: '' }); if (r) cargar(r.url); } catch (e) { } });
-      try { B.asignacion(cfg, 'cel_rana').forEach(function (id) { if (B.clipBiblioteca(id)) cargar(B.urlBiblioteca(id)); }); } catch (e) { }
+      var slots = ['cel_rana', 'cel_botella', 'cel_ranita', 'cel_alto', 'cel_monona', 'cel_ganador', 'turno', 'menu', 'blanqueo', 'se_paso', 'loteria', 'credito'];
+      (cfg.tablero || []).forEach(function (h) { slots.push('voz_v' + h.valor, 'cel_v' + h.valor); });
+      [200, 250, 300, 350, 400, 450, 500, 550, 600].forEach(function (v) { slots.push('voz_v' + v); });
+      slots.forEach(function (sl) {
+        try { var r = resolver(sl, { valor: 0, nombre: '' }); if (r) cargar(r.url); } catch (e) { }
+        // Todos los clips que pueden tocar (se elige uno al azar al sonar): así ninguno llega tarde
+        try { if (fuente() !== 'sintetica') B.asignacion(cfg, sl).forEach(function (id) { if (B.clipBiblioteca(id)) cargar(B.urlBiblioteca(id)); }); } catch (e) { }
+      });
     }, 400);
   }
   function esperarLibre(maxMs) {
@@ -324,12 +334,17 @@
 
   /** Celebración con música opcional que baja mientras habla la voz. */
   function celebrar(slot, vars, musSlot, tipoMus, durMus) {
+    var g = generacion;
     var m = conMusica(musSlot) ? musica(musSlot, tipoMus) : null;
     if (m) m.bajar();
     return voz(slot, vars, 'cel').then(function () {
-      if (m) { m.subir(); return esperar(durMus).then(function () { m.parar(1200); }); }
+      if (!m) return;
+      if (g !== generacion) { m.parar(200); return; }
+      m.subir(); return esperar(durMus).then(function () { m.parar(1200); });
     });
   }
+  /** Lo importante (moñona, se pasó, blanqueo, lotería) suena en el momento: corta lo que venía sonando */
+  function ahora(tarea) { cortar(); var g = generacion; encolar(function (n) { if (g === generacion) return tarea(n); }); }
 
   var Sonido = {
     configurar: function (c) { cfg = c; precargar(); },
@@ -384,13 +399,15 @@
     /** Cambio de turno. n = número del jugador en la partida (1…16), para la biblioteca. */
     turno: function (jugador, n) {
       if (!cfg.ajustes.decirTurno) return;
+      var g = generacion;
       encolar(function () {
+        if (g !== generacion) return;
         var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id);
         if (nombre && fuente() !== 'sintetica') {
           // Nombre grabado: "Turno de" (del paquete o voz) + el nombre
           var r = fuente() === 'paquete' ? resolver('turno', {}, 'paquete') : null;
           var antes = r ? clip(r.url, volVoz()) : tts(txt('turno', { nombre: '' }).replace(/\s+$/, ''), 1, 0.95, volVoz());
-          return antes.then(function () { return clip(nombre, volVoz()); });
+          return antes.then(function () { if (g === generacion) return clip(nombre, volVoz()); });
         }
         return voz('turno', { nombre: jugador.nombre, n: n }, 'base');
       });
@@ -398,7 +415,7 @@
 
     /** Premio de la ruleta: dice los puntos con la voz de la biblioteca (o la sintética). */
     premio: function (valor, resta) {
-      encolar(function () {
+      ahora(function () {
         var r = resolver('voz_v' + valor, { valor: valor });
         if (r && !resta) return clip(r.url, volVoz(), 16000);
         return tts((resta ? 'Menos ' : '') + valor, 1.1, 1, volVoz());
@@ -410,13 +427,14 @@
     },
 
     monona: function (jugador) {
-      encolar(function () { return celebrar('cel_monona', { nombre: jugador.nombre }, 'mus_cel', 'cel', 2500); });
+      ahora(function () { return celebrar('cel_monona', { nombre: jugador.nombre }, 'mus_cel', 'cel', 2500); });
     },
 
     ganador: function (jugador) {
       Sonido.detenerTodo();
+      var g = generacion;
       encolar(function () {
-        return esperar(400).then(function () { return celebrar('cel_ganador', { nombre: jugador.nombre }, 'mus_ganador', 'ganador', 6000); });
+        return esperar(400).then(function () { if (g === generacion) return celebrar('cel_ganador', { nombre: jugador.nombre }, 'mus_ganador', 'ganador', 6000); });
       });
     },
 
@@ -449,7 +467,7 @@
 
     /** Evento simple con voz (y música opcional): blanqueo, se pasó, lotería… */
     evento: function (slot, vars, musicaExtra) {
-      encolar(function () {
+      ahora(function () {
         if (musicaExtra) return celebrar(slot, vars, 'mus_cel', 'cel', 2200);
         return voz(slot, vars, slot === 'blanqueo' ? 'cel' : 'base');
       });
