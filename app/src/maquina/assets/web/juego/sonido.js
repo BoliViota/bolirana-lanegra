@@ -350,13 +350,16 @@
         if (g !== generacion) return;
         var celebra = celSlot && pendientes === 0;
         var m = null, ini = Date.now();
-        // La rana tiene su propia celebración (Rana 1, 2 o 3 de la APK original), que reemplaza al puntaje
+        // La rana: primero la voz del puntaje ("doscientos", o tu grabación) y luego su celebración (Rana 1, 2 o 3, o la tuya)
         if (hueco.tipo === 'rana') {
+          var rVoz = resolver('voz_v' + hueco.valor, { valor: hueco.valor });
           var rRana = resolver('cel_rana', { nombre: jugador.nombre, valor: hueco.valor });
-          if (rRana) {
+          var pv = rVoz ? clip(rVoz.url, volVoz(), 16000) : voz('voz_v' + hueco.valor, { valor: hueco.valor }, 'base');
+          return pv.then(function () {
+            if (!rRana || g !== generacion || traeMusica(rVoz)) return;
             var mr = conMusica('mus_cel') ? musica('mus_cel', 'cel') : null; if (mr) mr.bajar();
-            return clip(rRana.url, volVoz(), 16000).then(function () { if (mr && g === generacion) { mr.subir(); return esperar(1500).then(function () { mr.parar(900); }); } });
-          }
+            return clip(rRana.url, volVoz(), 16000).then(function () { if (mr && g === generacion) { mr.subir(); return esperar(1500).then(function () { mr.parar(900); }); } if (mr) mr.parar(300); });
+          });
         }
         var rPuntos = resolver('voz_v' + hueco.valor, { valor: hueco.valor });
         if (traeMusica(rPuntos)) {

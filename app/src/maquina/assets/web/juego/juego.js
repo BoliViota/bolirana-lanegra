@@ -35,7 +35,13 @@
   };
   function foto(j) { return '<img src="' + esc(B.fotoJugador(cfg, j).url) + '" alt="" decoding="async">'; }
   /** Foto completa para recuadros anchos: la imagen entera (sin cortar la cara) sobre un fondo difuminado de ella misma */
-  function fotoEntera(j) { var u = esc(B.fotoJugador(cfg, j).url); return '<img class="fondo" src="' + u + '" alt="" aria-hidden="true" decoding="async"><img class="fig" src="' + u + '" alt="" decoding="async">'; }
+  function fotoEntera(j) { var u = esc(B.fotoJugador(cfg, j).url); return '<img class="fondo" src="' + u + '" alt="" aria-hidden="true" decoding="async"><img class="fig" src="' + u + '" alt="" decoding="async" onload="BLAjustarFoto(this)">'; }
+  /** Foto horizontal (de la cámara): llena el recuadro. Cuadrada o vertical (las ranas): completa sobre su fondo difuminado */
+  window.BLAjustarFoto = function (img) {
+    var caja = img.parentNode; if (!caja || !img.naturalWidth) return;
+    var horizontal = img.naturalWidth / img.naturalHeight >= 1.2;
+    caja.classList.toggle('llena', horizontal);
+  };
   var avisoT = null;
   function aviso(t, ms) {
     var a = $('aviso'); a.textContent = t; a.classList.remove('oculto');
@@ -68,22 +74,45 @@
   // ============================================================ INICIO
   function rInicio() {
     var aj = cfg.ajustes;
-    var ch = [[T.modo, nombreTipo(aj.tipoJuego)]];
-    if (actu.fase === 'disponible') ch.unshift(['Actualización disponible', 'v' + actu.version]);
-    chips(ch);
-    var red = info.red ? '<span style="font-size:18px" class="mu">Red de la máquina: <b style="color:var(--tx)">' + esc(info.red.ssid) + '</b> · clave <b style="color:var(--tx)">' + esc(info.red.clave) + '</b></span>' : '';
-    $('pant').innerHTML = '<div id="p-inicio" class="pant">' +
-      '<div class="centro"><img src="../img/logo-rana-512.png" alt="" style="width:230px;height:230px;margin-bottom:8px"><span class="lb" style="font-size:20px">Juego de bolirana profesional</span>' +
-      '<h1 class="h1 grande">Bolirana</h1><div class="sub"><span class="l"></span><span class="n">' + esc(cfg.nombreSala || 'LaNegra') + '</span><span class="l"></span></div>' +
-      '<span class="btn cta">' + esc(T.presiona) + '</span></div>' + tarjetaActu() +
-      '<div class="card conex f ac mb8">' + (info.ip && !B.WEB ? '<div class="qr">' + B.qrSvg(B.urlPanelMaquina(info.ip, info.puerto), 132) + '</div>' : '') +
-      '<div class="fc"><span class="lb">' + esc(T.controlCel) + '</span>' +
-      (info.ip && !B.WEB ? '<span class="mu" style="font-size:18px">Escanea con la cámara del celular o abre</span>' : '') +
-      '<span style="font-size:30px;font-weight:700">' + esc(info.ip ? info.ip + ':' + info.puerto : 'Sin WiFi') + '</span>' +
-      (info.bt ? '<span style="font-size:18px" class="mu">Bluetooth: <b style="color:var(--tx)">' + esc(info.bt) + '</b></span>' : '') + red + '</div></div>' +
-      '<div class="modos f">' + ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'].map(function (t) { return '<span class="chip' + (t === aj.tipoJuego ? ' on' : '') + '" style="font-size:20px;padding:14px 24px">' + esc(nombreTipo(t)) + '</span>'; }).join('') + '</div>' +
+    chips([]);
+    var red = info.red ? '<span class="ti-mu">Red de la máquina: <b>' + esc(info.red.ssid) + '</b> · clave <b>' + esc(info.red.clave) + '</b></span>' : '';
+    var botonB = '<span class="ti-b">B</span>';
+    $('pant').innerHTML = '<div id="p-inicio" class="pant taberna">' +
+      '<div class="ti-fondo" aria-hidden="true"></div><div class="ti-sombra" aria-hidden="true"></div>' +
+      '<div class="ti-led" aria-live="polite"><div class="ti-led-txt" id="tiLed"></div></div>' +
+      '<div class="ti-modo"><i></i><span>Modo</span><b>' + esc(nombreTipo(aj.tipoJuego)) + '</b></div>' +
+      tarjetaActu() +
+      '<div class="ti-qr">' + (info.ip && !B.WEB ? '<div class="qr">' + B.qrSvg(B.urlPanelMaquina(info.ip, info.puerto), 112) + '</div>' : '') +
+      '<div class="ti-qr-tx"><span class="ti-lb">' + esc(T.controlCel) + '</span>' +
+      (info.ip && !B.WEB ? '<span class="ti-mu">Escanea con la cámara o abre</span>' : '') +
+      '<span class="ti-ip">' + esc(info.ip ? info.ip + ':' + info.puerto : 'Sin WiFi') + '</span>' +
+      (info.bt ? '<span class="ti-mu">Bluetooth: <b>' + esc(info.bt) + '</b></span>' : '') + red + '</div></div>' +
+      '<div class="ti-cta">' + botonB + '<span>Presiona ACEPTAR para jugar</span></div>' +
+      '<div class="ti-modos">' + ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'].map(function (t) { return '<span class="' + (t === aj.tipoJuego ? 'on' : '') + '">' + esc(nombreTipo(t)) + '</span>'; }).join('') + '</div>' +
       '<div class="pub oculto" id="pub"></div></div>';
     pie([]);
+    iniciarLed();
+  }
+  // Tablero de luces de la pantalla de inicio: mensajes reales que van cambiando
+  var ledT = null, ledI = 0;
+  function mensajesLed() {
+    var aj = cfg.ajustes, L = [['BIENVENIDOS', 'A JUGAR', (cfg.nombreSala || 'LA NEGRA').toUpperCase()]];
+    L.push(['MODO', nombreTipo(aj.tipoJuego).toUpperCase(), 'META ' + fmt(aj.puntosMeta)]);
+    try { var u = JSON.parse(localStorage.getItem('blUltimoGanador') || 'null'); if (u && u.n) L.push(['ÚLTIMO GANADOR', String(u.n).toUpperCase(), fmt(u.p) + ' PTS']); } catch (e) { }
+    if (cfg.liga && cfg.liga.rondas && cfg.liga.rondas.length) { var tl = B.tablaLiga(cfg.liga)[0]; if (tl) L.push(['LÍDER DE LA LIGA', String(tl.nombre).toUpperCase(), fmt(tl.puntos) + ' PTS']); }
+    return L;
+  }
+  function pintarLed() {
+    var el = $('tiLed'); if (!el) { clearInterval(ledT); ledT = null; return; }
+    var L = mensajesLed(), m = L[ledI % L.length];
+    var tam = Math.max(26, Math.min(54, Math.floor(270 / (m[1].length * 0.66))));
+    el.innerHTML = '<span class="a">' + esc(m[0]) + '</span><span class="c" style="font-size:' + tam + 'px">' + esc(m[1]) + '</span><span class="b">' + esc(m[2]) + '</span>';
+    el.classList.remove('ent'); void el.offsetWidth; el.classList.add('ent');
+  }
+  function iniciarLed() {
+    clearInterval(ledT); ledI = 0; pintarLed();
+    var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!quieto) ledT = setInterval(function () { if (pant !== 'inicio') { clearInterval(ledT); ledT = null; return; } ledI++; pintarLed(); }, 3200);
   }
   // Pantalla de atracción: alterna inicio, tabla de la liga y publicidad
   var atrT = null, atrPaso = 0;
@@ -307,19 +336,51 @@
     if (!sorteo || sorteo.flujo !== flujo) iniciarSorteo();
     if (flujo.sorteo === 'equipos') return rSorteoEq();
     chips([[T.jugadores, flujo.comps.length], [T.modo, nombreTipo(cfg.ajustes.tipoJuego)]]);
+    var n = sorteo.res.length, listo = !!sorteo.fin;
+    // A la izquierda: el jugador que acaba de sacar su balota y el puesto que le salió
+    var prev = sorteo.paso > 0 ? sorteo.orden[sorteo.paso - 1] : null, act = !listo ? prev : null;
+    var izq;
+    if (!listo && act) {
+      izq = '<div class="card on fc ac jc sr-act"><span class="av" style="width:220px;height:220px;border:6px solid var(--ac)">' + foto(act.miembros[0]) + '</span>' +
+        '<b class="sr-nom corta">' + esc(act.nombre) + '</b><span class="lb" style="font-size:20px">' + esc(T.salePuesto) + '</span>' +
+        '<span class="num sr-num" id="srNum">?</span></div>';
+    } else {
+      izq = '<div class="card on fc ac jc sr-act"><span class="lb" style="font-size:24px">Orden listo</span><b class="sr-nom">Empieza ' + esc(sorteo.res[0].nombre) + '</b>' +
+        '<span class="av" style="width:220px;height:220px;border:6px solid var(--ac);margin-top:10px">' + foto(sorteo.res[0].miembros[0]) + '</span>' +
+        '<span class="mu" style="font-size:24px;margin-top:18px" id="srCuenta">La partida empieza en unos segundos</span></div>';
+    }
+    // A la derecha: los puestos, que se van llenando
+    var dosCol = n > 8, porCol = dosCol ? Math.ceil(n / 2) : n;
+    var alto = Math.max(54, Math.min(92, Math.floor((800 - (porCol - 1) * 12) / porCol)));
+    var av = Math.min(64, alto - 14), fs = Math.min(32, Math.max(22, Math.floor(alto * 0.38)));
     var filas = sorteo.res.map(function (c, i) {
-      var lista = i < sorteo.paso;
-      return '<div class="row' + (i === sorteo.paso - 1 ? ' on' : '') + ' f ac" style="height:' + Math.min(90, Math.floor(760 / sorteo.res.length) - 12) + 'px;padding:0 28px;margin-top:12px;opacity:' + (lista ? 1 : .55) + '">' +
-        '<span class="disp acc" style="width:110px;font-size:40px">' + (i + 1) + '</span>' +
-        (lista ? '<span class="av" style="width:56px;height:56px;margin-right:18px">' + foto(c.miembros[0]) + '</span><b class="fl" style="font-size:30px">' + esc(c.nombre) + '</b><span class="disp" style="font-size:32px">N° ' + (sorteo.numeros[c.id]) + '</span>' : '<span class="fl mu" style="font-size:28px">—</span>') + '</div>';
-    }).join('');
-    var ult = sorteo.paso > 0 ? sorteo.res[sorteo.paso - 1] : null;
-    $('pant').innerHTML = '<div class="cuerpo" style="display:grid;grid-template-columns:640px 1fr;grid-gap:56px">' +
-      '<div class="fc"><h1 class="h1" style="font-size:60px;margin-bottom:24px">' + esc(T.sorteoSalida) + '</h1>' +
-      '<div class="card on fc ac jc" style="flex:1"><span class="lb" style="font-size:20px">' + esc(T.sorteador) + '</span><span class="num" style="font-size:300px;line-height:.9">' + (ult ? sorteo.numeros[ult.id] : '·') + '</span>' +
-      '<span class="hl" style="width:60%;height:1px;margin:18px 0"></span><span class="lb" style="font-size:20px">' + esc(T.salePuesto) + '</span><span class="disp" style="font-size:150px;line-height:.95">' + (ult ? sorteo.paso : '·') + '</span></div></div>' +
-      '<div class="fc"><div class="f mu" style="padding:0 28px;font-size:16px;letter-spacing:.12em;text-transform:uppercase"><span style="width:110px">' + esc(T.puesto) + '</span><span class="fl">' + esc(T.jugadores) + '</span><span>' + esc(T.sorteador) + '</span></div>' + filas + '</div></div>';
-    pie([['START', sorteo.paso >= sorteo.res.length ? T.empezar : T.sorteador]]);
+      var visto = sorteo.vistos[c.id];
+      var nuevo = prev && prev.id === c.id && !listo;
+      return '<div class="row f ac' + (nuevo ? ' on sr-nuevo' : '') + '" style="height:' + alto + 'px;padding:0 22px;gap:16px;opacity:' + (visto ? 1 : .45) + '">' +
+        '<span class="disp acc" style="width:' + (fs * 2) + 'px;font-size:' + (fs + 6) + 'px;flex:none">' + (i + 1) + '°</span>' +
+        (visto ? '<span class="av" style="width:' + av + 'px;height:' + av + 'px;flex:none">' + foto(c.miembros[0]) + '</span><b class="fl corta" style="font-size:' + fs + 'px">' + esc(c.nombre) + '</b>'
+          : '<span class="fl mu" style="font-size:' + fs + 'px">—</span>') + '</div>';
+    });
+    var der = dosCol
+      ? '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:12px 24px;grid-auto-flow:column;grid-template-rows:repeat(' + porCol + ',auto)">' + filas.join('') + '</div>'
+      : '<div class="fc" style="gap:12px">' + filas.join('') + '</div>';
+    $('pant').innerHTML = '<div class="cuerpo" style="display:grid;grid-template-columns:600px minmax(0,1fr);grid-gap:56px">' +
+      '<div class="fc"><h1 class="h1" style="font-size:60px;margin-bottom:24px">' + esc(T.sorteoSalida) + '</h1>' + izq + '</div>' +
+      '<div class="fc"><div class="f jb mu" style="padding:0 22px 14px;font-size:16px;letter-spacing:.12em;text-transform:uppercase"><span>Orden de salida</span><span>' + Object.keys(sorteo.vistos).length + ' de ' + n + '</span></div>' + der + '</div></div>';
+    pie(listo ? [['ACEPTAR', T.empezar]] : [['ACEPTAR', 'Ver todo el sorteo']]);
+    if (!listo && act) girarNumero(n, sorteo.res.indexOf(act) + 1);
+  }
+  /** El número "gira" y cae en el puesto que le salió al jugador */
+  function girarNumero(n, final) {
+    var el = $('srNum'); if (!el) return;
+    var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (quieto || n < 2) { el.textContent = final; return; }
+    var k = 0, pasos = 9;
+    (function tic() {
+      var e2 = $('srNum'); if (!e2) return;
+      if (k++ < pasos) { e2.textContent = 1 + Math.floor(Math.random() * n); setTimeout(tic, 70); }
+      else { e2.textContent = final; e2.classList.add('sr-cae'); }
+    })();
   }
   function iniciarSorteo() {
     var comps = flujo.comps.slice(), numeros = {};
@@ -330,19 +391,28 @@
       for (var e = 0; e < ne; e++) eqs.push({ id: 'eq' + (e + 1), nombre: T.equipo + ' ' + (e + 1), miembros: [], invitado: false });
       sorteo = { flujo: flujo, jug: jug, eqs: eqs, paso: 0, numeros: numeros };
     } else {
+      // res = el orden de salida que salió; orden = el orden en que cada jugador saca su balota (la lista original)
       var res = comps.slice(); mezclar(res);
-      sorteo = { flujo: flujo, res: res, paso: 0, numeros: numeros };
+      sorteo = { flujo: flujo, res: res, orden: comps, paso: 0, numeros: numeros, vistos: {} };
     }
+    var yo = sorteo;
     var total = flujo.sorteo === 'equipos' ? sorteo.jug.length : sorteo.res.length;
+    var ritmo = flujo.sorteo === 'equipos' ? 1100 : 1700;
     (function avanzar() {
-      if (!sorteo || pant !== 'sorteo') return;
+      if (sorteo !== yo || pant !== 'sorteo') return;
       if (sorteo.paso < total) {
-        if (flujo.sorteo === 'equipos') { var j = sorteo.jug[sorteo.paso]; sorteo.eqs[sorteo.paso % sorteo.eqs.length].miembros.push(j); }
-        sorteo.paso++; Sonido.efecto('menu'); render(); setTimeout(avanzar, 1100);
-      } else { setTimeout(function () { if (pant === 'sorteo' && sorteo && sorteo.paso >= total) terminarSorteo(); }, 3500); }
+        if (flujo.sorteo === 'equipos') { var j = sorteo.jug[sorteo.paso]; sorteo.eqs[sorteo.paso % sorteo.eqs.length].miembros.push(j); sorteo.paso++; }
+        else { var cj = sorteo.orden[sorteo.paso]; sorteo.paso++; sorteo.vistos[cj.id] = 1; }
+        Sonido.efecto('menu'); render(); yo.t = setTimeout(avanzar, ritmo);
+      } else {
+        yo.fin = true; render();
+        yo.t = setTimeout(function () { if (sorteo === yo && pant === 'sorteo') terminarSorteo(); }, 6000);
+      }
     })();
   }
   function terminarSorteo() {
+    if (!sorteo) return;
+    clearTimeout(sorteo.t);
     var comps = flujo.sorteo === 'equipos' ? sorteo.eqs.filter(function (q) { return q.miembros.length; }) : sorteo.res;
     if (flujo.sorteo === 'equipos' && cfg.ajustes.sorteoSalida) mezclar(comps);
     sorteo = null; arrancar(comps);
@@ -367,10 +437,16 @@
     if (!sorteo) return;
     var total = flujo.sorteo === 'equipos' ? sorteo.jug.length : sorteo.res.length;
     if (a === 'START' || a === 'B') {
-      if (sorteo.paso >= total) terminarSorteo();
+      if (flujo.sorteo === 'equipos' ? sorteo.paso >= total : sorteo.fin) terminarSorteo();
       else {
-        while (sorteo.paso < total) { if (flujo.sorteo === 'equipos') sorteo.eqs[sorteo.paso % sorteo.eqs.length].miembros.push(sorteo.jug[sorteo.paso]); sorteo.paso++; }
-        render();
+        while (sorteo.paso < total) {
+          if (flujo.sorteo === 'equipos') sorteo.eqs[sorteo.paso % sorteo.eqs.length].miembros.push(sorteo.jug[sorteo.paso]);
+          else sorteo.vistos[sorteo.orden[sorteo.paso].id] = 1;
+          sorteo.paso++;
+        }
+        sorteo.fin = true; render();
+        // Visto todo: a los 6 s empieza solo (o con ACEPTAR)
+        var yo = sorteo; clearTimeout(yo.t); yo.t = setTimeout(function () { if (sorteo === yo && pant === 'sorteo') terminarSorteo(); }, 6000);
       }
     }
   }
@@ -382,7 +458,7 @@
     var st = motor.st, aj = cfg.ajustes, n = st.comps.length, dos = n <= 2, act = motor.actual();
     var ch = [[nombreTipo(st.tipo), T.meta + ' ' + fmt(motor.meta())], [T.ronda, st.ronda]];
     if (st.loteria) ch.push([T.loteriaNum, st.loteria.numero]);
-    chips(ch); pie([]);
+    chips(ch); pie([['CAMBIAR', 'Menú'], ['ACEPTAR', 'Pasar turno']]);
     var f = (dos ? 'duo' : 'grupo:' + act.id + ':' + act.mi) + '|' + st.comps.map(function (c) { return c.id + ':' + c.mi; }).join(',') + '|' + JSON.stringify(cfg.media);
     var cont = $('pant');
     if (f !== firma || !cont.querySelector('.duo,.grupo')) {
@@ -465,7 +541,7 @@
   }
 
   // ------------------------------------------------------------ anuncio del jugador que lanza (como el original)
-  var turnoT = null;
+  var anuncioT = null;
   function anunciarTurno(comp, j) {
     if (capa || !comp || !j) return;
     var el = $('c-turno');
@@ -473,7 +549,7 @@
     var equipo = comp.miembros && comp.miembros.length > 1 ? '<span class="lb" style="font-size:26px">' + esc(comp.nombre) + '</span>' : '';
     el.innerHTML = '<div class="ct-av">' + foto(j) + '</div><div class="fc ct-tx">' + equipo + '<span class="h1 ct-nm">' + esc(j.nombre) + '</span><span class="lb ct-lz">' + esc((T.lanzando || 'Lanzando') + '…') + '</span></div>';
     el.className = 'on';
-    clearTimeout(turnoT); turnoT = setTimeout(function () { el.className = ''; }, 1900);
+    clearTimeout(anuncioT); anuncioT = setTimeout(function () { el.className = ''; }, 1900);
   }
 
   // ------------------------------------------------------------ eventos del motor
@@ -628,9 +704,16 @@
   }
 
   // ------------------------------------------------------------ ganador / revancha
+  /** Ganó uno pero la partida sigue (se juegan todos los puestos): vuelve a la partida */
+  function seguirTrasGanador() {
+    if (!(capa && capa.tipo === 'ganador' && !capa.fin) || !motor) return false;
+    cerrarCapa(); resultado(motor.continuar()); rPartida(); soltarEspera();
+    return true;
+  }
   function mostrarGanador(c, fin) {
     if (fin && torneo && torneo.ultimo && motor && motor.st && motor.st.tipo === 'torneo') { ganadorTorneo(c); return; }
     var m = c.miembros[0], st = motor.st;
+    if (fin) { try { localStorage.setItem('blUltimoGanador', JSON.stringify({ n: c.nombre, p: c.puntos })); } catch (e) { } }
     capa = { tipo: 'ganador', fin: fin, sel: 0 };
     var el = $('capa'); el.className = 'capa velo';
     var cuerpo = '<div class="fc ac" style="position:absolute;left:0;right:0;top:46px"><span class="acc">' + ICO.trofeo + '</span><span class="lb" style="font-size:22px;margin-top:6px">' + esc(fin ? T.chicoTerminado : c.puesto + '° ' + T.puesto) + '</span>' +
@@ -672,13 +755,14 @@
       cuerpo += '<div class="f ac jc" style="position:absolute;left:0;right:0;bottom:110px"><span class="disp" style="font-size:48px;margin-right:28px">' + esc(T.revancha) + '</span>' +
         '<span id="revSi" class="btn" style="font-size:30px;padding:20px 70px;margin-right:24px">' + esc(T.si) + '</span><span id="revNo" class="btn2" style="font-size:30px;padding:20px 70px">' + esc(T.no) + '</span></div>';
     } else {
-      cuerpo = cuerpo.replace('top:46px', 'top:200px') + '<div class="f jc" style="position:absolute;left:0;right:0;top:640px"><span class="av" style="width:220px;height:220px;border:6px solid var(--ac)">' + foto(m) + '</span></div>';
-      setTimeout(function () { if (capa && capa.tipo === 'ganador' && !capa.fin) { cerrarCapa(); resultado(motor.continuar()); rPartida(); soltarEspera(); } }, 6500);
+      cuerpo = cuerpo.replace('top:46px', 'top:200px') + '<div class="f jc" style="position:absolute;left:0;right:0;top:640px"><span class="av" style="width:220px;height:220px;border:6px solid var(--ac)">' + foto(m) + '</span></div>' +
+        '<div class="f jc" style="position:absolute;left:0;right:0;top:900px"><span class="card" style="padding:16px 34px;font-size:28px;font-weight:700">Los demás siguen jugando para definir los puestos</span></div>';
+      setTimeout(seguirTrasGanador, 6500);
     }
     el.innerHTML = cuerpo; el.classList.remove('oculto');
     confeti(fin ? 9000 : 4000);
     if (c.puesto === 1 || fin) Sonido.ganador(m);
-    pie(fin ? [['B', T.cambiar], ['START', T.confirmar]] : []);
+    pie(fin ? [['B', T.cambiar], ['START', T.confirmar]] : [['ACEPTAR', 'Seguir jugando']]);
     publicar();
   }
   function marcarRevancha() {
@@ -929,10 +1013,13 @@
   function finDeTurno() {
     if (pant === 'desafio' && !capa && des) { desTiro(null); return true; }
     // Como en la app original: la bola que cae sin atinar cuenta como tiro sin puntos; al completar las bolas del turno, pasa el turno
+    if (pant === 'partida' && capa && capa.tipo === 'ganador' && !capa.fin && seguirTrasGanador()) { bola(BOLA_PERDIDA); return true; }
     if (pant === 'partida' && motor && motor.st.fase === 'jugando' && (!capa || capa.tipo === 'ruleta')) { bola(BOLA_PERDIDA); return true; }
     return false;
   }
   function unaTeclaHueco(h) {
+    // Si alguien acaba de ganar y la partida sigue, la bola ya es del siguiente jugador
+    if (pant === 'partida' && seguirTrasGanador()) { bola(h); return; }
     if (pant === 'desafio' && !capa && des) { desTiro(h); return; }
     if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') { bola(h); return; }
     if (pant === 'partida' && capa && capa.tipo === 'ruleta') { bolasEnEspera.push(h); return; }
@@ -1038,9 +1125,18 @@
     clearInterval(desReloj); des = null; motor = null; cerrarCapa(); ir('inicio');
   }
   /** ACEPTAR hace lo que corresponde en cada pantalla; CAMBIAR mueve o alterna */
+  function pasarTurnoBoton() {
+    if (!motor || motor.st.pendiente || motor.st.esperaContinuar) return;
+    clearTimeout(turnoT);
+    var r = motor.finTurno(); if (!r) return;
+    Sonido.efecto('menu');
+    resultado(r); rPartida();
+  }
   function accionFisica(act) {
     if (act === 'B') {
       if (capa) return accion((capa.tipo === 'ganador' && capa.fin) || capa.tipo === 'desafioFin' ? 'START' : 'B');
+      // En la partida, ACEPTAR pasa al siguiente jugador (CAMBIAR abre el menú)
+      if (pant === 'partida' && motor && motor.st.fase === 'jugando') { pasarTurnoBoton(); return; }
       if (pant === 'inicio' || pant === 'liga' || pant === 'partida' || pant === 'sorteo' || pant === 'foto') return accion('START');
       return accion('B');
     }
@@ -1067,6 +1163,7 @@
         else if (a === 'ATRAS') { cerrarCapa(); des = null; ir('inicio'); }
         return;
       }
+      if (capa.tipo === 'ganador' && !capa.fin) { if (a === 'A' || a === 'B' || a === 'START') seguirTrasGanador(); return; }
       if (capa.tipo === 'ganador' && capa.fin) {
         if (a === 'A' || a === 'B' || a === 'IZQ' || a === 'DER') { capa.sel = 1 - capa.sel; marcarRevancha(); }
         else if (a === 'START') revancha(capa.sel === 0);

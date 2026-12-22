@@ -73,7 +73,7 @@
       exactoProfesional: true,
       loteriaValores: [150, 200, 250, 300, 350, 400], premioLoteria: 'gana', bonusLoteria: 500,
       igualarRonda: true,             // si alguien gana, los que faltan en esa ronda lanzan antes de dar el ganador
-      terminar: 'primero',            // primero | todos (Normal / Profesional / Lotería)
+      terminar: 'todos',            // primero | todos (Normal / Profesional / Lotería)
       cobro: 'gratis', valorJuego: '', creditosPorPartida: 1,
       maxJugadores: 8, puntajeMaximo: 3000, tablero: 'original', publicidad: false,
       // Sonidos (se configuran solo desde el celular)
@@ -132,6 +132,8 @@
       r.ajustes.ruletaBonus = 'nunca';
     }
     // La rana del centro vale fijo (solo la rana del fondo tiene ruleta): se aplica una vez a las configuraciones de antes
+    // Cuando alguien gana, los demás siguen jugando hasta la meta para definir todos los puestos (se aplica una vez)
+    if (r.ajustes.todosV !== 1) { r.ajustes.terminar = 'todos'; r.ajustes.todosV = 1; }
     if (r.ajustes.ranaFijaV !== 1) { r.ajustes.ruletaBonus = 'nunca'; r.ajustes.ranaFijaV = 1; }
     if (!Array.isArray(r.ajustes.valoresFondo) || !r.ajustes.valoresFondo.length) r.ajustes.valoresFondo = DEF.ajustes.valoresFondo.slice();
     ['A', 'B', 'FIN'].forEach(function (k) { if (!r.teclas[k] || !r.teclas[k].length) r.teclas[k] = TECLAS_FABRICA[k].slice(); });

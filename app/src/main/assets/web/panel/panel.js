@@ -508,7 +508,7 @@
     if (!L.length) return /^cel_/.test(slot) ? 'Sin sonido' : 'Voz sintética';
     const mv = /^voz_v(\d+)$/.exec(slot);
     if (mv && L.length === 1 && L[0] === 'puntos_' + mv[1]) { const c = B.clipBiblioteca(L[0]); return c && c.dur >= 7 ? 'Voz original con celebración y música' : 'Voz original'; }
-    if (slot === 'cel_rana') return L.slice(0, 3).map(nombreClip).join(', ') + ' · al azar, reemplaza el puntaje';
+    if (slot === 'cel_rana') return L.slice(0, 3).map(nombreClip).join(', ') + ' · al azar, después de la voz del puntaje';
     const t = L.slice(0, 3).map(nombreClip).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) : '');
     return L.length > 1 ? t + ' · al azar' : t;
   }
@@ -697,7 +697,7 @@ ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y loter�
       ${selk('efectoMonona', 'La moñona…', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusMonona', 'Bonus de moñona')}
       ${tog('exactoProfesional', 'Profesional: llegar exacto')}
       ${selk('premioLoteria', 'Lotería: premio', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusLoteria', 'Bonus de lotería')}
-      ${selk('terminar', 'Normal: fin de la partida', [['primero', 'Cuando gana el primero'], ['todos', 'Jugar todos los puestos']])}
+      ${selk('terminar', 'Normal: fin de la partida', [['todos', 'Seguir hasta definir todos los puestos'], ['primero', 'Termina cuando gana el primero']])}
       ${tog('igualarRonda', 'Igualar la ronda antes de dar el ganador')}
       <div class="fila"><span class="t">Ruleta de la rana del fondo<small>separados por coma</small></span><input type="text" value="${esc((aj.valoresFondo || []).join(','))}" data-a="lista" data-k="valoresFondo" style="width:45%"></div>
       <div class="fila"><span class="t">Valores de la ruleta de bonus<small>separados por coma</small></span><input type="text" value="${esc(aj.valoresRuleta.join(','))}" data-a="lista" data-k="valoresRuleta" style="width:45%"></div>

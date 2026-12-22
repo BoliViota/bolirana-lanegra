@@ -302,3 +302,50 @@ body.en-inicio #aviso { bottom: auto; top: 132px; left: 64px; transform: none; m
 .aviso-doble.oculto { display: none; }
 .aviso-doble i { display: block; height: 10px; border-radius: 6px; background: var(--s2); overflow: hidden; }
 .aviso-doble b { display: block; height: 100%; width: 0; background: var(--ac2); transition: width .1s linear; }
+
+/* ------------------------------------------------------------ pantalla de inicio: taberna */
+body.en-inicio #cab { display: none; }
+#p-inicio.taberna { position: absolute; inset: 0; overflow: hidden; color: #fff7e6; }
+#p-inicio .ti-fondo { position: absolute; inset: 0; background: #120a05 url(../img/fondo-intro.jpg) center / cover no-repeat; transform-origin: 50% 38%; animation: tiZoom 18s ease-in-out infinite alternate; }
+#p-inicio .ti-sombra { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18,8,2,0) 58%, rgba(18,8,2,.78) 82%, rgba(14,6,1,.95) 100%); }
+@keyframes tiZoom { from { transform: scale(1); } to { transform: scale(1.045); } }
+#p-inicio .ti-led { position: absolute; left: 818px; top: 176px; width: 284px; height: 152px; border-radius: 9px; background-color: #0b0f1e; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.4px); background-size: 6px 6px; box-shadow: inset 0 0 18px rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#p-inicio .ti-led-txt { display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: Doto, monospace; font-weight: 900; text-align: center; white-space: nowrap; }
+#p-inicio .ti-led-txt.ent { animation: tiLed .5s ease-out; }
+@keyframes tiLed { from { opacity: .3; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#p-inicio .ti-led .a { font-size: 20px; letter-spacing: .08em; color: #ffd23f; text-shadow: 0 0 8px rgba(255,210,63,.8); }
+#p-inicio .ti-led .c { font-size: 54px; line-height: 1; color: #ff6a1f; text-shadow: 0 0 10px rgba(255,106,31,.9), 0 0 22px rgba(255,60,0,.6); }
+#p-inicio .ti-led .b { font-size: 24px; letter-spacing: .06em; color: #ff8a3d; text-shadow: 0 0 8px rgba(255,138,61,.8); }
+#p-inicio .ti-modo { position: absolute; right: 48px; top: 36px; display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px; background: rgba(24,12,4,.75); border: 2px solid rgba(255,200,90,.5); font-size: 18px; font-weight: 700; color: #f3dcb8; z-index: 2; }
+#p-inicio .ti-modo i { width: 12px; height: 12px; border-radius: 50%; background: #5cff7a; box-shadow: 0 0 10px #5cff7a; animation: tiBrillo 2.4s ease-in-out infinite; }
+#p-inicio .ti-modo b { color: #ffd23f; }
+@keyframes tiBrillo { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
+#p-inicio .ti-qr { position: absolute; left: 48px; bottom: 40px; width: 540px; display: flex; align-items: center; gap: 22px; padding: 18px 22px; border-radius: 22px; background: rgba(24,12,4,.85); border: 2px solid rgba(255,200,90,.55); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+#p-inicio .ti-qr .qr { flex: none; width: 112px; height: 112px; border-radius: 10px; overflow: hidden; background: #fff; }
+#p-inicio .ti-qr .qr svg { display: block; }
+#p-inicio .ti-qr-tx { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+#p-inicio .ti-lb { font-size: 16px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #ffd23f; }
+#p-inicio .ti-mu { font-size: 16px; color: #d9bf98; }
+#p-inicio .ti-mu b { color: #fff7e6; }
+#p-inicio .ti-ip { font-size: 32px; font-weight: 800; color: #fff7e6; }
+#p-inicio .ti-cta { position: absolute; left: 960px; bottom: 58px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 18px 34px 18px 20px; border-radius: 999px; white-space: nowrap; background: linear-gradient(180deg, #ffe58a 0%, #f7b21b 48%, #d97a06 100%); color: #3a1700; font-family: Bungee, 'Chakra Petch', sans-serif; font-size: 27px; animation: tiLatido 1.8s ease-in-out infinite; }
+#p-inicio .ti-b { display: inline-flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; background: #3a1700; color: #ffd23f; font-family: Inter, sans-serif; font-weight: 800; font-size: 24px; }
+@keyframes tiLatido { 0%,100% { box-shadow: 0 0 0 3px #ffe08a, 0 0 28px rgba(255,170,40,.55), 0 14px 40px rgba(0,0,0,.6); } 50% { box-shadow: 0 0 0 3px #fff3c4, 0 0 60px rgba(255,190,60,.95), 0 14px 40px rgba(0,0,0,.6); } }
+#p-inicio .ti-modos { position: absolute; right: 48px; bottom: 44px; width: 560px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+#p-inicio .ti-modos span { padding: 8px 15px; border-radius: 999px; font-size: 16px; font-weight: 700; color: #f3dcb8; background: rgba(24,12,4,.75); border: 2px solid rgba(255,200,90,.35); }
+#p-inicio .ti-modos span.on { color: #3a1700; background: #ffd23f; border-color: #ffe58a; }
+#p-inicio.taberna .actu-ini { top: 96px; background: rgba(24,12,4,.92); border-color: #ffd23f; }
+body.en-inicio #aviso { top: 96px; }
+@media (prefers-reduced-motion: reduce) { #p-inicio .ti-fondo, #p-inicio .ti-cta, #p-inicio .ti-modo i, #p-inicio .ti-led-txt.ent { animation: none; } }
+#p-inicio.taberna .pub { top: 0; }
+
+/* Foto horizontal: llena el recuadro, sin cortar las caras (se recorta más abajo que arriba) */
+.foto.entera.llena img.fondo { display: none; }
+.foto.entera.llena img.fig { object-fit: cover; object-position: 50% 28%; }
+
+/* Sorteo de salida */
+.sr-act { flex: 1; gap: 14px; padding: 30px; }
+.sr-nom { font-size: 52px; max-width: 520px; text-align: center; }
+.sr-num { font-size: 230px; line-height: .9; }
+.sr-num.sr-cae { animation: rlPop .5s cubic-bezier(.2,1.4,.4,1) both; }
+.row.sr-nuevo { animation: rlSube .4s both; }
