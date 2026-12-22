@@ -57,6 +57,7 @@
 
   // ------------------------------------------------------------ cambio de pantalla
   function ir(p) {
+    if (p !== 'inicio') quitarCarga();
     if (p !== 'inicio') terminarVideo(true);   // la bienvenida nunca tapa otra pantalla (configuración, sorteo…)
     if (p !== 'inicio') { Sonido.cortarEntrada(); entraHasta = 0; }
     pant = p; document.body.classList.toggle('en-inicio', p === 'inicio'); sel = 0; capa = null; $('capa').classList.add('oculto');
@@ -135,9 +136,11 @@
   var ledT = null, ledI = 0, arrancando = true, configLista = false, entraHasta = 0, entraT = null;
   /** Las piezas del inicio entran una por una, cada una con su golpe. Ya están dibujadas desde antes: solo se mueven */
   function entrarInicio() {
+    quitarCarga();
     if (pant !== 'inicio') return;
     entraHasta = 0; var el = $('p-inicio'); if (!el || !el.classList.contains('previa')) { rInicio(); el = $('p-inicio'); }
     entraHasta = Date.now() + 1900;
+    detenerAtraccion(); iniciarAtraccion();   // la rotación de la espera cuenta desde aquí, no desde el encendido
     var ms = Sonido.entrada();
     setTimeout(function () { if (pant === 'inicio' && el.isConnected) { el.classList.remove('previa'); el.classList.add('entra'); } }, ms);
   }
@@ -402,13 +405,17 @@
   var SIN_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   function mostrarConImagen(cont, v) {
     cont.classList.remove('listo');
-    var ver = function () { if (v.currentTime > 0.02 && v.readyState >= 2) { v.removeEventListener('timeupdate', ver); cont.classList.add('listo'); } };
+    var ver = function () { if (v.currentTime > 0.02 && v.readyState >= 2) { v.removeEventListener('timeupdate', ver); cont.classList.add('listo'); quitarCarga(); } };
     v.addEventListener('timeupdate', ver);
+  }
+  function capaVideo() {
+    var cont = $('vidCapa');
+    if (!cont) { cont = document.createElement('div'); cont.id = 'vidCapa'; cont.className = 'vid oculto'; cont.innerHTML = '<video playsinline preload="auto" poster="' + SIN_POSTER + '"></video><span class="vid-saltar"><b>ACEPTAR</b> Saltar</span>'; $('escenario').appendChild(cont); }
+    return cont;
   }
   function verVideo(archivo, alFin) {
     terminarVideo(true);
-    var cont = $('vidCapa');
-    if (!cont) { cont = document.createElement('div'); cont.id = 'vidCapa'; cont.className = 'vid oculto'; cont.innerHTML = '<video playsinline preload="auto" poster="' + SIN_POSTER + '"></video><span class="vid-saltar"><b>ACEPTAR</b> Saltar</span>'; $('escenario').appendChild(cont); }
+    var cont = capaVideo();
     var v = cont.querySelector('video');
     VID.activo = true; VID.fin = alFin || null;
     Sonido.detenerTodo();
@@ -433,8 +440,10 @@
     // Android puede pausarlo solo (otro sonido del sistema, un aviso al encender): sigue donde iba
     v.onpause = function () { if (VID.activo && !v.ended) setTimeout(function () { if (VID.activo && v.paused && !v.ended && !document.hidden) arrancar1(); }, 150); };
     v.muted = false; v.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8));
-    v.src = VID.datos && VID.datos.archivo === archivo ? VID.datos.url : '../video/' + archivo;
-    mostrarConImagen(cont, v); cont.classList.remove('oculto', 'sale');
+    var dir = VID.datos && VID.datos.archivo === archivo ? VID.datos.url : '../video/' + archivo;
+    if (VID.abierto !== dir || v.error) v.src = dir;   // si ya se dejó abierto, no se vuelve a cargar
+    VID.abierto = null;
+    mostrarConImagen(cont, v); cont.classList.remove('oculto', 'sale', 'funde');
     arrancar1();
     // Vigila que avance (no un reloj fijo: si el aparato va lento, el video termina igual completo)
     clearInterval(VID.t); VID.t = setInterval(function () {
@@ -444,20 +453,38 @@
       if (quieto > 7000) { diag('intro quieto en ' + v.currentTime.toFixed(1)); terminarVideo(); }
       else if (quieto > 1500 && v.paused) arrancar1();
     }, 500);
-    // Se empata un instante antes del final, para que no quede un hueco entre el video y las piezas
+    // El último tramo del video se funde con la portada mientras sigue andando: no hay corte entre los dos
     (function mirar() {
       if (!VID.activo || v.ended) return;
-      if (v.duration && v.currentTime >= v.duration - 0.12) { terminarVideo(); return; }
+      if (v.duration && v.currentTime >= v.duration - FUNDE_S) { terminarVideo(false, true); return; }
       requestAnimationFrame(mirar);
     })();
   }
-  function terminarVideo(sinSeguir) {
+  var FUNDE_S = 0.9;
+  function terminarVideo(sinSeguir, fundir) {
     if (!VID.activo) return false;
-    VID.activo = false; clearInterval(VID.t);
+    VID.activo = false; clearInterval(VID.t); quitarCarga();
     var cont = $('vidCapa'), fin = VID.fin; VID.fin = null;
-    if (cont) { var v = cont.querySelector('video'); try { v.pause(); } catch (e) { } cont.classList.add('sale'); setTimeout(function () { if (!VID.activo) { cont.classList.add('oculto'); v.removeAttribute('src'); try { v.load(); } catch (e) { } } }, 2200); }
-    if (fin && !sinSeguir) fin();
+    if (cont) {
+      var v = cont.querySelector('video'), n = VID.n = (VID.n || 0) + 1;
+      cont.classList.toggle('funde', !!fundir); cont.classList.add('sale');
+      if (!fundir) { try { v.pause(); } catch (e) { } }
+      else {
+        var v0 = v.volume, t0 = Date.now(), baja = setInterval(function () { var k = 1 - (Date.now() - t0) / (FUNDE_S * 1000); if (k <= 0 || VID.n !== n || VID.activo) { clearInterval(baja); return; } try { v.volume = v0 * k; } catch (e) { } }, 60);
+      }
+      setTimeout(function () { if (!VID.activo && VID.n === n) { try { v.pause(); } catch (e) { } cont.classList.add('oculto'); v.removeAttribute('src'); try { v.load(); } catch (e) { } } }, 2400);
+    }
+    if (fin && !sinSeguir) {
+      // Las piezas entran cuando la portada ya se ve, sobre el final del fundido
+      arrancando = true; setTimeout(function () { arrancando = false; fin(); }, fundir ? FUNDE_S * 1000 - 200 : 200);
+    }
     return true;
+  }
+  /** Pantalla de carga: se quita (fundida) cuando el video ya se está viendo o cuando no hay video */
+  function avanceCarga(f) { var b = $('caBarra'); if (b) b.style.transform = 'translateX(' + (Math.min(1, f) * 100 - 100) + '%)'; }
+  function quitarCarga() {
+    var c = $('carga'); if (!c || c.classList.contains('sale')) return;
+    avanceCarga(1); c.classList.add('sale'); setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 600);
   }
   /**
    * Al empezar cada partida: las bolas con chispas (video transparente) vuelan sobre la pantalla;
@@ -472,13 +499,14 @@
   // (el webm transparente lo descifra el procesador, que en la máquina no alcanza) y también sirve en iPhone.
   // El webm queda de respaldo para aparatos sin WebGL.
   var SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent) || /[?&]safari\b/.test(location.search);
-  var MEZCLA = SAFARI || (function () { try { var g = document.createElement('canvas').getContext('webgl'); if (!g) return false; var x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } })();
+  var MEZCLA = null;
+  function hayMezcla() { return SAFARI || (function () { try { var g = document.createElement('canvas').getContext('webgl'); if (!g) return false; var x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } })(); }
   /**
    * Deja las bolas listas en el primer cuadro (video abierto, primer cuadro descifrado y ya dibujado una vez), para que
    * salgan apenas termina el sorteo. Android suelta los videos quietos: por eso se repite al acercarse el momento.
    */
   function calentarBolas() {
-    if (cfg.ajustes.videoTransicion === false || VID.activo || pant === 'partida' || pant === 'desafio') return;
+    if (!cfg.ajustes.bolasInicio || VID.activo || pant === 'partida' || pant === 'desafio') return;
     var cont = capaBolas(), v = cont.querySelector('video');
     if (cont.enUso || cont.calienta || v.error || Date.now() - (cont.caliente || 0) < 8000) return;
     cont.calienta = true; var t0 = Date.now();
@@ -494,6 +522,7 @@
   function capaBolas() {
     var cont = $('capaAlfa');
     if (cont) return cont;
+    if (MEZCLA === null) MEZCLA = hayMezcla();
     cont = document.createElement('div'); cont.id = 'capaAlfa'; cont.className = 'alfa oculto';
     cont.innerHTML = '<video playsinline muted preload="auto" poster="' + SIN_POSTER + '"></video>' + (MEZCLA ? '<canvas width="960" height="540"></canvas>' : '');
     $('escenario').appendChild(cont);
@@ -517,7 +546,7 @@
   }
   function conTransicion(seguir) {
     terminarVideo(true);   // si la bienvenida seguía sonando, se corta
-    if (cfg.ajustes.videoTransicion === false) { construirPartida(); seguir(); return; }
+    if (!cfg.ajustes.bolasInicio) { construirPartida(); seguir(); return; }
     // El sonido de las bolas y chispas (el del mismo clip)
     Sonido.detenerTodo(); Sonido.cortarEntrada();
     var suena = function () { if (Sonido.bolas()) return; try { if (!audioBolas) { audioBolas = new Audio('../video/inicio-partida.m4a'); audioBolas.preload = 'auto'; } audioBolas.currentTime = 0; audioBolas.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8)); var pa = audioBolas.play(); if (pa && pa.catch) pa.catch(function () { }); } catch (e) { } };
@@ -1258,7 +1287,7 @@
     var aj = cfg.ajustes, rango = function (a, b, s) { var r = []; for (var i = a; i <= b; i += (s || 1)) r.push(i); return r; };
     return [
       { k: 'videoIntro', t: 'Video de bienvenida al encender', vals: BOOL, lb: siNo },
-      { k: 'videoTransicion', t: 'Video al empezar cada partida', vals: BOOL, lb: siNo },
+      { k: 'bolasInicio', t: 'Bolas al empezar cada partida', vals: BOOL, lb: siNo },
       { k: 'tema', t: 'Tema visual', vals: ['taberna', 'neon', 'tv'], lb: function (v) { return v === 'tv' ? 'Transmisión' : v === 'neon' ? 'Neón' : 'Taberna'; } },
       { k: 'idioma', t: 'Idioma', vals: ['es', 'en', 'fr'], lb: function (v) { return { es: 'Español', en: 'English', fr: 'Français' }[v]; } },
       { k: 'maxJugadores', t: 'Máximo de jugadores', vals: rango(2, 16) },
@@ -2211,24 +2240,43 @@
   setTimeout(calentarBolas, 26000);
   // Video de bienvenida al encender la máquina (una vez por arranque). Recién encendida, la máquina está ocupada abriendo
   // todo lo demás: primero se guarda el video completo en memoria y se espera a que la pantalla vaya fluida.
+  // Mientras tanto se ve la pantalla de carga; el video solo sale cuando ya está abierto y andando.
   (function () {
-    var t0 = Date.now(), cargado = false, seguidos = 0, antes = 0, hecho = false;
-    var seguir = function () {
-      if (hecho) return; hecho = true;
-      if (pant !== 'inicio' || motor) { arrancando = false; return; }
-      if (cfg.ajustes.videoIntro !== false) { verVideo('intro.mp4', entrarInicio); arrancando = false; }
-      else { arrancando = false; entrarInicio(); }
+    var t0 = Date.now(), cargado = false, portada = false, seguidos = 0, antes = 0, hecho = false, bajado = 0;
+    var salir = function () { if (pant !== 'inicio' || motor) { arrancando = false; quitarCarga(); return; } verVideo('intro.mp4', entrarInicio); arrancando = false; };
+    // Se abre el video en silencio y se deja quieto en el comienzo: así arranca de una y sin tirones
+    var ensayar = function () {
+      var v = capaVideo().querySelector('video'), listo = false, t1 = Date.now();
+      var fin = function () { if (listo) return; listo = true; v.onseeked = null; v.onerror = null; diag('intro lista en ' + (Date.now() - t0) + ' ms'); salir(); };
+      var volver = function () { try { v.pause(); v.onseeked = fin; v.currentTime = 0; } catch (e) { } setTimeout(fin, 700); };
+      v.onerror = fin; v.muted = true; v.src = VID.datos.url; VID.abierto = VID.datos.url;
+      var p = v.play(); if (p && p.catch) p.catch(fin);
+      (function mirar() { if (listo) return; if (v.currentTime > 0.25) { volver(); return; } if (Date.now() - t1 > 3000) { fin(); return; } setTimeout(mirar, 40); })();
     };
+    var seguir = function () {
+      if (hecho) return; hecho = true; avanceCarga(1);
+      if (pant !== 'inicio' || motor) { arrancando = false; quitarCarga(); return; }
+      if (cfg.ajustes.videoIntro === false) { arrancando = false; entrarInicio(); return; }
+      if (VID.datos) ensayar(); else salir();
+    };
+    var im = new Image(); im.onload = function () { var f = function () { portada = true; }; if (im.decode) im.decode().then(f, f); else f(); }; im.onerror = function () { portada = true; }; im.src = '../img/fondo-inicio-ext.jpg';
     if (cfg.ajustes.videoIntro === false) cargado = true;
-    else fetch('../video/intro.mp4').then(function (r) { if (!r.ok) throw 0; return r.blob(); })
-      .then(function (b) { VID.datos = { archivo: 'intro.mp4', url: URL.createObjectURL(b.type ? b : new Blob([b], { type: 'video/mp4' })) }; cargado = true; }, function () { cargado = true; });
+    else fetch('../video/intro.mp4').then(function (r) {
+      if (!r.ok) throw 0;
+      var total = Number(r.headers.get('content-length')) || 4e6;
+      if (!r.body || !r.body.getReader) return r.blob();
+      var lee = r.body.getReader(), partes = [];
+      return (function mas() { return lee.read().then(function (x) { if (x.done) return new Blob(partes, { type: 'video/mp4' }); partes.push(x.value); bajado += x.value.length; avanceCarga(0.1 + 0.75 * bajado / total); return mas(); }); })();
+    }).then(function (b) { VID.datos = { archivo: 'intro.mp4', url: URL.createObjectURL(b.type === 'video/mp4' ? b : new Blob([b], { type: 'video/mp4' })) }; cargado = true; }, function () { cargado = true; });
     (function mirar(t) {
       if (hecho) return;
       var d = t - antes; antes = t; seguidos = d > 0 && d < 45 ? seguidos + 1 : 0;
       var van = Date.now() - t0;
-      if (pant !== 'inicio' || (van > 900 && cargado && configLista && seguidos >= 40) || van > 9000) { diag('intro sale a los ' + van + ' ms'); seguir(); return; }
+      // Con internet lento (versión web) no se espera el video para siempre: a los 9 s se entra directo a la portada
+      if (pant !== 'inicio' || (van > 900 && cargado && portada && configLista && seguidos >= 40) || van > 9000) { seguir(); return; }
       requestAnimationFrame(mirar);
     })(performance.now());
+    setTimeout(function () { if (!hecho) seguir(); }, 12000);
   })();
   cargarConfig().then(leerInfo); leerInfo(); setInterval(leerInfo, 15000);
   try { localStorage.removeItem('blNube'); localStorage.removeItem('blNubeEstado'); } catch (e) { }

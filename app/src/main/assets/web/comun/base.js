@@ -53,7 +53,7 @@
       { id: 'j7', nombre: 'Luisfer', av: 7 }
     ],
     ajustes: {
-      tema: 'taberna', idioma: 'es', videoIntro: true, videoTransicion: true,
+      tema: 'taberna', idioma: 'es', videoIntro: true, bolasInicio: false,
       tipoJuego: 'normal',            // normal | profesional | campeonato | loteria | liga | torneo | desafio
       desafio: 'alto5',               // rana3 | alto5 | reloj60 (desafíos rápidos)
       desafioTiros: 0,                // 0 = lo del desafío (3 o 5)

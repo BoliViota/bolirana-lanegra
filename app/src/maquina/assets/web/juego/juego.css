@@ -15,8 +15,8 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; background: #000; overflow: hidden; -webkit-user-select: none; user-select: none; }
 body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
-#marco { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; }
-#escenario { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background-color: var(--bg); }
+#marco { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: var(--bg); overflow: hidden; }
+#escenario { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; background-color: var(--bg); }
 .tema-neon #escenario { background-image: linear-gradient(rgba(140,120,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(140,120,255,.06) 1px, transparent 1px); background-size: 64px 64px; }
 .tema-tv #escenario { background-image: linear-gradient(112deg, #121820 0, #121820 34%, transparent 34%); }
 .oculto { display: none !important; }
@@ -358,9 +358,10 @@ body.en-inicio #aviso { bottom: auto; top: 132px; left: 64px; transform: none; m
 
 /* ------------------------------------------------------------ pantalla de inicio: taberna */
 body.en-inicio #cab { display: none; }
-#p-inicio.taberna { position: absolute; inset: 0; overflow: hidden; color: #fff7e6; }
-#p-inicio .ti-fondo { position: absolute; inset: 0; background: #120a05 url(../img/fondo-inicio.jpg) center / cover no-repeat; transform-origin: 50% 38%; animation: tiZoom 18s ease-in-out infinite alternate; }
-#p-inicio .ti-sombra { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(18,8,2,0) 58%, rgba(18,8,2,.78) 82%, rgba(14,6,1,.95) 100%); }
+#p-inicio.taberna { position: absolute; inset: 0; color: #fff7e6; }
+/* La portada sigue más allá del 16:9 (320 px a los lados, 180 arriba y abajo): llena también tabletas y celulares */
+#p-inicio .ti-fondo { position: absolute; left: -320px; top: -180px; width: 2560px; height: 1440px; background: #120a05 url(../img/fondo-inicio-ext.jpg) 0 0 / 2560px 1440px no-repeat; transform-origin: 1280px 590px; animation: tiZoom 18s ease-in-out infinite alternate; }
+#p-inicio .ti-sombra { position: absolute; left: -400px; right: -400px; top: 0; bottom: -400px; background: linear-gradient(180deg, rgba(18,8,2,0) 626px, rgba(18,8,2,.78) 886px, rgba(14,6,1,.95) 1080px, rgba(14,6,1,.98) 1200px); }
 @keyframes tiZoom { from { transform: scale(1); } to { transform: scale(1.045); } }
 #p-inicio .ti-led { position: absolute; left: 818px; top: 176px; width: 284px; height: 152px; border-radius: 9px; background-color: #0b0f1e; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.4px); background-size: 6px 6px; box-shadow: inset 0 0 18px rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 #p-inicio .ti-led-txt { display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: Doto, monospace; font-weight: 900; text-align: center; white-space: nowrap; }
@@ -413,7 +414,8 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
   --ac: #FFB627; --ac2: #FF7A1F; --nu: #FFD23F;
   --fd: 'Bungee', 'Chakra Petch', sans-serif; --fw: 400; --fi: normal; --tr: .01em; --rd: 22px; --rs: 14px; --av: 50%;
 }
-.tema-taberna #escenario { background: #140A04 url(../img/fondo-taberna.jpg) center / cover no-repeat; }
+.tema-taberna #marco { background: #140A04 url(../img/fondo-taberna.jpg) center / cover no-repeat; }
+.tema-taberna #escenario { background: none; }
 .tema-taberna #cab { background: linear-gradient(180deg, rgba(20,10,3,.96), rgba(20,10,3,.72)); border-bottom: 0; }
 .tema-taberna #cab::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; background: linear-gradient(90deg, #FCD116 0 50%, #003893 50% 75%, #CE1126 75% 100%); }
 .tema-taberna .marca .m1 { color: #FFCF4A; text-shadow: 0 3px 0 #8A3A00, 0 0 18px rgba(255,170,40,.5); text-transform: none; }
@@ -535,10 +537,13 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 .duo .tj .pie2 .blq { top: 116px; }
 
 /* ---- Videos a pantalla completa (bienvenida y transición) */
-.vid { position: absolute; inset: 0; z-index: 200; background: #000; opacity: 1; transition: opacity .25s; }
-.vid.sale { opacity: 0; }
-.vid video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
-.vid-saltar { position: absolute; right: 40px; bottom: 34px; padding: 10px 20px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff4e0; font-size: 20px; font-weight: 700; opacity: .75; }
+/* El video trae 60 px de más arriba y abajo para las pantallas más altas que 16:9 */
+.vid { position: absolute; left: -400px; right: -400px; top: -400px; bottom: -400px; z-index: 200; background: #0c0502; opacity: 1; transition: opacity .25s; }
+.vid.sale { opacity: 0; transition: opacity .3s; }
+.vid.sale.funde { transition: opacity .9s cubic-bezier(.45,0,.55,1); }
+.vid.sale .vid-saltar { display: none; }
+.vid video { position: absolute; left: 400px; top: 340px; width: 1920px; height: 1200px; object-fit: fill; display: block; background: transparent; }
+.vid-saltar { position: absolute; right: 440px; bottom: 434px; padding: 10px 20px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff4e0; font-size: 20px; font-weight: 700; opacity: .75; }
 .vid-saltar b { font-family: var(--fd); color: #ffd23f; margin-right: 8px; font-weight: 400; }
 
 /* ============ INICIO: entrada después del video y animación de espera ============ */
@@ -557,14 +562,13 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 .ti-chispas i { position: absolute; top: 790px; width: 5px; height: 5px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 8px 3px rgba(255,200,60,.85); opacity: 0; animation: tiChispa 3.1s ease-out infinite; }
 @keyframes tiChispa { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 8% { opacity: 1; } 45% { opacity: 0; transform: translate(18px, -120px) scale(1); } 100% { opacity: 0; transform: translate(18px, -120px); } }
 /* Confeti tricolor que cae despacio */
-.ti-confeti i { position: absolute; top: -30px; width: 12px; height: 18px; border-radius: 2px; opacity: .85; animation: tiCae 10s linear infinite; }
-@keyframes tiCae { 0% { transform: translate(0, -40px) rotate(0); } 100% { transform: translate(60px, 1140px) rotate(720deg); } }
+.ti-confeti i { position: absolute; top: -260px; width: 12px; height: 18px; border-radius: 2px; opacity: .85; animation: tiCae 10s linear infinite; }
+@keyframes tiCae { 0% { transform: translate(0, 0) rotate(0); } 100% { transform: translate(60px, 1560px) rotate(720deg); } }
 
 /* Entrada: cada pieza llega de golpe, a la par con fx/entrada.wav (los tiempos de los golpes son los mismos de esa pista) */
 #p-inicio.previa > *:not(.ti-fondo) { visibility: hidden; }
-#p-inicio.previa .ti-fondo { opacity: .35; }
 #p-inicio.previa .ti-fondo, #p-inicio.previa *, #p-inicio.previa .ti-cta { animation-play-state: paused; }
-#p-inicio.entra .ti-sombra { animation: tiAparece .3s ease-out both; }
+#p-inicio.entra .ti-sombra { animation: tiAparece .55s ease-out both; }
 #p-inicio.entra .ti-vida { opacity: 0; animation: tiAparece .6s 1.25s ease-out forwards, tiZoom 18s 1.85s ease-in-out infinite alternate; }
 #p-inicio.entra .ti-led { animation: tiLedOn .22s steps(1) both; }
 @keyframes tiLedOn { 0% { opacity: 1; } 18% { opacity: .1; } 34% { opacity: 1; } 55% { opacity: .35; } 75%, 100% { opacity: 1; } }
@@ -647,3 +651,9 @@ body:not(.en-inicio) #aviso { bottom: auto; top: 56px; transform: translate(-50%
 .ligero .ti-confeti i:nth-child(even) { display: none; }
 .ligero #c-turno .ct-arco, .ligero #c-turno .ct-punta, .ligero .rl-flecha, .ligero .an-bonus .an-estrellas svg { filter: none; }
 .ligero #p-inicio .ti-fondo { animation: none; }
+
+/* ---- Pantallas que no son 16:9: lo que cubre la pantalla cubre también lo que sobra */
+.tema-taberna #capa { box-shadow: 0 0 0 400px #140a04; }
+#c-turno { box-shadow: 0 0 0 400px rgba(0,0,0,.72); }
+.tema-taberna #cab { box-shadow: 0 -200px 0 200px rgba(20,10,3,.96); }
+body.tema-taberna #cab::after { left: -400px; right: -400px; width: auto; }
