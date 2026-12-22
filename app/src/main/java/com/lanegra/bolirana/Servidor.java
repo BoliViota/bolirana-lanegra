@@ -161,7 +161,10 @@ public class Servidor {
             if (p == null) return;
             if ("OPTIONS".equals(p.metodo)) { escribir(out, new Respuesta(204, "text/plain", new byte[0]), null); return; }
             if (p.ruta.startsWith("/media/")) { mediaConRango(p, out, p.ruta.substring(7)); return; }
-            escribir(out, procesar(p.metodo, p.ruta, p.query, p.cuerpo), null);
+            Respuesta r = procesar(p.metodo, p.ruta, p.query, p.cuerpo);
+            String rango = p.cabeceras.get("range");
+            if (rango != null && r.estado == 200 && !p.ruta.startsWith("/api/")) escribirRango(out, r, rango);
+            else escribir(out, r, p.ruta.startsWith("/api/") ? null : "Accept-Ranges: bytes\r\n");
         } catch (Exception e) {
             Log.w(TAG, "Error atendiendo: " + e);
         }
@@ -236,8 +239,8 @@ public class Servidor {
             if (ruta.equals("/juego")) return redirigir("/juego/");
             if (ruta.startsWith("/api/")) return api(metodo, ruta.substring(5), query, cuerpo);
             if (ruta.startsWith("/media/")) return mediaCompleta(ruta.substring(7));
-            if (ruta.startsWith("/juego/") || ruta.startsWith("/panel/") || ruta.startsWith("/comun/") || ruta.startsWith("/img/") || ruta.startsWith("/fuentes/") || ruta.startsWith("/sonidos/")) return estatico(ruta);
-            return new Respuesta(404, "text/plain", "No encontrado".getBytes(StandardCharsets.UTF_8));
+            // Todo lo demás son archivos de la app (assets/web). Sin lista de carpetas: una carpeta nueva no puede quedar por fuera
+            return estatico(ruta);
         } catch (Exception e) {
             Log.e(TAG, "Error en " + ruta, e);
             return Respuesta.json(500, "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}");
@@ -808,6 +811,32 @@ public class Servidor {
     }
 
     // ------------------------------------------------------------------ respuesta HTTP
+
+    /** Audio y video por partes: el iPhone no los reproduce si no recibe exactamente la parte que pidió (206) */
+    private static void escribirRango(OutputStream out, Respuesta r, String rango) throws IOException {
+        int largo = r.cuerpo.length, ini = 0, fin = largo - 1;
+        try {
+            String[] x = rango.trim().substring(6).split(",")[0].split("-", -1);
+            if (x[0].isEmpty()) ini = Math.max(0, largo - Integer.parseInt(x[1].trim()));
+            else {
+                ini = Integer.parseInt(x[0].trim());
+                if (x.length > 1 && !x[1].trim().isEmpty()) fin = (int) Math.min(fin, Long.parseLong(x[1].trim()));
+            }
+        } catch (Exception e) { escribir(out, r, null); return; }
+        StringBuilder h = new StringBuilder();
+        if (ini >= largo || ini > fin) {
+            h.append("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */").append(largo).append("\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            out.write(h.toString().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            return;
+        }
+        h.append("HTTP/1.1 206 Partial Content\r\nContent-Type: ").append(r.tipo).append("\r\nContent-Length: ").append(fin - ini + 1)
+                .append("\r\nContent-Range: bytes ").append(ini).append('-').append(fin).append('/').append(largo)
+                .append("\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+        out.write(h.toString().getBytes(StandardCharsets.UTF_8));
+        out.write(r.cuerpo, ini, fin - ini + 1);
+        out.flush();
+    }
 
     private static void escribir(OutputStream out, Respuesta r, String extra) throws IOException {
         StringBuilder h = new StringBuilder();

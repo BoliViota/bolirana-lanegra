@@ -6,6 +6,7 @@
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('es-CO');
   const IC = {
+    gira: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 00-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0014.3 4L20 15M20 20v-5h-5"/></svg>',
     mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg>',
     cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>',
@@ -304,12 +305,86 @@
       leer();
     }).catch(() => { $('qrMsg').textContent = 'Permite la cámara para escanear, o escribe la dirección.'; });
   }
-  function irAMaquina(texto, err) {
+  /*
+   * Llevar a la máquina las voces hechas en la demostración. La demostración vive en este navegador y la máquina
+   * guarda lo suyo: son direcciones distintas y no pueden leerse entre sí. Se abre el panel de la máquina desde aquí
+   * y las dos ventanas se pasan los audios directamente (solo entre ellas, sin internet).
+   */
+  function llevarVoces(url, p) {
+    const w = window.open(url + '#recibir', '_blank'), origen = new URL(url).origin;
+    let hablo = false;
+    abrirModal(`<h3>Llevando tus voces</h3><div class="sub" id="lvMsg">Abriendo la bolirana…</div><button class="btn2" id="lvFin">Cerrar</button>`);
+    const msg = (t) => { const m = $('lvMsg'); if (m) m.textContent = t; };
+    const oir = async (e) => {
+      if (e.origin !== origen || !e.data || e.source !== w) return;
+      if (e.data.bl === 'listo' && !hablo) {
+        hablo = true; msg('Acepta en la ventana de la bolirana');
+        const aj = cfg.ajustes;
+        w.postMessage({ bl: 'oferta', n: nSon(p), voz: aj.vozClave ? { vozClave: aj.vozClave, vozId: aj.vozId || '', vozNombre: aj.vozNombre || '' } : null }, origen);
+      }
+      if (e.data.bl === 'enviar') {
+        const L = Object.keys(p.sonidos || {});
+        for (let i = 0; i < L.length; i++) {
+          msg('Enviando ' + (i + 1) + ' de ' + L.length);
+          try { const u = B.urlPaquete(p, L[i]); const datos = await (await fetch(u)).arrayBuffer(); w.postMessage({ bl: 'audio', slot: L[i], ext: (/\.([a-z0-9]+)(\?|$)/i.exec(u) || [])[1] || 'mp3', datos, i: i + 1, de: L.length }, origen, [datos]); } catch (er) { }
+        }
+        w.postMessage({ bl: 'fin' }, origen);
+      }
+      if (e.data.bl === 'hecho') { msg('Listo: ' + e.data.n + ' de ' + nSon(p) + ' guardadas en la máquina'); window.removeEventListener('message', oir); }
+    };
+    window.addEventListener('message', oir);
+    $('lvFin').onclick = () => { window.removeEventListener('message', oir); cerrarModal(); };
+    // Si el navegador no deja que las dos ventanas hablen, queda el archivo: se exporta aquí y se importa allá
+    setTimeout(() => { if (!hablo && $('lvMsg')) { msg('Este navegador no dejó pasarlas directo. Guarda el archivo y, ya en la bolirana, tócalo en Sonidos → Importar'); const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Guardar archivo'; b.onclick = () => exportarPaquete(p.id); $('lvFin').before(b); } }, 12000);
+  }
+  /** Lado de la máquina: recibe las voces, pregunta y las guarda sin borrar las que ya había */
+  function recibirVoces() {
+    if (B.WEB || N || location.hash !== '#recibir' || !window.opener) return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) { }
+    const deDonde = /^https:\/\/[a-z0-9-]+\.github\.io$|^http:\/\/localhost(:\d+)?$/;
+    let origen = '', cola = Promise.resolve(), bien = 0, voz = null, acepto = false;
+    window.addEventListener('message', (e) => {
+      if (e.source !== window.opener || !deDonde.test(e.origin) || !e.data) return;
+      const d = e.data; origen = e.origin;
+      if (d.bl === 'oferta') {
+        const n = Number(d.n) || 0; voz = d.voz && typeof d.voz.vozClave === 'string' ? d.voz : null;
+        abrirModal(`<h3>Traer las voces</h3><div class="sub">${n === 1 ? '1 voz' : n + ' voces'} de la demostración</div><button class="btn" id="rvSi">Guardar en la máquina</button><button class="btn2" id="rvNo">Cancelar</button>`);
+        $('rvNo').onclick = cerrarModal;
+        $('rvSi').onclick = async () => {
+          acepto = true; $('rvSi').disabled = true; $('rvSi').textContent = 'Guardando…';
+          try {
+            cfg = await api.config(); await cargarPaquetes();
+            if (voz && !cfg.ajustes.vozClave) { Object.assign(cfg.ajustes, { vozClave: voz.vozClave, vozId: String(voz.vozId || ''), vozNombre: String(voz.vozNombre || '') }); }
+            await asegurarPropio(); await guardar(true);
+            window.opener.postMessage({ bl: 'enviar' }, origen);
+          } catch (er) { cerrarModal(); toast('No se pudo guardar en la máquina'); }
+        };
+      } else if (acepto && d.bl === 'audio' && /^[a-z0-9_]{1,60}$/.test(d.slot) && /^[a-z0-9]{1,5}$/.test(d.ext)) {
+        cola = cola.then(async () => { try { const p = paqPropio() || await asegurarPropio(); await api.subirAPaquete(p.id, d.slot, new Blob([d.datos]), d.ext); bien++; const b = $('rvSi'); if (b) b.textContent = 'Guardando ' + d.i + ' de ' + d.de; } catch (er) { } });
+      } else if (acepto && d.bl === 'fin') {
+        cola = cola.then(async () => { await cargarPaquetes(); await recargar(); cerrarModal(); toast(bien + (bien === 1 ? ' voz guardada' : ' voces guardadas') + ' en la máquina', 3500); window.opener.postMessage({ bl: 'hecho', n: bien }, origen); });
+      }
+    });
+    window.opener.postMessage({ bl: 'listo' }, '*');
+  }
+  async function irAMaquina(texto, err) {
     const v = String(texto || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
     const m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{2,5}))?$/.exec(v);
     if (!m || m[1].split('.').some((n) => Number(n) > 255)) { if (err) err.textContent = 'Escribe la dirección tal como sale en la pantalla, por ejemplo 192.168.42.20'; return; }
     try { localStorage.setItem('blIpMaquina', m[1]); } catch (e) { }
     const url = B.urlPanelMaquina(m[1], m[2] || 8080);
+    if (B.WEB) {
+      if (!paqs) await cargarPaquetes();
+      const p = paqPropio();
+      if (p && nSon(p)) {
+        abrirModal(`<h3>Tienes ${nSon(p) === 1 ? '1 voz' : nSon(p) + ' voces'} en la demostración</h3>
+          <button class="btn" id="lvSi">Llevarlas a la máquina</button><button class="btn2" id="lvSolo">Solo conectar</button><button class="btn2" id="lvNo">Cancelar</button>`);
+        $('lvSi').onclick = () => llevarVoces(url, p);
+        $('lvSolo').onclick = () => { cerrarModal(); location.href = url; };
+        $('lvNo').onclick = cerrarModal;
+        return;
+      }
+    }
     // Desde el ícono de esta página, el iPhone abre la bolirana en una ventana de navegador (es otra dirección).
     // El control queda como app si se agrega a inicio el de la bolirana misma.
     if (esIOS() && enPantallaCompleta()) {
@@ -1142,7 +1217,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
   function sec(id, titulo, desc) {
     return `<details class="sec" data-sec="${id}"${abiertas.has(id) ? ' open' : ''}><summary><span><b>${titulo}</b><small>${desc}</small></span><i class="flecha"></i></summary><div class="sec-c">`;
   }
-  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches && d.matches('details[data-sec]')) { if (d.open) abiertas.add(d.dataset.sec); else abiertas.delete(d.dataset.sec); } if (d.matches && d.matches('details[data-son]')) { if (d.open) abiertasSon.add(d.dataset.son); else abiertasSon.delete(d.dataset.son); } }, true);
+  document.addEventListener('toggle', (e) => { const d = e.target; if (d.matches && d.matches('details[data-sec]')) { if (d.open) { abiertas.add(d.dataset.sec); if (d.dataset.sec === 'actu') revisarActu(); } else abiertas.delete(d.dataset.sec); } if (d.matches && d.matches('details[data-son]')) { if (d.open) abiertasSon.add(d.dataset.son); else abiertasSon.delete(d.dataset.son); } }, true);
 
   // ------------------------------------------------------------ actualizaciones
   function textoFase(a, propia) {
@@ -1157,16 +1232,22 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       default: return '';
     }
   }
+  // Al abrir la sección se busca de una vez: lo que se ve es de ahora, no de la última vez que la máquina revisó
+  let ultimaActu = 0;
+  function revisarActu() {
+    if (B.WEB || Date.now() - ultimaActu < 60000) return; ultimaActu = Date.now();
+    infoMaq = null; cmd('buscarActualizacion'); if (N && N.actualizacionBuscar) N.actualizacionBuscar();
+  }
   function vActualizaciones() {
     if (B.WEB) return '';
     if (!infoMaq) api.get('/api/info').then((i) => { infoMaq = i; if (tab === 'mas') pintar(); }).catch(() => { infoMaq = {}; });
     const am = (estado && estado.actualizacion) || {};
     const filaCel = N && N.actualizacionBuscar ? `<div class="fila"><span class="t">App del celular<small>v${esc(N.versionApp ? N.versionApp() : '')}${textoFase(actuCel, true) ? ' · ' + esc(textoFase(actuCel, true)) : ''}</small></span>
-        ${actuCel.fase === 'disponible' ? '<button class="ic on" data-a="actCelInstalar" aria-label="Instalar">' + IC.down + '</button>' : '<button class="ic" data-a="actCelBuscar" aria-label="Buscar actualización">' + IC.undo + '</button>'}</div>` : '';
+        ${actuCel.fase === 'disponible' ? '<button class="ic on" data-a="actCelInstalar" aria-label="Instalar">' + IC.down + '</button>' : '<button class="ic" data-a="actCelBuscar" aria-label="Buscar actualización">' + IC.gira + '</button>'}</div>` : '';
     return `<h2>Actualizaciones</h2>
       ${filaCel}
       <div class="fila"><span class="t">Máquina<small>${infoMaq && infoMaq.version ? 'v' + esc(infoMaq.version) : 'versión desconocida'}${textoFase(am) ? ' · ' + esc(textoFase(am)) : ''}</small></span>
-        ${am.fase === 'disponible' ? '<button class="ic on" data-a="actMaqInstalar" aria-label="Actualizar la máquina">' + IC.down + '</button>' : '<button class="ic" data-a="actMaqBuscar" aria-label="Buscar actualización en la máquina">' + IC.undo + '</button>'}</div>`;
+        ${am.fase === 'disponible' ? '<button class="ic on" data-a="actMaqInstalar" aria-label="Actualizar la máquina">' + IC.down + '</button>' : '<button class="ic" data-a="actMaqBuscar" aria-label="Buscar actualización en la máquina">' + IC.gira + '</button>'}</div>`;
   }
 
   // ============================================================ EVENTOS
@@ -1261,7 +1342,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'editarPaq': sonVista = d.id; window.scrollTo(0, 0); pintar(); break;
       case 'volverSon': sonVista = null; window.scrollTo(0, 0); pintar(); break;
       case 'nuevoPaq': { const n = await pedirTexto('Nombre del paquete', 'Mi paquete', { si: 'Crear paquete' }); if (!n) break; try { const p = await api.crearPaquete(n); await cargarPaquetes(); sonVista = p.id; pintar(); } catch (er) { toast('No se pudo crear'); } break; }
-      case 'importarPaq': elegirArchivo('', async (f) => { toast('Importando…', 20000); try { const p = await api.importarPaquete(f); await cargarPaquetes(); toast('Paquete "' + p.nombre + '" importado', 2500); } catch (er) { toast('Ese archivo no es un paquete de sonidos', 3000); } }); break;
+      case 'importarPaq': elegirArchivo('', async (f) => { toast('Importando…', 20000); try { const p = await api.importarPaquete(f); await cargarPaquetes(); if (!paqPropio()) { cfg.ajustes.paquetePropio = p.id; guardar(true); } toast('Paquete "' + p.nombre + '" importado', 2500); } catch (er) { toast('Ese archivo no es un paquete de sonidos', 3000); } }); break;
       case 'exportarPaq': exportarPaquete(d.id); break;
       case 'vozClave': elConectar(() => { cerrarModal(); pintar(); }); break;
       case 'borrarPaq': if (await confirmar('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
@@ -1586,6 +1667,6 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     setTimeout(sondear, espera);
   }
   window.PANEL = { atras() { if (!$('modal').classList.contains('oculto')) { aprendiendo = false; cerrarModal(); return true; } if (N && conectado) { return false; } return false; } };
-  marcarConexion(!conectado); pintar(); sondear();
+  marcarConexion(!conectado); pintar(); sondear(); recibirVoces();
   if (N && N.estado) { try { const s = JSON.parse(N.estado()); if (s.conectado) window.__nativoEvento('conexion', JSON.stringify({ ok: true, tipo: s.tipo, nombre: s.nombre })); } catch (e) { } }
 })();

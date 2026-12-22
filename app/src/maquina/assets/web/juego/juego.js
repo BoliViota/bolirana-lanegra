@@ -57,12 +57,34 @@
 
   // ------------------------------------------------------------ cambio de pantalla
   function ir(p) {
+    if (p !== 'inicio') terminarVideo(true);   // la bienvenida nunca tapa otra pantalla (configuración, sorteo…)
     pant = p; document.body.classList.toggle('en-inicio', p === 'inicio'); sel = 0; capa = null; $('capa').classList.add('oculto');
     detenerAtraccion();
     if (p !== 'foto') apagarCamara();
     render();
     if (p === 'inicio') iniciarAtraccion();
     publicar();
+  }
+  /** Cambia en la pantalla solo lo que es distinto: mover la selección no vuelve a crear fotos ni tarjetas */
+  function pintar(html) {
+    var t = document.createElement('div'); t.innerHTML = html; igualar($('pant'), t);
+  }
+  function igualar(a, b) {
+    var x = a.firstChild, y = b.firstChild;
+    while (y) {
+      var sy = y.nextSibling, sx = x && x.nextSibling;
+      if (!x) a.appendChild(y);
+      else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) a.replaceChild(y, x);
+      else if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
+      else {
+        var i, at = y.attributes, ax = x.attributes;
+        for (i = ax.length - 1; i >= 0; i--) if (!y.hasAttribute(ax[i].name)) x.removeAttribute(ax[i].name);
+        for (i = 0; i < at.length; i++) if (x.getAttribute(at[i].name) !== at[i].value) x.setAttribute(at[i].name, at[i].value);
+        igualar(x, y);
+      }
+      x = sx; y = sy;
+    }
+    while (x) { var z = x.nextSibling; a.removeChild(x); x = z; }
   }
   function render() {
     $('cab').style.display = '';
@@ -223,7 +245,7 @@
     }).join('');
     var enEmp = ops[sel].k === '__empezar';
     var nComp = aj.equipos ? aj.nEquipos + ' ' + T.equipos.toLowerCase() : aj.nJugadores + ' ' + T.jugadores.toLowerCase();
-    $('pant').innerHTML = '<div class="cuerpo" style="display:grid;grid-template-columns:1150px 1fr;grid-gap:48px">' +
+    pintar('<div class="cuerpo" style="display:grid;grid-template-columns:1150px 1fr;grid-gap:48px">' +
       '<div class="menu"><div class="f jb" style="align-items:flex-end"><h1 class="h1" style="font-size:60px">' + esc(T.config) + '</h1><span class="mu" style="font-size:20px">' + (sel + 1) + ' / ' + ops.length + '</span></div>' + filas + '</div>' +
       '<div class="fc"><div class="card resumen fc" style="flex:1"><span class="lb">' + esc(T.resumen) + '</span>' +
       '<span class="disp" style="font-size:50px;line-height:1.05;margin-top:14px">' + esc(nombreTipo(aj.tipoJuego)) + ' · ' + esc(nComp) + '</span>' +
@@ -236,7 +258,7 @@
       '<div class="fila"><span class="mu">' + esc(T.descuento) + '</span><b>' + esc(T[aj.descuento]) + '</b></div>') +
       (aj.tipoJuego === 'desafio' ? '' : '<div class="fila"><span class="mu">Bolas por turno</span><b>' + aj.bolasPorTurno + '</b></div>') +
       '<p class="mu" style="font-size:21px;line-height:1.5;margin-top:auto">' + esc(aj.tipoJuego === 'desafio' ? parametrosDesafio().desc : DESC[aj.tipoJuego] || '') + '</p></div>' +
-      '<span class="btn" style="font-size:34px;padding:26px;margin-top:22px' + (enEmp ? ';outline:4px solid var(--tx);outline-offset:4px' : '') + '">' + esc(T.empezar) + '</span></div></div>';
+      '<span class="btn" style="font-size:34px;padding:26px;margin-top:22px' + (enEmp ? ';outline:4px solid var(--tx);outline-offset:4px' : '') + '">' + esc(T.empezar) + '</span></div></div>');
     pie([['A', T.siguiente], ['B', T.cambiar], ['START', T.empezar]]);
   }
   var guardarT = null;
@@ -292,12 +314,12 @@
       return '<div class="f ac el-fila" style="height:' + fh + 'px;font-size:' + Math.min(24, Math.round(fh * .45)) + 'px"><b class="disp acc" style="width:52px">' + (k + 1) + '°</b><span class="av" style="width:' + fa + 'px;height:' + fa + 'px;margin-right:12px;flex:none">' + foto(j) + '</span><span class="corta">' + esc(j.nombre) + '</span></div>';
     }).join('');
     var puede = n >= minimoJugadores();
-    $('pant').innerHTML = '<div class="cuerpo el">' +
+    pintar('<div class="cuerpo el">' +
       '<div class="fc" style="min-width:0"><div class="f jb" style="align-items:flex-end;margin-bottom:18px"><h1 class="h1" style="font-size:60px">¿Quiénes juegan?</h1>' +
       '<span class="mu" style="font-size:20px">' + (pags > 1 ? 'Página ' + (pag + 1) + ' de ' + pags : cfg.jugadores.length + ' creados') + '</span></div>' +
       '<div class="el-grid">' + celdas + '</div></div>' +
       '<div class="card fc el-lado"><span class="lb">Orden de salida' + (aj.sorteoSalida ? ' (luego se sortea)' : '') + '</span><div class="fc el-lista">' + (lista || '<span class="mu" style="font-size:20px;margin-top:12px">Marca a los que juegan</span>') + '</div>' +
-      '<span class="btn el-emp' + (elig.cur < 0 ? ' foco' : '') + (puede ? '' : ' apagado') + '">Empezar · ' + n + '</span></div></div>';
+      '<span class="btn el-emp' + (elig.cur < 0 ? ' foco' : '') + (puede ? '' : ' apagado') + '">Empezar · ' + n + '</span></div></div>');
     pie([['CAMBIAR', 'Moverse'], ['ACEPTAR', elig.cur < 0 ? 'Empezar' : 'Marcar / quitar'], ['ATRAS', 'Volver']]);
   }
   function accElegir(a) {
@@ -362,19 +384,30 @@
   // ============================================================ VIDEOS (bienvenida al abrir y transición al empezar partida)
   // Pantalla completa encima de todo. ACEPTAR o CAMBIAR lo saltan. Si el video no carga, se sigue sin esperar.
   var VID = { activo: false, fin: null, t: null };
+  // Android dibuja un ícono gris en los videos que aún no tienen imagen: se tapa con uno transparente
+  // y la capa solo aparece cuando el video ya avanzó (hay un cuadro de verdad en pantalla).
+  var SIN_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  function mostrarConImagen(cont, v) {
+    cont.classList.remove('listo');
+    var ver = function () { if (v.currentTime > 0.02 && v.readyState >= 2) { v.removeEventListener('timeupdate', ver); cont.classList.add('listo'); } };
+    v.addEventListener('timeupdate', ver);
+  }
   function verVideo(archivo, alFin) {
     terminarVideo(true);
     var cont = $('vidCapa');
-    if (!cont) { cont = document.createElement('div'); cont.id = 'vidCapa'; cont.className = 'vid oculto'; cont.innerHTML = '<video playsinline preload="auto"></video><span class="vid-saltar"><b>ACEPTAR</b> Saltar</span>'; $('escenario').appendChild(cont); }
+    if (!cont) { cont = document.createElement('div'); cont.id = 'vidCapa'; cont.className = 'vid oculto'; cont.innerHTML = '<video playsinline preload="auto" poster="' + SIN_POSTER + '"></video><span class="vid-saltar"><b>ACEPTAR</b> Saltar</span>'; $('escenario').appendChild(cont); }
     var v = cont.querySelector('video');
     VID.activo = true; VID.fin = alFin || null;
     Sonido.detenerTodo();
     v.onended = function () { terminarVideo(); };
     v.onerror = function () { terminarVideo(); };
-    v.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8));
+    v.muted = false; v.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8));
     v.src = '../video/' + archivo; v.currentTime = 0;
-    cont.classList.remove('oculto', 'sale');
-    var p = v.play(); if (p && p.catch) p.catch(function () { v.muted = true; v.play().catch(function () { terminarVideo(); }); });
+    mostrarConImagen(cont, v); cont.classList.remove('oculto', 'sale');
+    var p = v.play(); if (p && p.catch) p.catch(function () {
+      if (!VID.activo) return;
+      v.muted = true; v.play().catch(function () { if (VID.activo) { terminarVideo(); alTocar(function () { if (pant === 'inicio' && !motor) verVideo(archivo, alFin); }); } });
+    });
     clearTimeout(VID.t); VID.t = setTimeout(function () { terminarVideo(); }, 14000);   // por si el video se queda trabado
   }
   function terminarVideo(sinSeguir) {
@@ -392,22 +425,58 @@
    */
   var alfaT = null;
   var audioBolas = null;
+  // En un celular con ahorro de batería el navegador no deja arrancar videos solos: se reproduce con el primer toque
+  function alTocar(f) { var h = function () { document.removeEventListener('pointerup', h, true); f(); }; document.addEventListener('pointerup', h, true); }
+  // Safari (iPhone, iPad, Mac) no maneja la transparencia del video webm: ahí se usa otro con el color arriba
+  // y la transparencia abajo, y se combinan al dibujar.
+  var SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent) || /[?&]safari\b/.test(location.search);
+  function capaBolas() {
+    var cont = $('capaAlfa');
+    if (cont) return cont;
+    cont = document.createElement('div'); cont.id = 'capaAlfa'; cont.className = 'alfa oculto';
+    cont.innerHTML = '<video playsinline muted preload="auto" poster="' + SIN_POSTER + '"></video>' + (SAFARI ? '<canvas width="1280" height="720"></canvas>' : '');
+    $('escenario').appendChild(cont);
+    var v = cont.querySelector('video'); v.muted = true;
+    v.src = '../video/' + (SAFARI ? 'inicio-partida-ios.mp4' : 'inicio-partida.webm');
+    if (SAFARI) { v.className = 'fuente'; cont.pintar = pintorAlfa(cont.querySelector('canvas'), v); }
+    try { v.load(); } catch (e) { }
+    return cont;
+  }
+  function pintorAlfa(cv, v) {
+    var g = cv.getContext('webgl', { premultipliedAlpha: true, alpha: true }); if (!g) return null;
+    var sh = function (t, s) { var x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); return x; }, pr = g.createProgram();
+    g.attachShader(pr, sh(g.VERTEX_SHADER, 'attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+    g.attachShader(pr, sh(g.FRAGMENT_SHADER, 'precision mediump float;varying vec2 u;uniform sampler2D t;void main(){vec3 c=texture2D(t,vec2(u.x,u.y*.498)).rgb;float a=texture2D(t,vec2(u.x,.502+u.y*.498)).r;a=clamp((a-.03)*1.04,0.,1.);gl_FragColor=vec4(min(c,vec3(a)),a);}'));
+    g.linkProgram(pr); g.useProgram(pr);
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+    g.enableVertexAttribArray(0); g.bindAttribLocation(pr, 0, 'p'); g.vertexAttribPointer(g.getAttribLocation(pr, 'p'), 2, g.FLOAT, false, 0, 0);
+    g.bindTexture(g.TEXTURE_2D, g.createTexture());
+    [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]].forEach(function (x) { g.texParameteri(g.TEXTURE_2D, x[0], x[1]); });
+    return function () { if (v.readyState < 2) return; try { g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, v); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); } catch (e) { } };
+  }
   function conTransicion(seguir) {
     terminarVideo(true);   // si la bienvenida seguía sonando, se corta
     if (cfg.ajustes.videoTransicion === false) { construirPartida(); seguir(); return; }
     // El sonido de las bolas y chispas (el del mismo clip)
     try { Sonido.detenerTodo(); if (!audioBolas) { audioBolas = new Audio('../video/inicio-partida.m4a'); audioBolas.preload = 'auto'; } audioBolas.currentTime = 0; audioBolas.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8)); var pa = audioBolas.play(); if (pa && pa.catch) pa.catch(function () { }); } catch (e) { }
-    var cont = $('capaAlfa');
-    if (!cont) { cont = document.createElement('div'); cont.id = 'capaAlfa'; cont.className = 'alfa oculto'; cont.innerHTML = '<video playsinline muted preload="auto"></video>'; $('escenario').appendChild(cont); }
-    var v = cont.querySelector('video'), hecho = false;
+    var cont = capaBolas(), v = cont.querySelector('video'), hecho = false, vivo = true, t0 = Date.now();
     var sigue = function () { if (hecho) return; hecho = true; construirPartida(); seguir(); };
-    var quitar = function () { clearTimeout(alfaT); cont.classList.add('oculto'); try { v.pause(); } catch (e) { } sigue(); };
+    var quitar = function () { if (!vivo) return; vivo = false; clearTimeout(alfaT); cont.classList.add('oculto'); try { v.pause(); } catch (e) { } sigue(); };
     v.onended = quitar; v.onerror = quitar;
-    v.src = '../video/inicio-partida.webm'; v.currentTime = 0;
-    cont.classList.remove('oculto');
+    if (v.error || (SAFARI && !cont.pintar)) { quitar(); return; }
+    try { v.currentTime = 0; } catch (e) { }
+    cont.classList.remove('oculto', 'listo');
     var p = v.play(); if (p && p.catch) p.catch(quitar);
-    setTimeout(sigue, 1250);                    // en la explosión de chispas entra la partida
-    clearTimeout(alfaT); alfaT = setTimeout(quitar, 6000);
+    // La partida entra en la explosión de chispas, según el video (no según el reloj): si el aparato es lento, van juntos
+    (function cuadro() {
+      if (!vivo) return;
+      if (cont.pintar) cont.pintar();
+      if (v.currentTime > .02 && v.readyState >= 2) cont.classList.add('listo');
+      if (v.currentTime >= 1.25) sigue();
+      else if (v.currentTime < .05 && Date.now() - t0 > 2500) { quitar(); return; }   // no cargó: se juega sin esperar más
+      requestAnimationFrame(cuadro);
+    })();
+    clearTimeout(alfaT); alfaT = setTimeout(quitar, 7500);
   }
   /** La partida se arma por partes: encabezado, tarjeta del que lanza, su foto, el puntaje, la caja de esferas y la lista */
   var construyeT = null;
@@ -1082,6 +1151,7 @@
 
   // ------------------------------------------------------------ menú en juego
   function abrirMenuJuego() {
+    var ct = $('c-turno'); if (ct) ct.className = '';   // el anuncio del turno no queda encima del menú
     capa = { tipo: 'menu', sel: 0, t0: Date.now() }; dibujarMenuJuego();
   }
   var OPS_MENU = function () { return [['continuar', T.continuar], ['agregar', T.agregar], ['pasar', T.pasarTurno], ['pasador', 'Pasador automático: ' + (cfg.ajustes.cambioAutomatico ? 'Encendido' : 'Apagado')], ['deshacer', T.deshacer], ['ruleta', T.ruletaBonus], ['terminar', T.terminarJuego]]; };
@@ -1249,11 +1319,31 @@
   function tecla(nombre) {
     Sonido.desbloquear();
     teclasAbajo[nombre] = Date.now();
-    if (!bloqueado()) { var ab = actDeTecla(nombre); if (ab) { botonAbajo(ab); return; } }
+    if (!bloqueado()) {
+      var ab = actDeTecla(nombre); if (ab) { botonAbajo(ab); return; }
+      // La letra propia del botón (Y o U) basta para saber cuál es: actúa de una, sin esperar el resto del combo
+      ab = letraDeBoton(nombre);
+      if (ab) {
+        var suyas = companeras(ab, nombre);
+        if (suyas.every(function (k) { return teclasAbajo[k] || buf.indexOf(k) >= 0; })) faltaBoton = null;
+        else faltaBoton = { ks: suyas, t: Date.now() };
+        prestadas = { ks: suyas, t: Date.now() };
+        // Si en la espera solo están las teclas de este botón, se gastan aquí; si hay además una bola a medias, esa sigue
+        if (buf.every(function (k) { return suyas.indexOf(k) >= 0; })) { buf = []; clearTimeout(bufT); }
+        botonAbajo(ab); return;
+      }
+      // La L que llegó justo después de la Y es del mismo botón
+      if (faltaBoton && !buf.length && Date.now() - faltaBoton.t < 60 && faltaBoton.ks.indexOf(nombre) >= 0) { faltaBoton = null; return; }
+    }
+    if (!buf.length) bufIni = Date.now();
     if (buf.indexOf(nombre) < 0) buf.push(nombre);
+    // Una bola que entra con el botón apretado (o recién oprimido) no repite la L: se le presta para completar el hueco
+    if (!bloqueado() && prestadas) prestadas.ks.forEach(function (k) {
+      var viva = Date.now() - prestadas.t < 400 || (conArriba && teclasAbajo[k]);
+      if (viva && k !== nombre && buf.indexOf(k) < 0 && cfg.tablero.some(function (h) { var ps = norm(h.tecla).split('+'); return ps.indexOf(k) >= 0 && ps.indexOf(nombre) >= 0; })) buf.push(k);
+    });
     var vivo = $('aprTecla'); if (vivo && aprendiendo) vivo.textContent = 'Teclas recibidas: ' + buf.map(function (k) { return k.replace('KEYCODE_', ''); }).join(' + ');
     if (!usaCombos()) { resolverTeclas(); return; }
-    if (buf.length === 1) bufIni = Date.now();
     clearTimeout(bufT);
     bufT = setTimeout(resolverTeclas, esperaCombo());
   }
@@ -1262,6 +1352,12 @@
    * (D, K, T…) puede llegar un poco después: mientras lo recibido sea solo una parte de un hueco, se sigue esperando.
    */
   var MAX_PARTE_MS = 1000, ESPERA_APRENDER_MS = 380, MAX_APRENDER_MS = 1500;
+  var faltaBoton = null, prestadas = null;
+  /** Las otras teclas del combo de un botón (la L de L+Y) */
+  function companeras(act, letra) {
+    var c = cfg.teclas[act].map(function (x) { return norm(x).split('+'); }).filter(function (ps) { return ps.indexOf(letra) >= 0; })[0] || [];
+    return c.filter(function (k) { return k !== letra; });
+  }
   function esperaCombo() {
     var pasado = Date.now() - bufIni;
     if (aprendiendo || (capa && capa.tipo === 'calibrar')) return pasado > MAX_APRENDER_MS ? 0 : ESPERA_APRENDER_MS;
@@ -1367,7 +1463,7 @@
   function diag(t) { diagLog.push(Math.round(performance.now()) + ' ' + t); if (diagLog.length > 80) diagLog.shift(); }
   var conArriba = (function () { try { return localStorage.getItem('blTeclaArriba') === '1'; } catch (e) { return false; } })();
   var BT = { A: null, B: null }, dobleIni = 0, dobleHecho = '', dobleIv = null;
-  var ESPERA_OTRO_MS = 150, SUELTA_MS = 260, SIN_EVENTOS_MS = 700;
+  var ESPERA_OTRO_MS = 90, SUELTA_MS = 130, SIN_EVENTOS_MS = 700;
   function actDeTecla(nombre) { var r = buscarAsignado(nombre); return r && r.act && (r.act === 'A' || r.act === 'B') ? r.act : null; }
   /** Letra propia de un botón (Y de L+Y, U de L+U): no la usa el otro botón ni ningún hueco */
   function letraDeBoton(nombre) {
@@ -1392,9 +1488,15 @@
     s = BT[act] = { ini: Date.now(), arriba: suelto, finT: null, actT: null };
     programarFinBoton(act);
     if (BT[act === 'A' ? 'B' : 'A']) { empezarDoble(); return; }
+    // CAMBIAR que solo mueve la selección: de una. Si resulta que eran los dos botones, se devuelve
+    if (act === 'A' && soloMueve()) { diag('accion A'); s.volver = pant + (capa ? capa.tipo : ''); accionFisica('A'); return; }
     // Se espera un instante por si llega el otro botón (los dos juntos no hacen la acción de ninguno)
-    s.actT = setTimeout(function () { if (BT[act] === s && !dobleIni) { diag('accion ' + act); accionFisica(act); } }, ESPERA_OTRO_MS);
+    s.hacer = function () { clearTimeout(s.actT); s.hacer = null; if (!dobleIni) { diag('accion ' + act); accionFisica(act); } };
+    s.actT = setTimeout(s.hacer, esperaOtro(act));
   }
+  function soloMueve() { return capa ? capa.tipo === 'menu' : (pant === 'config' || pant === 'elegir'); }
+  /** Donde equivocarse cuesta (pasar el turno, salir del inicio) se da más tiempo a que llegue el otro botón */
+  function esperaOtro(act) { return !capa && ((act === 'B' && pant === 'partida') || pant === 'inicio') ? 140 : ESPERA_OTRO_MS; }
   var teclasAbajo = {};
   function botonApretado(act) { return Object.keys(teclasAbajo).some(function (k) { return actDeTecla(k) === act || letraDeBoton(k) === act; }); }
   function botonArriba(act) { var s = BT[act]; if (!s) return; s.arriba = true; programarFinBoton(act); }
@@ -1406,12 +1508,17 @@
   function terminarBoton(act) {
     var s = BT[act]; if (!s) return; diag('suelto ' + act);
     clearTimeout(s.finT); BT[act] = null;
+    if (s.hacer) s.hacer();   // toque muy corto: se soltó antes de terminar la espera, igual cuenta
     if (dobleIni) { dobleIni = 0; clearInterval(dobleIv); avisoDoble(''); }
     if (!BT.A && !BT.B) dobleHecho = '';
   }
   function empezarDoble() {
-    if (BT.A) clearTimeout(BT.A.actT);
-    if (BT.B) clearTimeout(BT.B.actT);
+    ['A', 'B'].forEach(function (k) { if (BT[k]) { clearTimeout(BT[k].actT); BT[k].hacer = null; } });
+    ['A', 'B'].forEach(function (k) {
+      var s = BT[k]; if (!s || !s.volver) return;
+      if (s.volver === pant + (capa ? capa.tipo : '') && Date.now() - s.ini < 500) accion('ARRIBA');
+      s.volver = '';
+    });
     if (dobleHecho) return;
     dobleIni = Date.now(); clearInterval(dobleIv);
     avisoDoble(pant === 'inicio' ? 'Mantén los dos botones: menú del operador' : 'Mantén los dos botones: volver al inicio');
@@ -2030,6 +2137,8 @@
   // Revisa si hay versión nueva al arrancar y cada 6 horas
   if (AN && AN.actualizacionBuscar) { setTimeout(function () { AN.actualizacionBuscar(); }, 8000); setInterval(function () { if (!motor) AN.actualizacionBuscar(); }, 6 * 3600 * 1000); }
   escalar(); render(); iniciarAtraccion(); publicar();
+  // Las bolas quedan cargadas desde el principio, para que salgan apenas se toca Start
+  setTimeout(function () { if (cfg.ajustes.videoTransicion !== false) capaBolas(); }, B.WEB ? 3500 : 1500);
   // Video de bienvenida al encender la máquina (una vez por arranque)
   setTimeout(function () { if (cfg.ajustes.videoIntro !== false && pant === 'inicio' && !motor) verVideo('intro.mp4', function () { if (pant === 'inicio') { entradaInicio = true; render(); } }); }, 900);
   cargarConfig().then(leerInfo); leerInfo(); setInterval(leerInfo, 15000);

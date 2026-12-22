@@ -120,6 +120,10 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /** Sin el recuadro gris que Android pone en los videos mientras cargan */
+            @Override
+            public android.graphics.Bitmap getDefaultVideoPoster() { return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888); }
+
             @Override
             public void onPermissionRequest(PermissionRequest req) {
                 // Solo la página propia (servidor local) puede usar la cámara

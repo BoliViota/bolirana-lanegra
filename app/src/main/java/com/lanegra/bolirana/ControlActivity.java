@@ -289,7 +289,11 @@ public class ControlActivity extends Activity {
                     return true;
                 }
             });
-            juegoDemo.setWebChromeClient(new WebChromeClient());
+            juegoDemo.setWebChromeClient(new WebChromeClient() {
+            /** Sin el recuadro gris que Android pone en los videos mientras cargan */
+            @Override
+            public android.graphics.Bitmap getDefaultVideoPoster() { return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888); }
+            });
             raiz.addView(juegoDemo, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
         }
         demoGrande = false;

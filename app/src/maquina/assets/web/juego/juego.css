@@ -622,3 +622,16 @@ body:not(.en-inicio) #aviso { bottom: auto; top: 56px; transform: translate(-50%
 /* Ruleta: el número grande no toca la línea de abajo (las letras del tema TV son más altas que su renglón) */
 .rl-puntos { line-height: 1.12; padding-bottom: 4px; }
 .rl-total { margin-top: 12px; }
+/* Bolas en Safari: el video es la fuente y el lienzo es lo que se ve */
+.alfa canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+.alfa video.fuente { position: absolute; width: 2px; height: 2px; opacity: .01; }
+/* Los videos solo se ven cuando ya tienen imagen (nunca el recuadro gris de Android ni un parpadeo negro) */
+.vid:not(.listo), .alfa:not(.listo) { opacity: 0; }
+.alfa { transition: opacity .06s; }
+
+/* Aparato lento: la espera sigue viva, pero sin lo que más cuesta dibujar (acercamiento a pantalla completa y mezclas de luz) */
+.ligero .ti-vida, .ligero #p-inicio.entra .ti-vida { animation: none; opacity: 1; }
+.ligero .ti-foco, .ligero .ti-neon, .ligero .ti-brillo i { mix-blend-mode: normal; }
+.ligero .ti-brillo { -webkit-mask: none; mask: none; }
+.ligero .ti-confeti i:nth-child(even) { display: none; }
+.ligero #c-turno .ct-arco, .ligero #c-turno .ct-punta, .ligero .rl-flecha, .ligero .an-bonus .an-estrellas svg { filter: none; }
