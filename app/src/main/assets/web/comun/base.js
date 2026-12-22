@@ -336,7 +336,7 @@
     valoresUnicos(cfg).forEach(function (v) {
       L.push({ slot: 'voz_v' + v, grupo: 'voz', etiqueta: v + ' puntos', detalle: cfg.tablero.filter(function (h) { return h.valor === v; }).map(function (h) { return h.nombre; }).join(', ') });
     });
-    [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador (celebración)'], ['gano', 'Ganó (se dice después del nombre)'], ['llego', 'Llegó a la meta (después del nombre)'],
+    [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador (celebración)'], ['gano', 'Ganó (tras el nombre)'], ['llego', 'Llegó a la meta (después del nombre)'],
      ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['perdida', 'Bola perdida (no le atinó a nada)'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería'], ['empate', 'Empate en el desafío'], ['cero', 'Desafío: nadie sumó']]
       .forEach(function (x) { L.push({ slot: x[0], grupo: 'cel', etiqueta: x[1] }); });
     valoresUnicos(cfg).forEach(function (v) { L.push({ slot: 'cel_v' + v, grupo: 'celv', etiqueta: 'Celebración de ' + v, opcional: true }); });
@@ -430,10 +430,19 @@
     return m ? m[1] : '';
   })();
   // Versión web (GitHub Pages): un service worker hace de máquina dentro del navegador
-  var WEB = false;
+  var WEB = false, swListo = null;
   try { WEB = !window.Nativo && (/github\.io$/.test(location.hostname) || /[?&]web\b/.test(location.search) || localStorage.getItem('blweb') === '1'); if (WEB) localStorage.setItem('blweb', '1'); } catch (e) { }
   if (WEB && 'serviceWorker' in navigator) {
-    var recargado = false;
+    var recargado = false, sw = navigator.serviceWorker;
+    swListo = new Promise(function (ok) { if (sw.controller) return ok(); sw.addEventListener('controllerchange', ok); setTimeout(ok, 6000); });
+    // La app queda guardada en el celular y abre desde ahí. Con la app ya abierta se busca, sin estorbar, si hay versión nueva
+    var ultimaRev = 0, tocado = false, nueva = false;
+    var revisar = function () { if (Date.now() - ultimaRev < 60000 || !sw.controller) return; ultimaRev = Date.now(); sw.controller.postMessage({ tipo: 'revisar' }); };
+    var ocupado = function () { var m = document.getElementById('modal'); return !/\/panel\//.test(location.pathname) || (m && !m.classList.contains('oculto')); };
+    ['pointerdown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { tocado = true; }, true); });
+    sw.addEventListener('message', function (e) { if (e.data && e.data.tipo === 'version') { nueva = true; if (!tocado && !ocupado()) location.reload(); } });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { if (nueva && !ocupado()) location.reload(); } else revisar(); });
+    swListo.then(function () { setTimeout(revisar, 1500); });
     navigator.serviceWorker.register(RAIZ + '/sw.js', { scope: RAIZ + '/' }).then(function () { return navigator.serviceWorker.ready; }).then(function () {
       // Primera vez: el service worker toma el control solo (clients.claim); recargar únicamente si no lo hizo
       if (!navigator.serviceWorker.controller && !recargado) {
@@ -446,6 +455,11 @@
   var api = {
     base: RAIZ,
     pedir: function (metodo, ruta, cuerpo, tipo) {
+      // Web, primera visita: espera a que esté lista la "máquina" del navegador en vez de fallar y reintentar
+      if (WEB && swListo && !navigator.serviceWorker.controller) { var yo = this; return swListo.then(function () { return yo.pedirYa(metodo, ruta, cuerpo, tipo); }); }
+      return this.pedirYa(metodo, ruta, cuerpo, tipo);
+    },
+    pedirYa: function (metodo, ruta, cuerpo, tipo) {
       var N = nativo();
       if (N) {
         var prep = cuerpo == null ? Promise.resolve('') :

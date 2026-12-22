@@ -58,6 +58,8 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
     private PermissionRequest permisoCamaraPendiente;
 
     private Actualizador actualizador;
+    private android.content.BroadcastReceiver receptorBt;
+    private static final int REQ_VISIBLE = 22;
     private int toquesSalida = 0;
     private long primerToque = 0;
 
@@ -72,6 +74,17 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         servidor = new Servidor(this, this);
         servidor.iniciar();
         servidorBT = new ServidorBT(servidor);
+        // El control por Bluetooth se levanta solo cuando se prende el Bluetooth (aunque se prenda después)
+        receptorBt = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                int e = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+                if (e == BluetoothAdapter.STATE_ON) servidorBT.iniciar();
+                else if (e == BluetoothAdapter.STATE_TURNING_OFF || e == BluetoothAdapter.STATE_OFF) servidorBT.detener();
+                js("window.BL&&BL.redCambio()");
+            }
+        };
+        registerReceiver(receptorBt, new android.content.IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
         pedirPermisos();
 
         tts = new TextToSpeech(this, estado -> {
@@ -124,7 +137,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         web.setFocusable(false);
         web.setFocusableInTouchMode(false);
         setContentView(web);
-        ui.postDelayed(() -> web.loadUrl("http://127.0.0.1:" + Servidor.PUERTO + "/juego/"), 400);
+        ui.postDelayed(() -> { if (web != null) web.loadUrl("http://127.0.0.1:" + Servidor.PUERTO + "/juego/"); }, 400);
         pantallaCompleta();
     }
 
@@ -139,13 +152,14 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         if (!tienePermiso(Manifest.permission.CAMERA)) faltan.add(Manifest.permission.CAMERA);
         if (Build.VERSION.SDK_INT >= 31 && !tienePermiso(Manifest.permission.BLUETOOTH_CONNECT)) faltan.add(Manifest.permission.BLUETOOTH_CONNECT);
         if (Build.VERSION.SDK_INT >= 23 && !faltan.isEmpty()) requestPermissions(faltan.toArray(new String[0]), REQ_PERMISOS);
-        else servidorBT.iniciar();
+        else { encenderBluetooth(); servidorBT.iniciar(); }
     }
 
     @Override
     public void onRequestPermissionsResult(int req, String[] permisos, int[] resultados) {
         super.onRequestPermissionsResult(req, permisos, resultados);
         if (req == REQ_PERMISOS) {
+            encenderBluetooth();
             servidorBT.iniciar();
             if (permisoCamaraPendiente != null) {
                 if (tienePermiso(Manifest.permission.CAMERA)) permisoCamaraPendiente.grant(permisoCamaraPendiente.getResources());
@@ -154,7 +168,12 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
             }
             js("window.BL&&BL.redCambio()");
         } else if (req == REQ_RED) {
-            encenderRed();
+            // Solo si lo aceptaron: si no, volvería a pedir el permiso sin parar
+            if (resultados.length > 0 && resultados[0] == PackageManager.PERMISSION_GRANTED) encenderRed();
+            else aviso("Sin permiso no se puede crear la red propia");
+        } else if (req == REQ_VISIBLE) {
+            if (tienePermiso(Manifest.permission.BLUETOOTH_CONNECT) && tienePermiso(Manifest.permission.BLUETOOTH_ADVERTISE)) bluetoothVisible();
+            else aviso("Sin permiso de Bluetooth: no se puede hacer visible");
         }
     }
 
@@ -213,6 +232,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
                 case "salir": usarComoInicio(false); finish(); break;
                 case "actualizar": actualizador.instalar(); break;
                 case "buscarActualizacion": actualizador.buscar(); break;
+                case "bluetoothVisible": bluetoothVisible(); break;
             }
         });
     }
@@ -244,6 +264,55 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         }
     }
 
+    // ------------------------------------------------------------------ Bluetooth
+    /**
+     * Prende el Bluetooth al arrancar, solo donde se puede hacer en silencio (hasta Android 12). En Android 13+
+     * el sistema abriría una ventana encima del juego en cada arranque: ahí se prende desde el Menú del operador.
+     */
+    @SuppressWarnings("deprecation")
+    @SuppressLint("MissingPermission")
+    private void encenderBluetooth() {
+        try {
+            BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+            if (bt == null || bt.isEnabled()) return;
+            if (Build.VERSION.SDK_INT >= 31 && !tienePermiso(Manifest.permission.BLUETOOTH_CONNECT)) return;
+            if (Build.VERSION.SDK_INT < 33) bt.enable();
+        } catch (Exception ignored) { }
+    }
+
+    /** Hace visible la máquina 5 minutos para que el celular la encuentre por Bluetooth (con nombre reconocible) */
+    @SuppressLint("MissingPermission")
+    private void bluetoothVisible() {
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        if (bt == null) { aviso("Esta máquina no tiene Bluetooth"); return; }
+        if (Build.VERSION.SDK_INT >= 31 && (!tienePermiso(Manifest.permission.BLUETOOTH_CONNECT) || !tienePermiso(Manifest.permission.BLUETOOTH_ADVERTISE))) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE}, REQ_VISIBLE);
+            return;
+        }
+        try {
+            String n = bt.getName();
+            if (n == null || !n.toLowerCase(Locale.ROOT).contains("bolirana")) bt.setName("Bolirana LaNegra");
+        } catch (Exception ignored) { }
+        try {
+            Intent i = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+            i.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
+            startActivityForResult(i, REQ_VISIBLE);
+            if (bt.isEnabled()) servidorBT.iniciar();
+        } catch (Exception e) {
+            aviso("No se pudo hacer visible el Bluetooth");
+        }
+        ui.postDelayed(() -> js("window.BL&&BL.redCambio()"), 1500);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_VISIBLE) return;
+        if (res == RESULT_CANCELED) aviso("No se aceptó: la máquina no quedó visible");
+        else { servidorBT.iniciar(); aviso("Bluetooth visible 5 minutos: en el celular busca la máquina"); }
+        js("window.BL&&BL.redCambio()");
+    }
+
     // ------------------------------------------------------------------ red WiFi propia (sin router)
 
     private void encenderRed() {
@@ -272,7 +341,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
                 @Override public void onFailed(int razon) { aviso("No se pudo crear la red (" + razon + "). Apaga el WiFi compartido o usa Bluetooth."); }
             }, ui);
         } catch (Exception e) {
-            aviso("No se pudo crear la red: " + e.getMessage());
+            aviso("No se pudo crear la red. Enciende la ubicación en los ajustes de la máquina");
         }
     }
 
@@ -339,6 +408,8 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
             } catch (Exception e) { return ""; }
         }
 
+        @JavascriptInterface public void bluetoothVisible() { ui.post(MaquinaActivity.this::bluetoothVisible); }
+
         @JavascriptInterface
         public void redPropia(boolean activar) { ui.post(() -> { if (activar) encenderRed(); else apagarRed(); }); }
 
@@ -353,6 +424,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
     @Override
     protected void onDestroy() {
         apagarRed();
+        if (receptorBt != null) { try { unregisterReceiver(receptorBt); } catch (Exception ignored) { } receptorBt = null; }
         if (actualizador != null) actualizador.cerrar();
         if (servidorBT != null) servidorBT.detener();
         if (servidor != null) servidor.detener();

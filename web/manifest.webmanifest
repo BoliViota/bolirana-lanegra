@@ -1,11 +1,11 @@
 {
  "name": "Bolirana LaNegra",
  "short_name": "Bolirana",
- "start_url": "./",
+ "start_url": "./panel/",
  "scope": "./",
  "display": "standalone",
- "background_color": "#07070D",
- "theme_color": "#07070D",
+ "background_color": "#140A04",
+ "theme_color": "#140A04",
  "orientation": "any",
  "icons": [
   {

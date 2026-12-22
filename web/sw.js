@@ -29,7 +29,49 @@ self.addEventListener('fetch', (e) => {
   const p = decodeURIComponent(u.pathname);
   if (p.startsWith(RAIZ + '/api/')) e.respondWith(api(e.request, u, p.slice(RAIZ.length + 5)).catch((er) => json({ ok: false, error: String(er) }, 500)));
   else if (p.startsWith(RAIZ + '/media/')) e.respondWith(medio(p.slice(RAIZ.length + 7), e.request.headers.get('range')));
+  else if (e.request.method === 'GET' && !e.request.headers.get('range') && !/\.(mp4|webm|apk)$/.test(p)) e.respondWith(archivoApp(e, p));
 });
+
+// ------------------------------------------------------------------ la app guardada en el aparato
+// Abre al instante desde el propio celular (también sin internet). La versión nueva se baja completa aparte y
+// solo entonces reemplaza a la anterior: nunca quedan mezclados archivos de dos versiones.
+const APP = 'bolirana-app-';
+const BASICOS = ['', 'panel/', 'juego/', 'manifest.webmanifest', 'panel/panel.css', 'panel/panel.js', 'comun/base.js', 'comun/logica.js', 'comun/qrcode.js', 'comun/recorte.js', 'juego/juego.css', 'juego/juego.js', 'juego/sonido.js', 'img/favicon.png', 'img/logo-rana-96.png', 'img/fondo-taberna.jpg', 'fuentes/barlow-700i.woff2', 'fuentes/barlow-800i.woff2', 'fuentes/bungee-400.woff2', 'fuentes/chakra-600.woff2', 'fuentes/chakra-700.woff2', 'fuentes/doto-900.woff2', 'fuentes/fuentes.css', 'fuentes/inter-400.woff2', 'fuentes/inter-500.woff2', 'fuentes/inter-600.woff2', 'fuentes/inter-700.woff2', 'fuentes/inter-800.woff2', 'img/ranas/mini/1.jpg', 'img/ranas/mini/2.jpg', 'img/ranas/mini/3.jpg', 'img/ranas/mini/4.jpg', 'img/ranas/mini/5.jpg', 'img/ranas/mini/6.jpg', 'img/ranas/mini/7.jpg', 'img/ranas/mini/8.jpg', 'img/ranas/mini/9.jpg', 'img/ranas/mini/10.jpg', 'img/ranas/mini/11.jpg', 'img/ranas/mini/12.jpg', 'img/ranas/mini/13.jpg', 'img/ranas/mini/14.jpg', 'img/ranas/mini/15.jpg', 'img/ranas/mini/16.jpg', 'img/ranas/mini/17.jpg', 'img/ranas/mini/18.jpg', 'img/ranas/mini/19.jpg'];
+let vigente = null;   // { cache, marca }
+async function appVigente() { if (!vigente) vigente = await leer('app', null) || { cache: '', marca: '' }; return vigente; }
+async function archivoApp(e, p) {
+  const v = await appVigente();
+  if (!v.cache) return fetch(e.request);
+  const c = await caches.open(v.cache), clave = p.replace(/index\.html$/, '');
+  const g = await c.match(clave);
+  if (g) return g;
+  const r = await fetch(e.request);
+  if (r.ok && r.status === 200 && !r.redirected) { const copia = r.clone(); e.waitUntil(c.put(clave, copia).catch(() => { })); }
+  return r;
+}
+const marcaDe = (r) => r.headers.get('etag') || r.headers.get('last-modified') || '';
+let revisando = null;
+function revisarVersion() { return revisando || (revisando = revisarYa().catch(() => { }).then(() => { revisando = null; })); }
+async function revisarYa() {
+  const v = await appVigente();
+  const cab = await fetch(RAIZ + '/panel/panel.js', { method: 'HEAD', cache: 'no-store' });
+  const marca = cab.ok ? marcaDe(cab) : '';
+  if (!marca || marca === v.marca) return;
+  const nombre = APP + Date.now(), c = await caches.open(nombre);
+  try {
+    await Promise.all(BASICOS.map(async (x) => {
+      const r = await fetch(RAIZ + '/' + x, { cache: 'reload' });
+      if (!r.ok) throw new Error(x);
+      await c.put(RAIZ + '/' + x, r);
+    }));
+  } catch (er) { await caches.delete(nombre); throw er; }
+  const habia = !!v.cache;
+  vigente = { cache: nombre, marca };
+  await guardar('app', vigente);
+  for (const k of await caches.keys()) if (k.startsWith(APP) && k !== nombre) await caches.delete(k);
+  if (habia) for (const cl of await self.clients.matchAll({ type: 'window' })) cl.postMessage({ tipo: 'version' });
+}
+self.addEventListener('message', (e) => { if (e.data && e.data.tipo === 'revisar') e.waitUntil(revisarVersion()); });
 
 // ------------------------------------------------------------------ almacenamiento
 let cache = null;

@@ -52,6 +52,11 @@ public class ControlActivity extends Activity {
     private static final int REQ_ARCHIVO = 10;
     private static final int REQ_PERMISOS = 11;
     private static final int REQ_GUARDAR = 12;
+    private static final int REQ_BUSCAR = 13;
+    private android.content.BroadcastReceiver receptorBusqueda;
+    private final java.util.LinkedHashMap<String, String> hallados = new java.util.LinkedHashMap<>();
+    private final Object candadoBt = new Object();
+    private final Runnable finBusqueda = () -> terminarBusqueda(true);
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService hilos = Executors.newFixedThreadPool(4);
@@ -144,8 +149,9 @@ public class ControlActivity extends Activity {
                 cerrarBt();
                 if ("bt".equals(t)) {
                     ServidorBT.Cliente c = new ServidorBT.Cliente(d);
-                    String[] resp = c.pedir("GET", "/api/ping", null, null);
-                    if (!new String(Base64.decode(resp[2], Base64.NO_WRAP), "UTF-8").contains("bolirana-lanegra")) throw new Exception("Ese aparato no es una Bolirana LaNegra");
+                    String[] resp;
+                    try { resp = c.pedir("GET", "/api/ping", null, null); } catch (Exception e) { c.cerrar(); throw e; }
+                    if (!new String(Base64.decode(resp[2], Base64.NO_WRAP), "UTF-8").contains("bolirana-lanegra")) { c.cerrar(); throw new Exception("Ese aparato no es una Bolirana LaNegra"); }
                     bt = c;
                 } else {
                     if (!Red.esMaquina(d, 2500)) throw new Exception("No se encontró la máquina en " + d);
@@ -158,6 +164,98 @@ public class ControlActivity extends Activity {
             }
             evento("conexion", r);
         });
+    }
+
+    /**
+     * Reconecta una sola vez. Lo que se puede repetir sin daño (leer, guardar ajustes o archivos) se reenvía;
+     * una orden de juego no, porque si alcanzó a llegar se aplicaría dos veces.
+     */
+    private String[] reintentarBt(ServidorBT.Cliente fallo, String metodo, String ruta, String b64, String tipoCont) {
+        synchronized (candadoBt) {
+            try {
+                if (!"bt".equals(tipo) || destino.isEmpty()) return null;
+                ServidorBT.Cliente c = bt;
+                if (c == null || c == fallo) {   // si otra petición ya reconectó, se usa esa conexión
+                    cerrarBt();
+                    c = new ServidorBT.Cliente(destino);
+                    bt = c;
+                }
+                boolean repetible = "GET".equals(metodo) || ruta.startsWith("/api/config") || ruta.startsWith("/api/subir") || ruta.startsWith("/api/borrar");
+                if (!repetible) return null;
+                byte[] cuerpo = b64 == null || b64.isEmpty() ? null : Base64.decode(b64, Base64.NO_WRAP);
+                return c.pedir(metodo, ruta, cuerpo, tipoCont);
+            } catch (Exception e2) {
+                cerrarBt(); tipo = ""; evento("perdida", new JSONObject());
+                return null;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ buscar la máquina por Bluetooth (aunque no esté emparejada)
+    @SuppressLint("MissingPermission")
+    private void buscarBluetooth() {
+        JSONObject r = new JSONObject();
+        try {
+            BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+            if (ad == null) { r.put("error", "Este celular no tiene Bluetooth"); evento("btBusqueda", r); return; }
+            List<String> faltan = new ArrayList<>();
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) faltan.add(Manifest.permission.BLUETOOTH_SCAN);
+                if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) faltan.add(Manifest.permission.BLUETOOTH_CONNECT);
+            } else if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                faltan.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            }
+            if (!faltan.isEmpty()) { requestPermissions(faltan.toArray(new String[0]), REQ_BUSCAR); return; }
+            if (!ad.isEnabled()) {
+                try { startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); } catch (Exception ignored) { }
+                r.put("error", "Enciende el Bluetooth y vuelve a buscar"); evento("btBusqueda", r); return;
+            }
+            terminarBusqueda(false);
+            hallados.clear();
+            receptorBusqueda = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(android.content.Context c, Intent i) {
+                    if (BluetoothDevice.ACTION_FOUND.equals(i.getAction())) {
+                        BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                        String n = i.getStringExtra(BluetoothDevice.EXTRA_NAME);
+                        try { if (n == null && d != null) n = d.getName(); } catch (Exception ignored) { }
+                        if (d != null && n != null && !n.trim().isEmpty()) { hallados.put(d.getAddress(), n); avisarBusqueda(true); }
+                    } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(i.getAction())) {
+                        terminarBusqueda(true);
+                    }
+                }
+            };
+            android.content.IntentFilter f = new android.content.IntentFilter(BluetoothDevice.ACTION_FOUND);
+            f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+            registerReceiver(receptorBusqueda, f);
+            ad.cancelDiscovery();
+            if (!ad.startDiscovery()) { terminarBusqueda(false); r.put("error", "No se pudo buscar. Revisa que la ubicación del celular esté encendida"); evento("btBusqueda", r); return; }
+            avisarBusqueda(true);
+            ui.postDelayed(finBusqueda, 15000);
+        } catch (Exception e) {
+            try { r.put("error", "No se pudo buscar por Bluetooth"); } catch (Exception ignored) { }
+            evento("btBusqueda", r);
+        }
+    }
+
+    private void avisarBusqueda(boolean buscando) {
+        try {
+            JSONObject r = new JSONObject();
+            JSONArray a = new JSONArray();
+            for (java.util.Map.Entry<String, String> e : hallados.entrySet()) { JSONObject o = new JSONObject(); o.put("mac", e.getKey()); o.put("nombre", e.getValue()); a.put(o); }
+            r.put("lista", a); r.put("buscando", buscando);
+            evento("btBusqueda", r);
+        } catch (Exception ignored) { }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void terminarBusqueda(boolean avisar) {
+        ui.removeCallbacks(finBusqueda);
+        if (receptorBusqueda == null) return;
+        try { unregisterReceiver(receptorBusqueda); } catch (Exception ignored) { }
+        receptorBusqueda = null;
+        try { BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter(); if (ad != null) ad.cancelDiscovery(); } catch (Exception ignored) { }
+        if (avisar) avisarBusqueda(false);
     }
 
     private void cerrarBt() {
@@ -240,14 +338,20 @@ public class ControlActivity extends Activity {
     private void pedir(String id, String metodo, String ruta, String b64, String tipoCont) {
         hilos.execute(() -> {
             String[] r;
+            final ServidorBT.Cliente cli = bt;
             try {
                 byte[] cuerpo = b64 == null || b64.isEmpty() ? null : Base64.decode(b64, Base64.NO_WRAP);
-                if ("bt".equals(tipo) && bt != null) r = bt.pedir(metodo, ruta, cuerpo, tipoCont);
+                if ("bt".equals(tipo)) {
+                    if (cli == null) throw new Exception("sin conexión");
+                    r = cli.pedir(metodo, ruta, cuerpo, tipoCont);
+                }
                 else if ("wifi".equals(tipo) || "demo".equals(tipo)) r = pedirHttp(metodo, ruta, cuerpo, tipoCont);
                 else r = new String[]{"503", "", ""};
             } catch (Exception e) {
-                r = new String[]{"599", "", ""};
-                if ("bt".equals(tipo)) { cerrarBt(); tipo = ""; evento("perdida", new JSONObject()); }
+                r = null;
+                // Si el Bluetooth se cortó un momento, se reconecta solo una vez antes de avisar
+                if ("bt".equals(tipo)) r = reintentarBt(cli, metodo, ruta, b64, tipoCont);
+                if (r == null) r = new String[]{"599", "", ""};
             }
             String js = "window.__nativoRespuesta(" + JSONObject.quote(id) + "," + r[0] + "," + JSONObject.quote(r[1]) + "," + JSONObject.quote(r[2]) + ")";
             ui.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
@@ -328,7 +432,9 @@ public class ControlActivity extends Activity {
             return a.toString();
         }
 
-        @JavascriptInterface public void conectar(String t, String d) { ControlActivity.this.conectar(t, d); }
+        @JavascriptInterface public void conectar(String t, String d) { ui.post(() -> terminarBusqueda(false)); ControlActivity.this.conectar(t, d); }
+
+        @JavascriptInterface public void buscarBluetooth() { ui.post(ControlActivity.this::buscarBluetooth); }
 
         /** Modo demostración: arranca una bolirana simulada dentro del celular y se conecta a ella */
         @JavascriptInterface public void demoIniciar() { ui.post(ControlActivity.this::demoIniciar); }
@@ -360,7 +466,7 @@ public class ControlActivity extends Activity {
                     startActivityForResult(i, REQ_GUARDAR);
                 } catch (Exception e) {
                     porGuardar = null;
-                    web.evaluateJavascript("window.__archivoGuardado&&__archivoGuardado(false)", null);
+                    if (web != null) web.evaluateJavascript("window.__archivoGuardado&&__archivoGuardado(false)", null);
                 }
             });
         }
@@ -478,13 +584,17 @@ public class ControlActivity extends Activity {
                 } catch (Exception ignored) { }
             }
             porGuardar = null;
-            web.evaluateJavascript("window.__archivoGuardado&&__archivoGuardado(" + ok + ")", null);
+            if (web != null) web.evaluateJavascript("window.__archivoGuardado&&__archivoGuardado(" + ok + ")", null);
             return;
         }
         if (req != REQ_ARCHIVO || callbackArchivo == null) return;
         Uri[] r = null;
         if (res == RESULT_OK) {
-            if (data != null && data.getData() != null) r = new Uri[]{data.getData()};
+            if (data != null && data.getData() != null) {
+                r = new Uri[]{data.getData()};
+                // Se eligió de la galería: se borra el espacio que se había apartado para la cámara
+                if (uriCamara != null && !uriCamara.equals(data.getData())) try { getContentResolver().delete(uriCamara, null, null); } catch (Exception ignored) { }
+            }
             else if (uriCamara != null) r = new Uri[]{uriCamara};
         } else if (uriCamara != null) {
             try { getContentResolver().delete(uriCamara, null, null); } catch (Exception ignored) { }
@@ -495,11 +605,23 @@ public class ControlActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("window.PANEL&&PANEL.atras()", r -> { if (!"true".equals(r)) super.onBackPressed(); });
     }
 
     @Override
+    public void onRequestPermissionsResult(int req, String[] permisos, int[] resultados) {
+        super.onRequestPermissionsResult(req, permisos, resultados);
+        if (req != REQ_BUSCAR) return;
+        boolean todos = resultados.length > 0;
+        for (int x : resultados) if (x != PackageManager.PERMISSION_GRANTED) todos = false;
+        if (todos) buscarBluetooth();
+        else { try { JSONObject r = new JSONObject(); r.put("error", "Sin permiso de Bluetooth no se puede buscar la máquina"); evento("btBusqueda", r); } catch (Exception ignored) { } }
+    }
+
+    @Override
     protected void onDestroy() {
+        terminarBusqueda(false);
         if (aviso != null) aviso.cerrar();
         demoDetener();
         liberar();

@@ -33,6 +33,7 @@
   let conexion = { tipo: N ? '' : 'wifi', nombre: '' };
   let vistaConexion = N ? 'wifi' : null;
   let encontradas = [];
+  let btBusca = { buscando: false, lista: [], error: '' };
   let seleccion = null;             // ids que juegan la próxima partida
   let actuCel = { fase: '' };       // actualización de la app del celular
   let infoMaq = null;               // versión de la máquina
@@ -67,7 +68,7 @@
     recargar();
   }
   async function recargar() { try { cfg = await api.config(); cargada = true; migrarClaveVoz(); aplicarTema(); pintar(); } catch (e) { } }
-  function aplicarTema() { const t = ['tv', 'neon', 'taberna'].indexOf(cfg.ajustes.tema) >= 0 ? cfg.ajustes.tema : 'taberna'; ['tv', 'neon', 'taberna'].forEach((x) => document.body.classList.toggle('tema-' + x, x === t)); const mc = document.querySelector('meta[name=theme-color]:last-of-type'); if (mc) mc.content = t === 'taberna' ? '#140A04' : '#07070D'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
+  function aplicarTema() { const t = ['tv', 'neon', 'taberna'].indexOf(cfg.ajustes.tema) >= 0 ? cfg.ajustes.tema : 'taberna'; try { localStorage.setItem('blTema', t); } catch (e) { } ['tv', 'neon', 'taberna'].forEach((x) => document.body.classList.toggle('tema-' + x, x === t)); const mc = document.querySelector('meta[name=theme-color]:last-of-type'); if (mc) mc.content = t === 'taberna' ? '#140A04' : '#07070D'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
   function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
   // Fotos ya traídas de la máquina: se pintan de una vez con su dirección guardada (sin quedar en blanco ni "saltar" al repintar)
   const fotosListas = {};
@@ -155,6 +156,10 @@
   try { localStorage.removeItem('blModoNube'); localStorage.removeItem('blNube'); localStorage.removeItem('blNubeEstado'); } catch (e) { }
   /** Demostración: en la web (pantalla del juego en este navegador) o en la app (bolirana simulada dentro del celular) */
   function enDemo() { return B.WEB ? modoDemo() : !!(N && conexion && conexion.tipo === 'demo' && conectado); }
+  /** Los campos de valores separados por coma crecen a lo alto: nunca se corta un número */
+  function altoListas() { document.querySelectorAll('.lista-ta').forEach((t) => { if (!t.offsetParent) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }); }
+  document.addEventListener('input', (e) => { if (e.target.classList && e.target.classList.contains('lista-ta')) altoListas(); });
+  document.addEventListener('toggle', () => altoListas(), true);
   function pintar() {
     const m = $('main');
     const webSinMaquina = B.WEB && !modoDemo();
@@ -165,7 +170,8 @@
     if (vista !== ultimaVista || !m.firstChild) m.innerHTML = html;
     else { const t = document.createElement('template'); t.innerHTML = html; parchar(m, t.content); }
     ultimoHtml = html; ultimaVista = vista;
-    cargarImgs();
+    cargarImgs(); altoListas();
+    if ($('vtCuenta')) elCuenta();
   }
   function parchar(viejo, nuevo) {
     const a = Array.from(viejo.childNodes), b = Array.from(nuevo.childNodes);
@@ -198,9 +204,15 @@
         <div class="fila"><input type="text" id="ipManual" inputmode="decimal" placeholder="IP, ej. 192.168.1.50" style="flex:1;border:0;background:none" value="${esc(localStorage.getItem('ip') || '')}"><button class="ic" data-a="ipManual" aria-label="Conectar">${IC.play}</button></div>`;
     } else if (v === 'bt') {
       let lista = []; try { lista = JSON.parse(N.listarBluetooth() || '[]'); } catch (e) { }
-      h += `
-        ${lista.length ? lista.map((d) => `<div class="fila"><span class="t">${esc(d.nombre || 'Sin nombre')}<small>${esc(d.mac)}</small></span><button class="ic on" data-a="conectar" data-t="bt" data-d="${esc(d.mac)}" aria-label="Conectar">${IC.play}</button></div>`).join('') : '<div class="card ayuda">No hay aparatos emparejados.</div>'}
-        <button class="btn2" data-a="ajBt">Abrir ajustes de Bluetooth</button><button class="btn2" data-a="vc" data-v="bt">Actualizar lista</button>`;
+      // La bolirana primero: por nombre, y las que se encontraron cerca y no estaban emparejadas
+      const esBol = (x) => /bolirana|lanegra/i.test(x.nombre || '');
+      const macs = new Set(lista.map((x) => x.mac));
+      const cerca = (btBusca.lista || []).filter((x) => !macs.has(x.mac));
+      const todos = lista.map((x) => Object.assign({ par: true }, x)).concat(cerca).sort((a, b) => esBol(b) - esBol(a));
+      const fila = (d) => `<div class="fila${esBol(d) ? ' on' : ''}"><span class="t">${esc(d.nombre || 'Sin nombre')}<small>${d.par ? 'Emparejado' : 'Cerca'}${esBol(d) ? ' · Bolirana' : ''}</small></span><button class="ic on" data-a="conectar" data-t="bt" data-d="${esc(d.mac)}" aria-label="Conectar">${IC.play}</button></div>`;
+      h += `${todos.map(fila).join('')}
+        <button class="btn" data-a="buscarBt"${btBusca.buscando ? ' disabled' : ''}>${btBusca.buscando ? 'Buscando la máquina…' : 'Buscar la máquina'}</button>
+        <button class="btn2" data-a="ajBt">Ajustes de Bluetooth</button>`;
     } else {
       h += `<button class="btn" data-a="buscar">Buscar la máquina</button>
         ${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}`;
@@ -211,6 +223,12 @@
   window.__nativoEvento = function (tipo, json) {
     let d = {}; try { d = JSON.parse(json || '{}'); } catch (e) { }
     if (tipo === 'wifi') { encontradas = d.ips || []; if (!encontradas.length) toast('No se encontró la máquina en esta red'); pintar(); }
+    if (tipo === 'btBusqueda') {
+      btBusca = { buscando: !!d.buscando, lista: d.lista || btBusca.lista, error: d.error || '' };
+      if (d.error) toast(d.error, 3500);
+      else if (!d.buscando && !btBusca.lista.length) toast('No apareció la máquina. En la máquina: Menú del operador → Bluetooth para el celular', 5000);
+      pintar();
+    }
     if (tipo === 'conexion') {
       if (d.ok) { conectado = true; conexion = { tipo: d.tipo, nombre: d.nombre }; if (d.tipo === 'wifi') localStorage.setItem('ip', d.nombre); if (d.tipo === 'demo') { tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); } toast(d.tipo === 'demo' ? 'Modo demostración: bolirana simulada en este celular' : 'Conectado por ' + (d.tipo === 'bt' ? 'Bluetooth' : 'WiFi')); recargar(); }
       else { conectado = false; toast(d.error || 'No se pudo conectar', 3500); pintar(); }
@@ -237,13 +255,13 @@
   function seccionConexion() {
     if (N && enDemo()) return `<div class="card conecta on"><span class="lb2">Modo demostración</span><span class="t">Una bolirana simulada corre dentro de este celular: su pantalla se ve arriba. Para tirar bolas usa el <b style="color:var(--tx)">tablero de prueba</b> de la pestaña Juego.</span><button class="btn2" data-a="demoPantalla">Pantalla del juego: grande o pequeña</button><button class="btn" data-a="desconectar">Salir y conectar una bolirana de verdad</button></div>`;
     if (N) return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">${conectado ? 'Conectado por ' + (conexion.tipo === 'bt' ? 'Bluetooth' : 'WiFi') + (conexion.nombre ? ' · ' + esc(conexion.nombre) : '') : 'Sin conexión'}</span><button class="btn2" data-a="desconectar">Cambiar de máquina o de conexión</button></div>`;
-    if (B.WEB) return `<div class="card conecta on"><span class="lb2">Modo demostración</span><span class="t">Estás probando sin máquina: este control maneja una pantalla abierta en este mismo navegador. Para manejar la bolirana de verdad, conecta el celular a la máquina.</span><button class="btn" data-a="salirDemo">Conectar el celular a la bolirana</button></div>`;
+    if (B.WEB) return `<div class="card conecta on"><span class="lb2">Modo demostración</span><button class="btn" data-a="salirDemo">Conectar a la bolirana</button></div>`;
     return `<div class="card conecta"><span class="lb2">Conexión</span><span class="t">Conectado a la bolirana en <b>${esc(location.host)}</b></span><button class="btn2" data-a="conectarMaquina">Cómo dejarlo como app en el celular</button></div>`;
   }
   function vConectarWeb() {
     const ip = ipGuardada();
     const icQR = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17.5 21H21v-3.5"/></svg>';
-    return `<div class="cw"><div class="cw-cab"><img src="${B.RAIZ}/img/logo-rana-512.png" alt="" class="cw-logo"><div><h1>Control de la bolirana</h1>
+    return `<div class="cw"><div class="cw-cab"><img src="${B.RAIZ}/img/logo-rana-96.png" alt="" class="cw-logo"><div><h1>Control de la bolirana</h1>
 </div></div>
       ${ip ? `<button class="btn" data-a="abrirMaquina" data-ip="${esc(ip)}">Abrir el control · ${esc(ip)}</button>` : ''}
       <div class="card conecta"><span class="lb2">${ip ? 'Otra bolirana' : 'Conectar'}</span>
@@ -337,9 +355,9 @@
     const jugando = (st.pantalla === 'partida' && st.fase === 'jugando' && !st.capa) || (st.pantalla === 'desafio' && !st.capa);
     const huecos = cfg.tablero.slice().sort((a, b) => b.valor - a.valor);
     return `<div class="card demo-tab"><span class="lb2">Tablero de prueba · demostración</span>
-      ${jugando ? `<div class="demo-huecos">${huecos.map((h) => `<button class="btn2" data-a="bolaDemo" data-id="${esc(h.id)}">${esc(h.nombre)}<small>${fmt(h.valor)}</small></button>`).join('')}</div>
-      <button class="btn2" data-a="botonDemo" data-v="FIN">Bola perdida (cayó sin atinar)</button>` : '<span class="t">Los huecos aparecen cuando haya una partida en juego.</span>'}
-      <div class="demo-bt"><button class="btn2" data-a="botonDemo" data-v="A">Botón CAMBIAR</button><button class="btn" data-a="botonDemo" data-v="B">Botón ACEPTAR</button></div></div>`;
+      ${jugando ? `<div class="demo-huecos">${huecos.map((h) => `<button class="btn2" data-a="bolaDemo" data-id="${esc(h.id)}">${esc(h.nombre)}<small>${h.tipo === 'ruleta' ? 'Ruleta' : fmt(h.valor)}</small></button>`).join('')}</div>
+      <button class="btn2" data-a="botonDemo" data-v="FIN">Bola perdida</button>` : '<span class="t">Los huecos aparecen cuando haya una partida en juego.</span>'}
+      <div class="demo-bt"><button class="btn2" data-a="botonDemo" data-v="A">Cambiar</button><button class="btn" data-a="botonDemo" data-v="B">Aceptar</button></div></div>`;
   }
   function vJuego() {
     return avisoInstalar() + vJuego1();
@@ -365,7 +383,7 @@
     const act = st.comps[st.actual] || {}, t = st.turno || { bolas: 0, puntos: 0 }, lz = st.lanzador || {};
     return `<h2>En juego · ronda ${st.ronda}${st.loteria ? ' · lotería ' + st.loteria.numero : ''}</h2>
       <div class="card on lanza"><span class="av" style="width:60px;height:60px">${lz.id ? img(lz) : ''}</span><span><span class="ayuda" style="margin:0">Lanzando</span><br><b style="font-size:22px">${esc(act.nombre)}</b><br><span class="ayuda" style="margin:0">Turno +${fmt(t.puntos)} · bolas ${t.bolas}/${st.bolasPorTurno}</span></span><span class="num grande">${fmt(act.puntos)}</span></div>
-      ${st.comps.map((c, i) => `<div class="fila"><span class="t">${c.puesto ? c.puesto + '° ' : ''}${esc(c.nombre)}${c.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="-1" aria-label="Restar">−</button><b class="num" style="min-width:64px;text-align:right;font-size:20px">${fmt(c.puntos)}</b><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="1" aria-label="Sumar">+</button></div>`).join('')}
+      ${st.comps.map((c, i) => `<div class="fila junta"><span class="t">${c.puesto ? c.puesto + '° ' : ''}${esc(c.nombre)}${c.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="-1" aria-label="Restar">−</button><b class="num" style="min-width:64px;text-align:right;font-size:20px">${fmt(c.puntos)}</b><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="1" aria-label="Sumar">+</button></div>`).join('')}
       <div class="grid3" style="margin:8px 0 12px">
         <button class="acc" data-a="c" data-c="finTurno">${IC.skip}Fin de turno</button>
         <button class="acc" data-a="c" data-c="deshacer">${IC.undo}Deshacer</button>
@@ -455,9 +473,9 @@
   }
   function vNueva() {
     const aj = cfg.ajustes;
-    const avisoWeb = B.WEB && !pantallaAbierta() ? `<div class="card on conecta"><span class="lb2">¿Dónde vas a jugar?</span><span class="t"><b style="color:var(--tx)">En la bolirana:</b> conecta este celular a la máquina para manejarla.</span><button class="btn" data-a="salirDemo">Conectar el celular a la bolirana</button><span class="t" style="margin-top:6px"><b style="color:var(--tx)">En un televisor o computador:</b> abre la pantalla del juego en este mismo navegador. Al tocar Start se abre sola.</span><button class="btn2" data-a="abrirJuego">Abrir la pantalla del juego aquí</button></div>` : '';
+    const avisoWeb = B.WEB && !pantallaAbierta() ? `<div class="card on conecta"><span class="lb2">¿Dónde vas a jugar?</span><button class="btn" data-a="salirDemo">En la bolirana</button><button class="btn2" data-a="abrirJuego">En esta pantalla</button></div>` : '';
     if (!seleccion) seleccion = cfg.jugadores.slice(0, aj.nJugadores).map((j) => j.id);
-    const paso = (k, v, lb) => `<div class="fila"><span class="t">${lb}</span><span class="paso"><button class="ic" data-a="paso" data-k="${k}" data-s="-1" aria-label="Menos">−</button><b>${esc(v)}</b><button class="ic" data-a="paso" data-k="${k}" data-s="1" aria-label="Más">+</button></span></div>`;
+    const paso = (k, v, lb) => `<div class="fila junta"><span class="t">${lb}</span><span class="paso"><button class="ic" data-a="paso" data-k="${k}" data-s="-1" aria-label="Menos">−</button><b>${esc(v)}</b><button class="ic" data-a="paso" data-k="${k}" data-s="1" aria-label="Más">+</button></span></div>`;
     const selk = (k, lb, ops) => `<div class="fila"><span class="t">${lb}</span><select data-a="sel" data-k="${k}">${ops.map((o) => `<option value="${o[0]}"${String(aj[k]) === String(o[0]) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
     const tog = (k, lb) => `<div class="fila"><span class="t">${lb}</span>${sw(aj[k], 'tog', `data-k="${k}"`)}</div>`;
     return `<h1>Nueva partida</h1>${avisoWeb}
@@ -581,11 +599,11 @@
     if (!r.ok) {
       let d = {}; try { d = await r.json(); } catch (e) { }
       const st = (d.detail && (d.detail.status || d.detail.code)) || '', msg = (d.detail && d.detail.message) || '';
-      if (r.status === 401 || /invalid_api_key|unauthorized/i.test(st)) throw new Error('Clave no válida');
+      if (/missing_permissions/i.test(st)) throw new Error('La clave no tiene permisos completos');
       if (/quota|credit/i.test(st + msg)) throw new Error('Sin caracteres este mes');
+      if (r.status === 401 || /invalid_api_key|unauthorized/i.test(st)) throw Object.assign(new Error('Clave no válida'), { rechazada: true });
       if (/library voices|upgrade your subscription|paid plan/i.test(msg)) throw new Error('Esa voz no se puede usar con la cuenta gratis. Escoge otra.');
       if (/voice_limit|maximum amount of custom voices|voice slots/i.test(st + msg)) throw new Error('Ya tienes el máximo de voces creadas. Borra una en elevenlabs.io.');
-      if (/missing_permissions/i.test(st)) throw new Error('La clave no tiene permisos completos');
       throw Object.assign(new Error(msg || ('ElevenLabs respondió con un error (' + r.status + ').')), { codigo: r.status });
     }
     return op.binario ? r.blob() : r.json();
@@ -602,26 +620,28 @@
     }
     return elPedir(ruta, { metodo: 'POST', binario: true, json: { text: texto, model_id: 'eleven_multilingual_v2', voice_settings: ajustes } });
   }
+  let elQuedan = null, elLeido = 0, elRechazada = false;
+  /** Caracteres que quedan este mes: se leen solos al ver la sección (máximo una vez por minuto) */
   function elCuenta() {
+    if (!elClave() || Date.now() - elLeido < 60000) return;
+    elLeido = Date.now();
     elPedir('/user/subscription').then((d) => {
-      const el = $('vtCuenta'); if (!el || !d) return;
-      const q = Math.max(0, (d.character_limit || 0) - (d.character_count || 0));
-      el.textContent = q.toLocaleString('es-CO') + ' caracteres disponibles este mes';
-    }).catch(() => { });
+      elQuedan = Math.max(0, (d.character_limit || 0) - (d.character_count || 0));
+      const el = $('vtCuenta'); if (el) el.textContent = elQuedan.toLocaleString('es-CO');
+    }).catch((e) => { if (e.rechazada) { elRechazada = true; pintar(); } else { elLeido = Date.now() - 50000; const el = $('vtCuenta'); if (el && elQuedan == null) el.textContent = 'Sin internet'; } });
   }
   function elConectar(volver) {
     abrirModal(`<h3>Voz natural</h3>
-      <input type="password" id="elClave" class="pt-campo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave" value="${esc(elClave())}">
-      <div id="vtEstado" class="vt-estado" aria-live="polite"><span id="vtCuenta"></span></div>
+      <input type="password" id="elClave" class="pt-campo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave">
+      <div id="vtEstado" class="vt-estado" aria-live="polite"></div>
       <button class="btn" id="elOk">Guardar</button><button class="btn2" id="elNo">Volver</button>`);
-    if (elClave()) elCuenta();
     $('elNo').onclick = volver;
     $('elOk').onclick = async () => {
       const k = $('elClave').value.trim();
-      if (!k) { Object.assign(cfg.ajustes, { vozClave: '', vozId: '', vozNombre: '' }); guardar(true); toast('Voz natural desactivada'); volver(); return; }
+      if (!k) { $('elClave').focus(); return; }
       const est = $('vtEstado'); $('elOk').disabled = true; est.innerHTML = '<span>Comprobando…</span>';
       const ant = elClave(); cfg.ajustes.vozClave = k;
-      try { await elPedir('/voices'); guardar(true); toast('Voz natural activada'); elElegirVoz(volver); }
+      try { await elPedir('/voices'); elRechazada = false; elLeido = 0; guardar(true); toast('Voz natural activada'); elElegirVoz(volver); }
       catch (e) { cfg.ajustes.vozClave = ant; if ($('vtEstado')) { est.innerHTML = '<span class="vt-error">' + esc(e.message) + '</span>'; $('elOk').disabled = false; } }
     };
     setTimeout(() => { try { $('elClave').focus(); } catch (e) { } }, 60);
@@ -706,7 +726,7 @@
       const est = $('vtEstado'), bt = $('vtGenerar'); bt.disabled = true;
       try {
         est.innerHTML = '<span>Generando…</span>';
-        const blob = await elGenerar(textoParaVoz(texto), tono), ext = 'mp3';
+        const blob = await elGenerar(textoParaVoz(texto), tono), ext = 'mp3'; elLeido = 0;
         if (!$('vtEstado')) return;
         vozVistaPrevia(slot, titulo, texto, tono, blob, ext);
       } catch (e) {
@@ -783,7 +803,7 @@
         ${paqs.length ? paqs.map((p) => `<div class="fila" style="border:0;padding-left:0;background:none"><button class="radio${p.id === aj.paqueteSonidos ? ' on' : ''}" data-a="usarPaq" data-id="${esc(p.id)}" aria-label="Usar ${esc(p.nombre)}"></button><span class="t">${esc(p.nombre)}<small>${nSon(p)} ${nSon(p) === 1 ? "sonido" : "sonidos"}${p.id === aj.paqueteSonidos ? ' · en uso' : ''}</small></span><button class="ic" data-a="editarPaq" data-id="${esc(p.id)}" aria-label="Editar">${IC.mic}</button></div>`).join('') : '<p class="ayuda" style="margin:0">Aún no hay paquetes. Crea uno y graba tus voces.</p>'}
         ${!act && paqs.length ? '<p class="ayuda" style="color:var(--ac)">Elige qué paquete usar.</p>' : ''}
         <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Completar con la biblioteca<small>Lo que el paquete no tenga</small></span>${sw(aj.completarConBiblioteca, 'tog', 'data-k="completarConBiblioteca"')}</div></div>` : ''}
-      <div class="grid2"><button class="btn2" data-a="nuevoPaq">+ Crear paquete</button><button class="btn2" data-a="importarPaq">${IC.file} Importar paquete</button></div>
+      <div class="grid2"><button class="btn2" data-a="nuevoPaq">+ Crear paquete</button><button class="btn2" data-a="importarPaq">${IC.file} Importar</button></div>
       <h2>General</h2>
       <div class="card"><div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Música en las celebraciones<small>${f === 'biblioteca' ? 'Los sonidos de fábrica ya traen su música' : f === 'paquete' ? 'Usa la música del paquete' : 'Música generada'}</small></span>${sw(aj.musicaCelebracion, 'tog', 'data-k="musicaCelebracion"')}</div>
       <div class="fila" style="border:0;padding-left:0;background:none"><span class="t">Anunciar el turno</span>${sw(aj.decirTurno, 'tog', 'data-k="decirTurno"')}</div>
@@ -957,27 +977,28 @@ ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y loter�
       ${selk('efectoMonona', 'La moñona…', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusMonona', 'Bonus de moñona')}
       ${tog('exactoProfesional', 'Profesional: llegar exacto')}
       ${selk('premioLoteria', 'Lotería: premio', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusLoteria', 'Bonus de lotería')}
-      ${selk('terminar', 'Normal: fin de la partida', [['todos', 'Seguir hasta definir todos los puestos'], ['primero', 'Termina cuando gana el primero']])}
+      ${selk('terminar', 'Fin de la partida normal', [['todos', 'Definir todos los puestos'], ['primero', 'Al primer ganador']])}
       ${tog('igualarRonda', 'Igualar la ronda antes de dar el ganador')}
-      <div class="fila"><span class="t">Ruleta de la rana del fondo<small>separados por coma</small></span><input type="text" value="${esc((aj.valoresFondo || []).join(','))}" data-a="lista" data-k="valoresFondo" style="width:45%"></div>
-      <div class="fila"><span class="t">Valores de la ruleta de bonus<small>separados por coma</small></span><input type="text" value="${esc(aj.valoresRuleta.join(','))}" data-a="lista" data-k="valoresRuleta" style="width:45%"></div>
-      <div class="fila"><span class="t">Valores ranas pequeñas</span><input type="text" value="${esc(aj.valoresRanitas.join(','))}" data-a="lista" data-k="valoresRanitas" style="width:45%"></div>
-      <div class="fila"><span class="t">Valores del descuento</span><input type="text" value="${esc(aj.valoresDescuento.join(','))}" data-a="lista" data-k="valoresDescuento" style="width:45%"></div>
-      <div class="fila"><span class="t">Números de lotería</span><input type="text" value="${esc(aj.loteriaValores.join(','))}" data-a="lista" data-k="loteriaValores" style="width:45%"></div>
+      <div class="fila apila"><span class="t">Ruleta de la rana del fondo<small>separados por coma</small></span><textarea class="lista-ta" rows="1" inputmode="numeric" data-a="lista" data-k="valoresFondo">${esc((aj.valoresFondo || []).join(', '))}</textarea></div>
+      <div class="fila apila"><span class="t">Valores de la ruleta de bonus<small>separados por coma</small></span><textarea class="lista-ta" rows="1" inputmode="numeric" data-a="lista" data-k="valoresRuleta">${esc(aj.valoresRuleta.join(', '))}</textarea></div>
+      <div class="fila apila"><span class="t">Valores ranas pequeñas</span><textarea class="lista-ta" rows="1" inputmode="numeric" data-a="lista" data-k="valoresRanitas">${esc(aj.valoresRanitas.join(', '))}</textarea></div>
+      <div class="fila apila"><span class="t">Valores del descuento</span><textarea class="lista-ta" rows="1" inputmode="numeric" data-a="lista" data-k="valoresDescuento">${esc(aj.valoresDescuento.join(', '))}</textarea></div>
+      <div class="fila apila"><span class="t">Números de lotería</span><textarea class="lista-ta" rows="1" inputmode="numeric" data-a="lista" data-k="loteriaValores">${esc(aj.loteriaValores.join(', '))}</textarea></div>
 ${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máquina')}
       ${vPlano()}
-      <button class="btn2" data-a="teclasFabrica">Volver a las teclas de fábrica (app original)</button>
+      <button class="btn2" data-a="teclasFabrica">Teclas de fábrica</button>
       ${selk('tablero', 'Tablero de juego', [['original', 'Original de la máquina'], ['clasico', 'Clásico de 10 huecos'], ['rana', 'Rana']])}
-      ${cfg.tablero.map((h, i) => `<div class="card" style="padding:10px"><div style="display:flex;gap:6px"><input type="text" value="${esc(h.nombre)}" data-a="hNombre" data-i="${i}" style="flex:1;min-width:0"><input type="number" value="${h.valor}" data-a="hValor" data-i="${i}" style="width:84px"></div>
-        <div style="display:flex;align-items:center;gap:6px;margin-top:8px"><select data-a="hTipo" data-i="${i}" style="flex:1 1 0;min-width:0">${B.TIPOS_HUECO.map((t) => `<option value="${t[0]}"${t[0] === h.tipo ? ' selected' : ''}>${t[1]}</option>`).join('')}</select>
-        <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:none;white-space:nowrap">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
+      ${cfg.tablero.map((h, i) => `<div class="card" style="padding:10px"><input type="text" value="${esc(h.nombre)}" data-a="hNombre" data-i="${i}" style="width:100%">
+        <div style="display:flex;align-items:center;gap:6px;margin-top:8px"><select data-a="hTipo" data-i="${i}" style="flex:1 1 0;min-width:0">${B.TIPOS_HUECO.map((t) => `<option value="${t[0]}"${t[0] === h.tipo ? ' selected' : ''}>${t[1]}</option>`).join('')}</select><input type="number" value="${h.valor}" data-a="hValor" data-i="${i}" style="width:84px;flex:none"></div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:8px">
+        <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:none;white-space:nowrap;margin-right:auto">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
         <button class="ic on" data-a="aprenderH" data-i="${i}" aria-label="Aprender tecla">${IC.play}</button><button class="ic" data-a="borrarH" data-i="${i}" aria-label="Quitar hueco">${IC.del}</button></div></div>`).join('')}
       <button class="btn2" data-a="nuevoH">+ Agregar hueco</button>
-      ${teclas('A', 'Botón CAMBIAR')}${teclas('B', 'Botón ACEPTAR')}${teclas('FIN', 'Bola perdida (cayó sin atinar: cuenta como tiro sin puntos)')}${teclas('START', 'Botón START (opcional, si la máquina tiene uno)')}
+      ${teclas('A', 'Botón CAMBIAR')}${teclas('B', 'Botón ACEPTAR')}${teclas('FIN', 'Bola perdida')}${teclas('START', 'Botón START (opcional)')}
       ${selk('modoTeclado', 'Modo teclado', [['estandar', 'Estándar'], ['combos', 'Combos de huecos']])}
 ${FIN}${sec('voznat', 'Voz natural', 'Voz por texto con ElevenLabs')}
-      <div class="fila"><span class="t">Clave<small>${aj.vozClave ? 'Guardada en la máquina' : 'Sin clave'}</small></span><button class="vt-usar" data-a="vozClave">${aj.vozClave ? 'Cambiar' : 'Poner'}</button></div>
-      ${aj.vozClave ? `<div class="fila"><span class="t">Voz<small>${esc(aj.vozNombre || 'Sin escoger')}</small></span><button class="vt-usar" data-a="vozElegir">Cambiar</button></div>` : ''}
+      ${aj.vozClave && !elRechazada ? `<div class="fila junta"><span class="t">Caracteres disponibles<small>Este mes</small></span><b class="v" id="vtCuenta">${elQuedan == null ? '…' : elQuedan.toLocaleString('es-CO')}</b></div>`
+        : `<div class="fila junta"><span class="t">Clave<small>${aj.vozClave ? 'Ya no sirve' : 'Sin clave'}</small></span><button class="vt-usar" data-a="vozClave">Poner</button></div>`}
 ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       ${vActualizaciones()}${FIN}${sec('maquina', 'Máquina', 'Publicidad, red propia y pantalla de inicio')}
       ${tog('publicidad', 'Publicidad en la pantalla de espera')}
@@ -993,11 +1014,11 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
   // tocándolo; empieza sin asignar. Se guarda en ajustes.plano = { hueco: id del grupo }.
   const PLANO_COLORES = ['#FFD23F', '#E24BD0', '#38C7F2', '#FF7A1F', '#5BD66B', '#4C8DFF', '#B27CFF', '#C9B9A6', '#FF5A5A', '#7BE39A', '#F2A65A', '#9AD0FF'];
   const PLANO_HUECOS = [
-    ['fondo', 'Rana del fondo', 195, 120, 'rana'], ['rana', 'Rana del centro', 195, 318, 'rana'],
-    ['botI', 'Botella izquierda', 70, 140, 'botella'], ['botD', 'Botella derecha', 320, 140, 'botella'],
-    ['i1', 'Izquierda · fila 1', 130, 248], ['i2', 'Izquierda · fila 2', 82, 292], ['i3', 'Izquierda · fila 3', 124, 334], ['i4', 'Izquierda · fila 4', 70, 392], ['i5', 'Izquierda · fila 5', 118, 452],
-    ['d1', 'Derecha · fila 1', 260, 248], ['d2', 'Derecha · fila 2', 308, 292], ['d3', 'Derecha · fila 3', 266, 334], ['d4', 'Derecha · fila 4', 320, 392], ['d5', 'Derecha · fila 5', 272, 452],
-    ['perdida', 'Canal de bola perdida', 195, 580, 'canal'],
+    ['fondo', 'Rana del fondo', 195, 150, 'rana'], ['rana', 'Rana del centro', 195, 330, 'ranita'],
+    ['botI', 'Botella izquierda', 74, 150, 'lata'], ['botD', 'Botella derecha', 316, 150, 'lata'],
+    ['i1', 'Izquierda · fila 1', 132, 232], ['i2', 'Izquierda · fila 2', 80, 282], ['i3', 'Izquierda · fila 3', 128, 326], ['i4', 'Izquierda · fila 4', 70, 396], ['i5', 'Izquierda · fila 5', 118, 456],
+    ['d1', 'Derecha · fila 1', 258, 232], ['d2', 'Derecha · fila 2', 310, 282], ['d3', 'Derecha · fila 3', 262, 326], ['d4', 'Derecha · fila 4', 320, 396], ['d5', 'Derecha · fila 5', 272, 456],
+    ['perdida', 'Canal de bola perdida', 195, 572, 'canal'],
   ];
   let planoSel = null;
   function planoGrupo(spot) {
@@ -1028,33 +1049,92 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     });
   }
   const aj0 = () => cfg.ajustes;
+  /** Plano realista del tablero, como la máquina: placa amarilla, huecos perforados, latas y ranas de bronce */
   function vPlano() {
-    const pieza = ([id, nombre, x, y, forma]) => {
-      const g = planoGrupo(id), on = planoSel === id, c = g ? g.color : '#8a7a66', tx = g ? planoTexto(g.h) : '?';
-      const sel = on ? `<circle cx="${x}" cy="${y}" r="${forma === 'canal' ? 0 : 30}" fill="none" stroke="#fff4e0" stroke-width="3" stroke-dasharray="5 4"/>` : '';
-      let fig = '';
-      if (forma === 'rana') fig = `<path d="M${x - 29} ${y - 18} Q${x} ${y - 42} ${x + 29} ${y - 18} L${x + 34} ${y + 22} Q${x} ${y + 38} ${x - 34} ${y + 22} Z" fill="url(#pOro)" stroke="${c}" stroke-width="3"/><ellipse cx="${x}" cy="${y}" rx="18" ry="14" fill="url(#pHoyo)"/>`;
-      else if (forma === 'botella') fig = `<rect x="${x - 20}" y="${y - 40}" width="40" height="66" rx="8" fill="url(#pOro)" stroke="${c}" stroke-width="3"/><ellipse cx="${x}" cy="${y - 40}" rx="20" ry="7" fill="#FFF1B8" stroke="${c}" stroke-width="3"/><rect x="${x - 9}" y="${y + 6}" width="18" height="20" rx="4" fill="url(#pHoyo)"/>`;
-      else if (forma === 'canal') fig = `<rect x="6" y="${y - 18}" width="378" height="36" rx="10" fill="#2b1606" stroke="${on ? '#fff4e0' : c}" stroke-width="${on ? 3 : 2}" stroke-dasharray="6 5"/>`;
-      else fig = `<circle cx="${x}" cy="${y}" r="18" fill="url(#pHoyo)" stroke="${c}" stroke-width="4"${g ? '' : ' stroke-dasharray="4 3"'}/>`;
-      const ty = forma === 'botella' ? y + 48 : forma === 'rana' ? y + 46 : forma === 'canal' ? y + 5 : y + 5;
-      const etiqueta = forma === 'canal' ? (g ? 'BOLA PERDIDA · ' + esc(g.h.nombre) : 'CANAL DE BOLA PERDIDA · ?') : tx;
-      const txt = forma === 'canal' || forma === 'hueco' || !forma ? `<text x="${x}" y="${ty}" text-anchor="middle" font-size="${forma === 'canal' ? 12 : 13}" font-weight="800" fill="${c}">${etiqueta}</text>`
-        : `<g><rect x="${x - 24}" y="${ty - 14}" width="48" height="20" rx="10" fill="#1d0f05" stroke="${c}" stroke-width="2"/><text x="${x}" y="${ty + 1}" text-anchor="middle" font-size="12" font-weight="800" fill="${c}">${tx}</text></g>`;
-      return `<g data-a="planoHueco" data-s="${id}" role="button" aria-label="${esc(nombre)}${g ? ': ' + esc(g.h.nombre) : ': sin asignar'}" style="cursor:pointer">${sel}${fig}${txt}</g>`;
-    };
+    const asig = {}, sel = planoSel;
+    PLANO_HUECOS.forEach(([id]) => { const g = planoGrupo(id); if (g) asig[id] = { txt: id === 'perdida' ? g.h.nombre : planoTexto(g.h), color: g.color }; });
+  const chip = (id, x, y) => {
+    const a = asig[id], on = sel === id;
+    const t = a ? a.txt : '?', c = a ? a.color : '#8B7A5A', w = Math.max(32, t.length * 7.6 + (a ? 30 : 18));
+    return `<g class="chip"><rect x="${x - w / 2}" y="${y - 11}" width="${w}" height="22" rx="11" fill="${a ? '#1C1208' : '#2A2014'}" stroke="${on ? '#FFF6DA' : c}" stroke-width="${on ? 2.5 : 1.6}"${a ? '' : ' stroke-dasharray="3 3"'}/>
+      ${a ? `<circle cx="${x - w / 2 + 11}" cy="${y}" r="4" fill="${c}"/>` : ''}<text x="${x + (a ? 6 : 0)}" y="${y + 4.5}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${a ? '#FFF3D6' : '#B9A57E'}">${esc(t)}</text></g>`;
+  };
+  const halo = (x, y, rx, ry) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="none" stroke="#FFF6DA" stroke-width="3" class="halo"/><ellipse cx="${x}" cy="${y}" rx="${rx + 6}" ry="${ry + 5}" fill="none" stroke="#FFD54A" stroke-opacity=".55" stroke-width="2" class="halo2"/>`;
+  const hueco = (id, x, y) => `<g data-s="${id}" aria-label="${esc(nombreSpot(id))}" class="pz" data-a="planoHueco" role="button" style="cursor:pointer">${sel === id ? halo(x, y, 21, 17) : ''}
+      <ellipse cx="${x}" cy="${y + 1.5}" rx="16.5" ry="13" fill="#7A5A10" opacity=".55"/>
+      <ellipse cx="${x}" cy="${y}" rx="15.5" ry="12.2" fill="url(#gHoyo)"/>
+      <path d="M${x - 14} ${y + 4} A15.5 12.2 0 0 0 ${x + 14} ${y + 4}" fill="none" stroke="#FFF3B0" stroke-opacity=".75" stroke-width="1.6"/>
+      ${chip(id, x, y + 27)}</g>`;
+  const lata = (id, x, y, giro) => `<g data-s="${id}" aria-label="${esc(nombreSpot(id))}" class="pz" data-a="planoHueco" role="button" style="cursor:pointer">${sel === id ? halo(x, y + 8, 34, 40) : ''}
+      <g transform="rotate(${giro} ${x} ${y + 30})">
+        <ellipse cx="${x}" cy="${y + 32}" rx="27" ry="8" fill="#6E4E0C" opacity=".5"/>
+        <path d="M${x - 24} ${y + 30} l-5 4 h58 l-5 -4 z" fill="url(#gLaton)" stroke="#5A3E08" stroke-width=".8"/>
+        <rect x="${x - 19}" y="${y - 24}" width="38" height="56" rx="5" fill="url(#gLata)" stroke="#6B4A0A" stroke-width="1"/>
+        <path d="M${x - 8} ${y + 31} v-11 a8 8 0 0 1 16 0 v11 z" fill="#1A1004"/>
+        <ellipse cx="${x}" cy="${y - 24}" rx="19" ry="6" fill="url(#gTapa)" stroke="#6B4A0A" stroke-width="1"/>
+        <ellipse cx="${x}" cy="${y - 24}" rx="14" ry="4" fill="none" stroke="#8A6512" stroke-width="1"/>
+        <rect x="${x - 4}" y="${y - 28}" width="8" height="6" rx="2" fill="#D9B24A" stroke="#7A5A10" stroke-width=".8"/>
+        <rect x="${x - 15}" y="${y - 18}" width="5" height="44" rx="2.5" fill="#FFF6CF" opacity=".45"/>
+      </g>${chip(id, x, y + 52)}</g>`;
+  const ranaFondo = (id, x, y) => `<g data-s="${id}" aria-label="${esc(nombreSpot(id))}" class="pz" data-a="planoHueco" role="button" style="cursor:pointer">${sel === id ? halo(x, y, 44, 40) : ''}
+      <ellipse cx="${x}" cy="${y + 36}" rx="40" ry="9" fill="#6E4E0C" opacity=".5"/>
+      <path d="M${x - 36} ${y + 34} C${x - 44} ${y + 6} ${x - 38} ${y - 34} ${x - 22} ${y - 40} L${x + 22} ${y - 40} C${x + 38} ${y - 34} ${x + 44} ${y + 6} ${x + 36} ${y + 34} Z" fill="url(#gLaton)" stroke="#5A3E08" stroke-width="1.2"/>
+      <circle cx="${x - 22}" cy="${y - 36}" r="9" fill="url(#gTapa)" stroke="#5A3E08"/><circle cx="${x + 22}" cy="${y - 36}" r="9" fill="url(#gTapa)" stroke="#5A3E08"/>
+      <circle cx="${x - 22}" cy="${y - 37}" r="3.2" fill="#2A1A04"/><circle cx="${x + 22}" cy="${y - 37}" r="3.2" fill="#2A1A04"/>
+      <ellipse cx="${x}" cy="${y - 6}" rx="22" ry="18" fill="#140C02" stroke="#8A6512" stroke-width="2"/>
+      <ellipse cx="${x}" cy="${y - 10}" rx="15" ry="9" fill="#3A2606" opacity=".6"/>
+      <path d="M${x - 30} ${y + 14} C${x - 30} ${y + 28} ${x - 12} ${y + 32} ${x} ${y + 32}" fill="none" stroke="#FFF1B8" stroke-opacity=".5" stroke-width="2"/>
+      ${chip(id, x, y + 54)}</g>`;
+  const ranita = (id, x, y) => `<g data-s="${id}" aria-label="${esc(nombreSpot(id))}" class="pz" data-a="planoHueco" role="button" style="cursor:pointer">${sel === id ? halo(x, y, 40, 30) : ''}
+      <ellipse cx="${x}" cy="${y + 20}" rx="36" ry="8" fill="#6E4E0C" opacity=".5"/>
+      ${[[-30, 14], [30, 14], [-24, -14], [24, -14]].map(([dx, dy]) => `<ellipse cx="${x + dx}" cy="${y + dy}" rx="10" ry="7" fill="url(#gLaton)" stroke="#5A3E08" stroke-width="1"/><circle cx="${x + dx}" cy="${y + dy}" r="2.2" fill="#5A3E08"/>`).join('')}
+      <ellipse cx="${x}" cy="${y + 2}" rx="31" ry="22" fill="url(#gLaton)" stroke="#5A3E08" stroke-width="1.2"/>
+      <ellipse cx="${x}" cy="${y}" rx="17" ry="12" fill="url(#gHoyo)" stroke="#8A6512" stroke-width="2"/>
+      <path d="M${x - 24} ${y + 10} C${x - 18} ${y + 20} ${x + 18} ${y + 20} ${x + 24} ${y + 10}" fill="none" stroke="#FFF1B8" stroke-opacity=".5" stroke-width="2"/>
+      ${chip(id, x, y + 40)}</g>`;
+  const canal = (id, x, y) => { const a = asig[id], on = sel === id, c = a ? a.color : '#8B7A5A';
+    return `<g data-s="${id}" aria-label="${esc(nombreSpot(id))}" class="pz" data-a="planoHueco" role="button" style="cursor:pointer"><rect x="14" y="${y - 16}" width="362" height="32" rx="9" fill="#1A1004" stroke="${on ? '#FFF6DA' : c}" stroke-width="${on ? 2.5 : 1.6}"${a ? '' : ' stroke-dasharray="5 4"'}/>
+      <rect x="22" y="${y - 9}" width="346" height="8" rx="4" fill="#000" opacity=".55"/>
+      <text x="${x}" y="${y + 11}" text-anchor="middle" font-size="11" font-weight="800" letter-spacing=".8" fill="${a ? '#FFF3D6' : '#B9A57E'}">BOLA PERDIDA${a ? ' · ' + esc(a.txt) : ' · ?'}</text></g>`; };
+    let piezas = '';
+    for (const [id, , x, y, f] of PLANO_HUECOS) piezas += f === 'rana' ? ranaFondo(id, x, y) : f === 'ranita' ? ranita(id, x, y) : f === 'lata' ? lata(id, x, y, id === 'botI' ? -8 : 8) : f === 'canal' ? canal(id, x, y) : hueco(id, x, y);
     const asignados = Object.keys(cfg.ajustes.plano || {}).filter((k) => planoGrupo(k)).length;
-    return `<div class="plano"><svg viewBox="0 0 390 600" role="img" aria-label="Plano de la máquina: toca un hueco para asignarle su valor">
-      <defs><linearGradient id="pTab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3E3A8"/><stop offset="1" stop-color="#C9A24A"/></linearGradient>
-      <linearGradient id="pOro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset=".5" stop-color="#D9A72E"/><stop offset="1" stop-color="#8A5F0E"/></linearGradient>
-      <radialGradient id="pHoyo"><stop offset="0" stop-color="#1a0d04"/><stop offset=".8" stop-color="#2b1606"/><stop offset="1" stop-color="#6b4a14"/></radialGradient></defs>
-      <rect x="0" y="0" width="390" height="120" rx="14" fill="#1b0e05"/>
-      <path d="M40 100 L350 100 L390 556 L0 556 Z" fill="url(#pTab)"/>
-      <rect x="184" y="166" width="22" height="118" rx="6" fill="none" stroke="#7a5418" stroke-width="3" stroke-dasharray="4 5"/>
-      ${PLANO_HUECOS.map(pieza).join('')}
+    return `<div class="plano"><svg viewBox="0 0 390 600" role="img" aria-label="Plano de la máquina">
+  <defs>
+    <linearGradient id="gPlaca" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6DC6A"/><stop offset=".55" stop-color="#EAC54A"/><stop offset="1" stop-color="#D7A92E"/></linearGradient>
+    <linearGradient id="gCentro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBE57E"/><stop offset="1" stop-color="#E2B63C"/></linearGradient>
+    <linearGradient id="gLaton" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0B0"/><stop offset=".35" stop-color="#E2B848"/><stop offset=".7" stop-color="#A97A18"/><stop offset="1" stop-color="#6E4E0C"/></linearGradient>
+    <linearGradient id="gLata" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8A6212"/><stop offset=".22" stop-color="#F7E39A"/><stop offset=".45" stop-color="#D8AE40"/><stop offset=".8" stop-color="#9C7016"/><stop offset="1" stop-color="#6E4E0C"/></linearGradient>
+    <radialGradient id="gTapa" cx=".4" cy=".35"><stop offset="0" stop-color="#FFF4C4"/><stop offset=".6" stop-color="#D9B24A"/><stop offset="1" stop-color="#8A6512"/></radialGradient>
+    <radialGradient id="gHoyo" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#000"/><stop offset=".7" stop-color="#0E0802"/><stop offset="1" stop-color="#3A2806"/></radialGradient>
+    <linearGradient id="gBrillo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="gPared" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120B06"/><stop offset="1" stop-color="#26170A"/></linearGradient>
+  </defs>
+  <!-- pared del fondo -->
+  <rect x="0" y="0" width="390" height="120" rx="14" fill="url(#gPared)"/>
+  <g fill="none" stroke="#C99A2E" stroke-opacity=".35" stroke-width="2">
+    <path d="M18 92 C40 40 70 30 96 58 S150 96 168 40"/><path d="M222 40 C240 96 294 98 300 58 S352 36 372 92"/>
+    <path d="M30 24 l14 10 l14 -10 l14 10 l14 -10"/><path d="M304 24 l14 10 l14 -10 l14 10 l14 -10"/>
+  </g>
+  <circle cx="58" cy="70" r="5" fill="#C93A2A" opacity=".6"/><circle cx="332" cy="70" r="5" fill="#C93A2A" opacity=".6"/>
+  <text x="195" y="72" text-anchor="middle" font-family="'Snell Roundhand','Brush Script MT','Segoe Script',cursive" font-style="italic" font-weight="700" font-size="40" fill="#E9B83C" opacity=".85">Colombia</text>
+  <!-- placa amarilla -->
+  <path d="M34 112 L356 112 L388 548 L2 548 Z" fill="url(#gPlaca)"/>
+  <path d="M34 112 L356 112 L388 548 L2 548 Z" fill="none" stroke="#8A6212" stroke-opacity=".5" stroke-width="1.5"/>
+  <!-- franja central -->
+  <path d="M170 196 L220 196 L226 420 L164 420 Z" fill="url(#gCentro)" stroke="#B8902C" stroke-opacity=".6"/>
+  <!-- brillos del barniz -->
+  <path d="M10 404 C90 392 140 412 200 400 S330 392 380 406 L381 414 C320 402 260 414 200 410 S80 400 9 414 Z" fill="url(#gBrillo)" opacity=".7"/>
+  <path d="M40 150 C120 142 270 146 350 152 L351 156 C270 150 120 148 39 155 Z" fill="url(#gBrillo)" opacity=".5"/>
+  <!-- escalera de la rana del fondo a la del centro -->
+  <rect x="181" y="186" width="28" height="122" fill="#3A2606" opacity=".18"/>
+  <g stroke="#9A6E14" stroke-width="3" fill="none"><path d="M187 186 L185 306"/><path d="M203 186 L205 306"/></g>
+  <g stroke="#7A5410" stroke-width="2">${[222, 236, 250, 264, 278, 292].map((y) => `<path d="M186 ${y} H204"/>`).join('')}</g>
+  ${piezas}
     </svg>
     <p class="ayuda" style="margin:6px 0 0;text-align:center">${asignados} de ${PLANO_HUECOS.length} asignados</p></div>`;
   }
+  function nombreSpot(id) { const x = PLANO_HUECOS.find((y) => y[0] === id); return x ? x[1] : id; }
 
   // Secciones plegables del Operador: recuerdan cuáles están abiertas entre repintados
   const abiertas = new Set();
@@ -1099,6 +1179,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'buscar': toast('Buscando…', 15000); N.buscarWifi(); break;
       case 'conectar': toast('Conectando…', 10000); N.conectar(d.t, d.d); break;
       case 'ipManual': { const ip = $('ipManual').value.trim(); if (ip) { toast('Conectando…', 10000); N.conectar('wifi', ip); } break; }
+      case 'buscarBt': if (N && N.buscarBluetooth) { btBusca = { buscando: true, lista: [], error: '' }; pintar(); N.buscarBluetooth(); } break;
       case 'ajBt': N.abrirAjustesBluetooth(); break;
       case 'conectarMaquina': modalConectar(); break;
       case 'cancelarPrep': cmd('salirPartida'); toast('Cancelado'); break;
@@ -1167,10 +1248,6 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'revancha': cmd('revancha', { si: d.v === '1' }); break;
       // jugadores
       case 'foto': menuFoto(Number(d.i)); break;
-      case 'fotoCam': { const j = cfg.jugadores[d.i]; cerrarModal(); fotoJugador(j, 'user'); break; }
-      case 'fotoGal': { const j = cfg.jugadores[d.i]; cerrarModal(); fotoJugador(j, null); break; }
-      case 'fotoRana': { const j = cfg.jugadores[d.i]; j.av = Number(d.v); cerrarModal(); if (cfg.media['foto_' + j.id]) { await api.borrar('foto_' + j.id); } guardar(true); await recargar(); toast('Rana elegida'); break; }
-      case 'fotoQuitar': { const j = cfg.jugadores[d.i]; cerrarModal(); await api.borrar('foto_' + j.id); await recargar(); toast('Foto quitada'); break; }
       case 'irPerfiles': e.preventDefault(); tab = 'jugadores'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'jugadores')); window.scrollTo(0, 0); pintar(); break;
       case 'grabNombre': { const j = cfg.jugadores[d.i]; grabar('nombre_' + j.id, 'Nombre de ' + j.nombre); break; }
       case 'rana': { const j = cfg.jugadores[d.i]; j.av = (Number(j.av) % B.N_RANAS) + 1; guardar(); pintar(); break; }
@@ -1187,7 +1264,6 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'importarPaq': elegirArchivo('', async (f) => { toast('Importando…', 20000); try { const p = await api.importarPaquete(f); await cargarPaquetes(); toast('Paquete "' + p.nombre + '" importado', 2500); } catch (er) { toast('Ese archivo no es un paquete de sonidos', 3000); } }); break;
       case 'exportarPaq': exportarPaquete(d.id); break;
       case 'vozClave': elConectar(() => { cerrarModal(); pintar(); }); break;
-      case 'vozElegir': elElegirVoz(() => { cerrarModal(); pintar(); }); break;
       case 'borrarPaq': if (await confirmar('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
       case 'asignar': modalAsignar(d.s, d.e); break;
       case 'fabrica': if (await confirmar('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
@@ -1279,24 +1355,66 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       cerrarModal(); guardar(true); pintar(); toast(nombre + (invitado ? ' entra como invitado' : ' entra a la ronda'), 2200);
     };
   }
-  function menuFoto(i) {
-    const j = cfg.jugadores[i], tiene = !!cfg.media['foto_' + j.id];
-    abrirModal(`<h3>Foto de ${esc(j.nombre)}</h3><div class="sub">Queda guardada en el perfil para todas las partidas</div>
-      <button class="btn" data-a="fotoCam" data-i="${i}">${IC.cam} Tomar foto</button>
-      <button class="btn2" data-a="fotoGal" data-i="${i}">${IC.file} Subir desde la galería</button>
-      <div class="ayuda" style="margin:8px 0 6px">O usa una rana:</div>
-      <div class="ranas">${Array.from({ length: B.N_RANAS }, (_, k) => `<button class="av${!tiene && Number(j.av) === k + 1 ? ' on' : ''}" data-a="fotoRana" data-i="${i}" data-v="${k + 1}" aria-label="Rana ${k + 1}"><img src="../img/ranas/mini/${k + 1}.jpg" alt="" decoding="async"></button>`).join('')}</div>
-      ${tiene ? `<button class="btn2 peligro" data-a="fotoQuitar" data-i="${i}">Quitar la foto</button>` : ''}
-      <button class="btn2" id="fotoCancel">Cancelar</button>`);
-    $('fotoCancel').onclick = cerrarModal;
+  /**
+   * Foto del perfil. La ventana no se cierra mientras se elige: se ve la vista previa, se confirma,
+   * se guarda con avance a la vista y solo entonces vuelve al perfil ya actualizado.
+   * Si se cancela la cámara o la galería, la ventana sigue abierta.
+   */
+  function menuFoto(i, msg) {
+    const j = cfg.jugadores[i]; if (!j) return cerrarModal();
+    const tiene = !!cfg.media['foto_' + j.id];
+    abrirModal(`<div class="fp-cab"><span class="av fp-av">${img(j)}</span><div><h3>Foto de ${esc(j.nombre)}</h3><div class="sub">${tiene ? 'Foto propia' : 'Rana ' + (Number(j.av) || 1)}</div></div></div>
+      <div class="fp-msg${msg ? ' ver' : ''}" id="fpMsg">${esc(msg || '')}</div>
+      <div class="grid2"><button class="btn" id="fpCam">${IC.cam} Tomar foto</button><button class="btn2" id="fpGal">${IC.file} Galería</button></div>
+      <div class="lb2" style="margin:14px 0 8px">O usa una rana</div>
+      <div class="ranas">${Array.from({ length: B.N_RANAS }, (_, k) => `<button class="av${!tiene && Number(j.av) === k + 1 ? ' on' : ''}" data-rana="${k + 1}" aria-label="Rana ${k + 1}"><img src="../img/ranas/mini/${k + 1}.jpg" alt=""></button>`).join('')}</div>
+      ${tiene ? `<button class="btn2 peligro" id="fpQuitar">Quitar la foto</button>` : ''}
+      <button class="btn2" id="fpCerrar">Listo</button>`);
+    cargarImgs();
+    $('fpCerrar').onclick = cerrarModal;
+    $('fpCam').onclick = () => elegirFoto(i, 'user');
+    $('fpGal').onclick = () => elegirFoto(i, null);
+    document.querySelectorAll('#modalCaja [data-rana]').forEach((x) => {
+      x.onclick = async () => {
+        const v = Number(x.dataset.rana);
+        document.querySelectorAll('#modalCaja [data-rana]').forEach((y) => y.classList.toggle('on', y === x));
+        try {
+          j.av = v; if (cfg.media['foto_' + j.id]) await api.borrar('foto_' + j.id);
+          await guardar(true); await recargar();
+          cerrarModal(); toast(j.nombre + ' ya tiene su rana');
+        } catch (e) { menuFoto(i, 'No se pudo guardar. Revisa la conexión con la máquina.'); }
+      };
+    });
+    if ($('fpQuitar')) $('fpQuitar').onclick = () => {
+      // Borrar pide confirmar dentro de la misma ventana
+      const bq = $('fpQuitar');
+      if (!bq.dataset.seguro) { bq.dataset.seguro = '1'; bq.textContent = 'Toca otra vez para quitar la foto'; setTimeout(() => { if ($('fpQuitar')) { delete bq.dataset.seguro; bq.textContent = 'Quitar la foto'; } }, 3500); return; }
+      (async () => { try { bq.disabled = true; await api.borrar('foto_' + j.id); await recargar(); menuFoto(i, 'Foto quitada: ahora usa su rana'); } catch (e) { menuFoto(i, 'No se pudo quitar. Revisa la conexión.'); } })();
+    };
   }
-  function fotoJugador(j, captura) {
+  function elegirFoto(i, captura) {
+    const j = cfg.jugadores[i];
     elegirArchivo('image/*', async (file) => {
-      try {
-        toast('Procesando foto…', 5000);
-        const blob = await reducir(file, 1280);
-        await api.subir('foto_' + j.id, blob, 'jpg'); toast('Foto guardada en el perfil'); recargar();
-      } catch (e) { toast('No se pudo subir la foto'); }
+      let blob;
+      try { blob = await reducir(file, 1280); } catch (e) { return menuFoto(i, 'Esa imagen no se pudo abrir. Prueba con otra.'); }
+      const u = URL.createObjectURL(blob);
+      abrirModal(`<h3>Foto de ${esc(j.nombre)}</h3><div class="sub">Así se verá en la máquina</div>
+        <div class="fp-prev"><img src="${u}" alt=""></div>
+        <div class="fp-msg" id="fpMsg"></div>
+        <button class="btn" id="fpUsar">Usar esta foto</button>
+        <div class="grid2"><button class="btn2" id="fpOtra">Elegir otra</button><button class="btn2" id="fpVolver">Volver</button></div>`);
+      $('fpVolver').onclick = () => menuFoto(i);
+      $('fpOtra').onclick = () => elegirFoto(i, captura);
+      $('fpUsar').onclick = async () => {
+        const bu = $('fpUsar'); bu.disabled = true; bu.textContent = 'Guardando…'; $('fpOtra').disabled = true; $('fpVolver').disabled = true;
+        try {
+          await api.subir('foto_' + j.id, blob, 'jpg'); await recargar();
+          URL.revokeObjectURL(u); cerrarModal(); toast('Foto de ' + j.nombre + ' guardada');
+        } catch (e) {
+          bu.disabled = false; bu.textContent = 'Intentar de nuevo'; $('fpOtra').disabled = false; $('fpVolver').disabled = false;
+          const m = $('fpMsg'); if (m) { m.textContent = 'No se pudo guardar. Revisa la conexión con la máquina.'; m.classList.add('ver'); }
+        }
+      };
     }, captura);
   }
   function reducir(file, max) {

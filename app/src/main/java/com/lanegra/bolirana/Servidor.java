@@ -511,7 +511,7 @@ public class Servidor {
             case "cmd": {
                 JSONObject o = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
                 String accion = o.optString("accion");
-                if (accion.equals("launcher") || accion.equals("salir") || accion.equals("redPropia") || accion.equals("actualizar") || accion.equals("buscarActualizacion")) {
+                if (accion.equals("launcher") || accion.equals("salir") || accion.equals("redPropia") || accion.equals("actualizar") || accion.equals("buscarActualizacion") || accion.equals("bluetoothVisible")) {
                     if (oyente != null) oyente.accionMaquina(accion, o);
                 } else {
                     encolar(o.toString());

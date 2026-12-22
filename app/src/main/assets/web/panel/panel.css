@@ -1,4 +1,4 @@
-@import url('../fuentes/fuentes.css');
+
 .tema-neon { --bg: #07070D; --s1: #11111D; --s2: #1A1A2B; --ln: rgba(150,130,255,.26); --tx: #F5F3FF; --mu: #ABA8C8; --ac: #FF3D8B; --ac2: #2BD9F0; --nu: #FFD23F; --fd: 'Chakra Petch', sans-serif; --fw: 700; --fi: normal; --rd: 16px; --rs: 12px; }
 .tema-tv { --bg: #0C0F13; --s1: #151B23; --s2: #1E2631; --ln: #2C3744; --tx: #FFFFFF; --mu: #A3AFBE; --ac: #E8112D; --ac2: #FFC400; --nu: #FFFFFF; --fd: 'Barlow Condensed', sans-serif; --fw: 800; --fi: italic; --rd: 0px; --rs: 0px; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -361,3 +361,39 @@ html, body, body * { -webkit-user-select: none; user-select: none; -webkit-touch
 input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .vt-crear { width: 100%; font: inherit; color: var(--tx); text-align: left; }
 .vt-crear .vt-usar { display: inline-flex; align-items: center; justify-content: center; }
+/* Renglones de ajustes: el título nunca se aprieta. Si el control no cabe a su lado, baja a su propio renglón a todo el ancho */
+.fila { flex-wrap: wrap; row-gap: 8px; }
+.fila > .t { flex: 1 1 150px; }
+.fila > select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.fila.apila { flex-direction: column; align-items: stretch; padding: 10px 12px 12px 14px; }
+.fila.apila > .t { flex: none; }
+.fila.apila > input { width: 100% !important; }
+/* Los números no llevan flechitas: dejan más espacio para la cifra */
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+.fila.apila > input { font-size: 15px; padding: 10px 12px; letter-spacing: -.1px; }
+.lista-ta { width: 100%; resize: none; overflow: hidden; background: var(--bg); color: var(--tx); border: 1px solid var(--ln); border-radius: var(--rs); padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.4; min-height: 44px; }
+.pago { flex-wrap: wrap; row-gap: 6px; }
+.pago > span, .pago .num { white-space: nowrap; }
+/* Foto del perfil */
+.fp-cab { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; text-align: left; }
+.fp-cab h3 { margin: 0; text-align: left; }
+.fp-cab .sub { text-align: left; margin: 2px 0 0; }
+.fp-av { width: 64px; height: 64px; border: 2px solid var(--ac); }
+.fp-msg { display: none; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--rs); background: var(--s1); border: 1px solid var(--ln); font-size: 14px; color: var(--tx); }
+.fp-msg.ver { display: block; }
+.fp-prev { width: 220px; height: 220px; margin: 6px auto 16px; border-radius: 50%; overflow: hidden; border: 3px solid var(--ac); background: var(--s2); }
+.fp-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Encabezado: el nombre del local cede espacio antes que tocar el estado de la conexión */
+.top { gap: 12px; }
+.marca { min-width: 0; flex: 1 1 auto; }
+.marca .logo, .marca .m1, .conex { flex: none; white-space: nowrap; }
+.marca .m2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 3px; }
+@media (max-width: 400px) { .marca .m1 { font-size: 20px; } .conex { padding: 6px 10px; font-size: 12px; } }
+@media (max-width: 365px) { .marca .m1 { font-size: 18px; } .marca .m2 { font-size: 12px; } }
+/* Renglones con botones pequeños al lado: siempre en una sola línea */
+.fila.junta { flex-wrap: nowrap; }
+.fila.junta > .t { flex: 1 1 0; min-width: 0; }
+.fila.junta > :not(.t) { flex: none; }
+.fila > .ic, .fila > .sw { flex: none; }
+@media (max-width: 370px) { .marca .m2 { display: none; } }

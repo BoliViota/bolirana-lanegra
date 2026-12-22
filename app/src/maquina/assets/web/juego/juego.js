@@ -1132,11 +1132,12 @@
       { k: 'ruletaBonus', t: 'Rana del centro', vals: ['nunca', 'rana'], lb: function (v) { return v === 'rana' ? 'Gira la ruleta de bonus' : 'Valor fijo'; } },
       { k: 'ruletaRanitas', t: 'Ruleta ranas pequeñas', vals: BOOL, lb: siNo },
       { k: 'limiteBlanqueos', t: 'Blanqueos para descuento', vals: rango(1, 10) },
-      { k: 'tablero', t: 'Tablero de juego', vals: ['clasico', 'rana'], lb: function (v) { return v === 'rana' ? 'Rana' : 'Clásico'; } },
+      { k: 'tablero', t: 'Tablero de juego', vals: ['original', 'clasico', 'rana'], lb: function (v) { return v === 'rana' ? 'Rana' : v === 'clasico' ? 'Clásico' : 'Original de la máquina'; } },
       { k: 'publicidad', t: 'Publicidad', vals: BOOL, lb: siNo },
       { k: 'modoTeclado', t: 'Modo teclado', vals: ['estandar', 'combos'], lb: function (v) { return v === 'combos' ? 'Combos de huecos' : 'Estándar'; } },
       { k: '__actualizar', t: 'Actualizar por internet', accion: true, lb: textoActu },
       { k: '__red', t: 'Red propia de la máquina', accion: true, lb: function () { return info.red ? 'Encendida' : 'Apagada'; } },
+      { k: '__bt', t: 'Bluetooth para el celular', accion: true, lb: function () { return info.bt ? 'Hacer visible · ' + info.bt : 'Encender y hacer visible'; } },
       { k: '__calibrar', t: 'Calibrar teclas del tablero', accion: true, lb: function () { return 'Empezar'; } },
       { k: '__salir', t: 'Salir', accion: true, lb: function () { return ''; } }
     ];
@@ -1173,10 +1174,11 @@
       return;
     }
     if (o.k === '__red') { if (AN && AN.redPropia) AN.redPropia(!info.red); else aviso('Solo disponible en la máquina'); return; }
+    if (o.k === '__bt') { if (AN && AN.bluetoothVisible) AN.bluetoothVisible(); else aviso('Solo disponible en la máquina'); return; }
     var i = o.vals.indexOf(aj[o.k]); aj[o.k] = o.vals[(i + dir + o.vals.length) % o.vals.length];
     if (o.k === 'tablero') {
       var viejo = {}; cfg.tablero.forEach(function (h) { viejo[h.id] = h.tecla; });
-      cfg.tablero = B.clonar(B.TABLEROS[aj.tablero]); cfg.tablero.forEach(function (h) { h.tecla = viejo[h.id] || ''; });
+      cfg.tablero = B.clonar(B.TABLEROS[aj.tablero] || B.TABLEROS.original); cfg.tablero.forEach(function (h) { h.tecla = viejo[h.id] || h.tecla || ''; });
     }
     aplicarTema(); Sonido.efecto('menu'); guardarCfg(); render();
   }

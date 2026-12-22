@@ -31,6 +31,8 @@ public class ServidorBT {
     private final Servidor servidor;
     private volatile boolean activo;
     private BluetoothServerSocket servidorSocket;
+    /** Cada arranque tiene su número: si se apaga y se vuelve a prender, el hilo viejo se retira solo */
+    private volatile int generacion = 0;
 
     public ServidorBT(Servidor servidor) { this.servidor = servidor; }
 
@@ -40,19 +42,23 @@ public class ServidorBT {
         BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
         if (bt == null || !bt.isEnabled()) { Log.i(TAG, "Bluetooth apagado o no disponible"); return; }
         activo = true;
+        final int gen = ++generacion;
         Thread t = new Thread(() -> {
-            while (activo) {
+            while (activo && gen == generacion) {
+                BluetoothServerSocket propio = null;
                 try {
-                    servidorSocket = bt.listenUsingInsecureRfcommWithServiceRecord("Bolirana LaNegra", UUID_BOLIRANA);
-                    while (activo) {
-                        BluetoothSocket s = servidorSocket.accept();
+                    propio = bt.listenUsingInsecureRfcommWithServiceRecord("Bolirana LaNegra", UUID_BOLIRANA);
+                    servidorSocket = propio;
+                    while (activo && gen == generacion) {
+                        BluetoothSocket s = propio.accept();
                         Thread c = new Thread(() -> atender(s), "bt-cliente");
                         c.setDaemon(true);
                         c.start();
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "Servidor Bluetooth: " + e);
-                    cerrarServidor();
+                    try { if (propio != null) propio.close(); } catch (IOException ignored) { }
+                    if (gen != generacion) return;
                     try { Thread.sleep(3000); } catch (InterruptedException ignored) { return; }
                 }
             }
@@ -63,6 +69,7 @@ public class ServidorBT {
 
     public void detener() {
         activo = false;
+        generacion++;
         cerrarServidor();
     }
 
@@ -98,19 +105,25 @@ public class ServidorBT {
     /** Cliente usado por el celular. */
     public static class Cliente {
         private final BluetoothSocket sock;
-        private final InputStream in;
-        private final OutputStream out;
+        private InputStream in;
+        private OutputStream out;
 
         @SuppressLint("MissingPermission")
         public Cliente(String mac) throws IOException {
             BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
             if (bt == null) throw new IOException("Este celular no tiene Bluetooth");
             if (!bt.isEnabled()) throw new IOException("Enciende el Bluetooth del celular");
-            bt.cancelDiscovery();
+            // Android 12+ exige otro permiso para esto: si no está, no impide conectarse
+            try { bt.cancelDiscovery(); } catch (SecurityException ignored) { }
             sock = bt.getRemoteDevice(mac).createInsecureRfcommSocketToServiceRecord(UUID_BOLIRANA);
-            sock.connect();
-            in = new BufferedInputStream(sock.getInputStream());
-            out = sock.getOutputStream();
+            try {
+                sock.connect();
+                in = new BufferedInputStream(sock.getInputStream());
+                out = sock.getOutputStream();
+            } catch (IOException e) {
+                cerrar();
+                throw new IOException("No se pudo conectar por Bluetooth. Acércate a la máquina e intenta de nuevo");
+            }
         }
 
         /** Devuelve {estado, tipo, cuerpoBase64}. */
