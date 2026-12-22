@@ -190,7 +190,7 @@ main { box-sizing: border-box; min-height: calc(100vh - 60px); min-height: calc(
 .llave .t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .llave .vs { color: var(--ac); font-size: 13px; }
 .llave .gana { font-weight: 700; color: var(--tx); }
-.llave .gana::after { content: ' ✓'; color: var(--ac2); }
+.llave .gana::after { content: ''; display: inline-block; width: 6px; height: 11px; margin-left: 8px; vertical-align: 1px; border: solid var(--ac2); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .llave .pierde { opacity: .45; text-decoration: line-through; }
 .llave small { width: 100%; }
 .chipliga.debe { border-color: var(--ac); color: #fff; background: var(--ac); }

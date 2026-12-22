@@ -876,6 +876,10 @@
       d.innerHTML = (bolaTx ? '<span class="tag an-bola">' + esc(bolaTx) + '</span>' : '') + etH + vaH;
       tarjeta.appendChild(d);
       ajustarTexto(d.querySelector('.an-et'), tarjeta.clientWidth - 60); ajustarTexto(d.querySelector('.an-va'), tarjeta.clientWidth - 60);
+      // También a lo alto: con la etiqueta "Bola X de Y" arriba, el título y el valor caben sin tocarla ni tocarse
+      var et2 = d.querySelector('.an-et'), va2 = d.querySelector('.an-va');
+      var disp = tarjeta.clientHeight - (bolaTx ? 124 : 40), alto = (et2 ? et2.offsetHeight : 0) + (va2 ? va2.offsetHeight : 0);
+      if (disp > 0 && alto > disp) { var fx = Math.max(.35, disp / alto); [et2, va2].forEach(function (x) { if (x) x.style.fontSize = Math.floor(parseFloat(getComputedStyle(x).fontSize) * fx) + 'px'; }); }
       tiroT = setTimeout(function () { d.classList.add('fuera'); setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 350); }, 1900);
       return;
     } else {
@@ -922,6 +926,9 @@
     setTimeout(function () { var g = $('gira'); if (g) g.style.transform = 'rotate(' + giro + 'deg)'; }, 120);
     var motorRuleta = motor, desRuleta = des, conMotor = !d.alResolver;
     var sigue = function () { return conMotor ? (motor === motorRuleta && !!motor) : (des === desRuleta && !!des); };
+    // Si otra ventana tapó la ruleta mientras giraba (menú, comando del celular), el premio igual se aplica
+    var miCapa = capa, mia = function () { return capa === miCapa; };
+    var poner = function (id, prop, val) { var e = mia() ? $(id) : null; if (e) e[prop] = val; };
     setTimeout(function () {
       if (!sigue()) return;   // la partida se cerró mientras giraba
       var v = vals[idx];
@@ -934,16 +941,17 @@
       var nm = $('rlNum' + idx); if (nm) nm.classList.add('gana');
       var rr = $('rlRueda'); if (rr) rr.classList.add('listo');
       var caja = $('rlCaja'); if (caja) caja.classList.add('ya');
-      $('rlEst').textContent = descuento ? 'Descuento' : perdido ? 'Se pasa de la meta' : '¡Premio!';
-      $('rRes').innerHTML = (descuento ? '−' : '+') + fmt(v);
-      $('rlTot').innerHTML = perdido ? 'No suma: en profesional hay que llegar exacto' : d.comp.nombre.replace(/[<>&]/g, '') + ' queda con <b>' + fmt(nuevo) + '</b> pts';
+      poner('rlEst', 'textContent', descuento ? 'Descuento' : perdido ? 'Se pasa de la meta' : '¡Premio!');
+      poner('rRes', 'innerHTML', (descuento ? '−' : '+') + fmt(v));
+      poner('rlTot', 'innerHTML', perdido ? 'No suma: en profesional hay que llegar exacto' : d.comp.nombre.replace(/[<>&]/g, '') + ' queda con <b>' + fmt(nuevo) + '</b> pts');
       Sonido.premio(v, descuento);
-      if (!descuento && !perdido) confeti(2200);
+      if (!descuento && !perdido && mia()) confeti(2200);
       setTimeout(function () {
         if (!sigue()) return;
-        el.classList.add('oculto'); el.className = 'capa oculto'; el.style.background = ''; capa = null;
+        var tapada = !mia();
+        if (!tapada) { el.classList.add('oculto'); el.className = 'capa oculto'; el.style.background = ''; capa = null; }
         if (!conMotor) { d.alResolver(v); return; }
-        resultado(motor.resolverRuleta(v)); rPartida(); soltarEspera();
+        resultado(motor.resolverRuleta(v)); if (!tapada) rPartida(); soltarEspera();
       }, 3000);
     }, 4500);
   }
@@ -1331,6 +1339,8 @@
     if (pant === 'desafio' && des && capa && capa.tipo === 'ruleta') { desEspera.push(h); return; }
     if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') { bola(h); return; }
     if (pant === 'partida' && capa && capa.tipo === 'ruleta') { bolasEnEspera.push(h); return; }
+    // Si la bola entra con el menú del operador abierto, igual cuenta: se cierra el menú y se suma a quien lanzó
+    if (pant === 'partida' && capa && capa.tipo === 'menu' && motor && motor.st.fase === 'jugando') { cerrarCapa(); rPartida(); bola(h); return; }
     if (pant === 'inicio') aviso(h.nombre + ' (' + h.valor + ') · ' + T.presiona);
   }
   function unaTecla(k) {

@@ -11,6 +11,8 @@ const KV = RAIZ + '/__kv/';
 // Conserva lo que escribió la máquina (récords y rondas nuevas) si el panel guarda una copia vieja
 function conservar(act, n) {
   if (!('records' in n) && act.records) n.records = act.records;
+  // La clave y la voz natural: una copia vieja que no las traía no las borra
+  if (act.ajustes && n.ajustes) ['vozClave', 'vozId', 'vozNombre'].forEach((k) => { if (!(k in n.ajustes) && k in act.ajustes) n.ajustes[k] = act.ajustes[k]; });
   if (!act.liga || !n.liga || !Array.isArray(act.liga.rondas)) return;
   n.liga.rondas = n.liga.rondas || [];
   const conocidas = new Set(n.liga.rondas.map((r) => r && r.id).filter(Boolean).concat(n.liga.borradas || []));

@@ -270,7 +270,7 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 .tl-m.bye { opacity: .75; }
 .tl-j { display: flex; align-items: center; gap: 12px; padding: 0 10px 0 6px; border-radius: 10px; font-size: 24px; min-width: 0; }
 .tl-j.gana { background: rgba(255,214,0,.12); color: var(--tx); }
-.tl-j.gana b::after { content: '  ✓'; color: var(--ac2); }
+.tl-j.gana b::after { content: ''; display: inline-block; width: 12px; height: 22px; margin-left: 16px; vertical-align: 4px; border: solid var(--ac2); border-width: 0 5px 5px 0; transform: rotate(45deg); }
 .tl-j.pierde { opacity: .38; }
 .tl-j.vacio { justify-content: center; font-size: 20px; }
 .tl-pase { font-size: 16px; text-align: center; }
@@ -617,3 +617,8 @@ body.construye .ds-foto { animation: cFoto .8s .45s cubic-bezier(.3,.9,.3,1) bot
 .medalla svg { width: 22px; height: 22px; }
 .an-bonus .an-estrellas { display: flex; justify-content: center; gap: 14px; }
 .an-bonus .an-estrellas svg { width: 34px; height: 34px; filter: drop-shadow(0 0 8px rgba(255,190,30,.9)); }
+/* Fuera del inicio, los avisos van en el espacio libre de la barra de arriba: no tapan puntajes, listas ni botones */
+body:not(.en-inicio) #aviso { bottom: auto; top: 56px; transform: translate(-50%, -50%); font-size: 20px; line-height: 1.25; padding: 8px 22px; max-width: 560px; white-space: normal; text-align: center; }
+/* Ruleta: el número grande no toca la línea de abajo (las letras del tema TV son más altas que su renglón) */
+.rl-puntos { line-height: 1.12; padding-bottom: 4px; }
+.rl-total { margin-top: 12px; }

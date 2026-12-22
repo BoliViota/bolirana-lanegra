@@ -646,6 +646,11 @@ public class Servidor {
      */
     private void conservarDatosDeLaMaquina(JSONObject actual, JSONObject nuevo) throws org.json.JSONException {
         if (!nuevo.has("records") && actual.has("records")) nuevo.put("records", actual.get("records"));
+        // La clave y la voz natural las pone el celular: una copia vieja que no las traía no las borra
+        JSONObject aa = actual.optJSONObject("ajustes"), an = nuevo.optJSONObject("ajustes");
+        if (aa != null && an != null) for (String k : new String[]{"vozClave", "vozId", "vozNombre"}) {
+            if (!an.has(k) && aa.has(k)) an.put(k, aa.get(k));
+        }
         JSONObject la = actual.optJSONObject("liga"), ln = nuevo.optJSONObject("liga");
         if (la == null || ln == null) return;
         JSONArray ra = la.optJSONArray("rondas"), rn = ln.optJSONArray("rondas");
@@ -726,6 +731,11 @@ public class Servidor {
                 if (ini < 0) ini = 0;
                 parcial = true;
             } catch (Exception e) { ini = 0; fin = largo - 1; }
+        }
+        if (parcial && (ini >= largo || ini > fin)) {
+            out.write(("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + largo + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            return;
         }
         long n = Math.max(0, fin - ini + 1);
         StringBuilder h = new StringBuilder();

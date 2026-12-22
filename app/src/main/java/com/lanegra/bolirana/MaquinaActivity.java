@@ -95,7 +95,17 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            // Si el motor de la pantalla (WebView) se cae, la app se reinicia sola en vez de cerrarse
+            @android.annotation.TargetApi(26)
+            @Override
+            public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                if (web == v) web = null;
+                try { v.destroy(); } catch (Exception ignored) { }
+                ui.post(() -> recreate());
+                return true;
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest req) {

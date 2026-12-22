@@ -193,8 +193,7 @@
     let h = `<h1>Conecta tu máquina</h1>
       <div class="seg"><button data-a="vc" data-v="wifi" class="${v === 'wifi' ? 'on' : ''}">WiFi</button><button data-a="vc" data-v="bt" class="${v === 'bt' ? 'on' : ''}">Bluetooth</button><button data-a="vc" data-v="red" class="${v === 'red' ? 'on' : ''}">Red máquina</button></div>`;
     if (v === 'wifi') {
-      h += `<p class="ayuda">El celular y la máquina en la misma red WiFi.</p>
-        ${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}
+      h += `${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}
         <button class="btn" data-a="buscar">Buscar la máquina</button>
         <div class="fila"><input type="text" id="ipManual" inputmode="decimal" placeholder="IP, ej. 192.168.1.50" style="flex:1;border:0;background:none" value="${esc(localStorage.getItem('ip') || '')}"><button class="ic" data-a="ipManual" aria-label="Conectar">${IC.play}</button></div>`;
     } else if (v === 'bt') {
@@ -203,9 +202,7 @@
         ${lista.length ? lista.map((d) => `<div class="fila"><span class="t">${esc(d.nombre || 'Sin nombre')}<small>${esc(d.mac)}</small></span><button class="ic on" data-a="conectar" data-t="bt" data-d="${esc(d.mac)}" aria-label="Conectar">${IC.play}</button></div>`).join('') : '<div class="card ayuda">No hay aparatos emparejados.</div>'}
         <button class="btn2" data-a="ajBt">Abrir ajustes de Bluetooth</button><button class="btn2" data-a="vc" data-v="bt">Actualizar lista</button>`;
     } else {
-      h += `<div class="card"><p class="ayuda" style="margin:0">Si no hay WiFi en el local, la máquina crea su propia red:</p>
-        <ol class="ayuda" style="padding-left:18px;margin:8px 0 0"><li>En la máquina: Menú del operador → Red propia de la máquina → Encendida.</li><li>En el celular: conéctate a la red que aparece en la pantalla de la máquina.</li><li>Vuelve aquí y toca Buscar.</li></ol></div>
-        <button class="btn" data-a="buscar">Buscar la máquina</button>
+      h += `<button class="btn" data-a="buscar">Buscar la máquina</button>
         ${encontradas.map((ip) => `<div class="fila"><span class="t">Bolirana<small>${esc(ip)}</small></span><button class="ic on" data-a="conectar" data-t="wifi" data-d="${esc(ip)}" aria-label="Conectar">${IC.play}</button></div>`).join('')}`;
     }
     h += `<button class="btn2" data-a="demoApp" style="margin-top:22px">Probar sin máquina (modo demostración)</button>`;
@@ -247,16 +244,14 @@
     const ip = ipGuardada();
     const icQR = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M14 21h.01M17.5 21H21v-3.5"/></svg>';
     return `<div class="cw"><div class="cw-cab"><img src="${B.RAIZ}/img/logo-rana-512.png" alt="" class="cw-logo"><div><h1>Control de la bolirana</h1>
-      <p>Este celular es el control; la bolirana tiene su propia pantalla.</p></div></div>
+</div></div>
       ${ip ? `<button class="btn" data-a="abrirMaquina" data-ip="${esc(ip)}">Abrir el control · ${esc(ip)}</button>` : ''}
       <div class="card conecta"><span class="lb2">${ip ? 'Otra bolirana' : 'Conectar'}</span>
         <button class="cw-qr" data-a="escanearQR"><span class="cw-qr-ic">${icQR}</span><span class="cw-qr-tx"><b>Escanear el código QR</b><small>Está en la pantalla de inicio de la bolirana</small></span><span class="cw-qr-fl" aria-hidden="true">›</span></button>
         <div class="cw-o"><span>o escribe la dirección</span></div>
         <div class="cw-ip"><span>http://</span><input type="text" id="cwIp" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20" value="${esc(ip)}"><span>:8080</span></div>
         <div class="ayuda" id="cwErr" style="color:var(--ac);min-height:0;margin:0"></div>
-        <button class="btn" data-a="abrirMaquinaIp">Conectar</button>
-        <p class="ayuda" style="margin:0">El celular debe estar en el <b>mismo WiFi</b> que la bolirana, o en su red propia (el nombre y la clave salen en su pantalla).</p></div>
-      <p class="ayuda">Ya conectado, en el iPhone toca <b>Compartir → Agregar a inicio</b> para tener el control como app. En Android también puedes instalar <b>Bolirana Operador</b>.</p>
+        <button class="btn" data-a="abrirMaquinaIp">Conectar</button></div>
       <button class="btn2" data-a="modoDemo">Probar sin máquina (modo demostración)</button></div>`;
   }
   /** Lector de QR con la cámara (la página web es https, así que el iPhone sí deja usar la cámara) */
@@ -810,7 +805,6 @@
       })()}
       <button class="btn2" data-a="fabrica">Volver a lo de fábrica</button>
       <h2>Biblioteca de sonidos</h2>
-      <p class="ayuda">Escucha cada sonido de fábrica. Con ${IC.mic.replace('<svg', '<svg style="width:15px;height:15px;vertical-align:-2px;color:var(--ac)"')} lo reemplazas por tu voz o por un archivo; se cambia en todos los momentos donde suena.</p>
       ${Object.keys(B.CATEGORIAS).map((c) => `<details class="card" data-son="bib_${c}"${abiertasSon.has('bib_' + c) ? ' open' : ''}><summary><span class="t"><b>${esc(B.CATEGORIAS[c])}</b><small>${B.BIBLIOTECA.filter((x) => x.cat === c).length} ${B.BIBLIOTECA.filter((x) => x.cat === c).length === 1 ? 'sonido' : 'sonidos'}</small></span></summary>
         ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${grabacionPropia('bib_' + x.id) ? '<span style="color:#3DDC84">Tu versión</span>' : x.dur.toFixed(1) + ' s'}</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la bolirana">${IC.play}</button><button class="ic${grabacionPropia('bib_' + x.id) ? ' on' : ''}" data-a="personalizar" data-s="bib_${x.id}" data-e="${esc(x.nombre)}" data-b="1" aria-label="Grabar o subir mi versión">${IC.mic}</button></div>`).join('')}</details>`).join('')}`;
   }
