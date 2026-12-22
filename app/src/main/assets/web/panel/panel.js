@@ -66,7 +66,7 @@
     if (guardarT || document.activeElement.matches('input,select,textarea') || !$('modal').classList.contains('oculto')) { if ((intento || 0) < 10) setTimeout(() => recargarSeguro((intento || 0) + 1), 1500); return; }
     recargar();
   }
-  async function recargar() { try { cfg = await api.config(); cargada = true; aplicarTema(); pintar(); } catch (e) { } }
+  async function recargar() { try { cfg = await api.config(); cargada = true; migrarClaveVoz(); aplicarTema(); pintar(); } catch (e) { } }
   function aplicarTema() { const t = ['tv', 'neon', 'taberna'].indexOf(cfg.ajustes.tema) >= 0 ? cfg.ajustes.tema : 'taberna'; ['tv', 'neon', 'taberna'].forEach((x) => document.body.classList.toggle('tema-' + x, x === t)); const mc = document.querySelector('meta[name=theme-color]:last-of-type'); if (mc) mc.content = t === 'taberna' ? '#140A04' : '#07070D'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
   function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
   // Fotos ya traídas de la máquina: se pintan de una vez con su dirección guardada (sin quedar en blanco ni "saltar" al repintar)
@@ -526,12 +526,12 @@
     abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">${tiene ? 'Ahora suena tu versión.' : esBib ? 'Ahora suena el sonido original de la biblioteca.' : 'Ahora suena lo elegido de la biblioteca.'}</div>
       <button class="btn" id="perGrabar">${IC.mic} Grabar mi voz</button>
       <button class="btn2" id="perSubir">${IC.file} Subir un archivo de audio</button>
-      <button class="btn2" id="perTexto">${IC.voz} Voz por texto</button>
+      ${cfg.ajustes.vozClave ? `<button class="btn2" id="perTexto">${IC.voz} Voz por texto</button>` : ''}
       ${tiene ? '<button class="btn2" id="perOir">' + IC.cel + ' Escuchar mi versión</button><button class="btn2 peligro" id="perBorrar">Volver al original</button>' : ''}
       <button class="btn2" id="perCancel">Cancelar</button>`);
     $('perGrabar').onclick = () => { cerrarModal(); grabarPropio(slot, titulo); };
     $('perSubir').onclick = () => { cerrarModal(); subirPropio(slot); };
-    $('perTexto').onclick = () => { cerrarModal(); vozPorTexto(slot, titulo); };
+    if ($('perTexto')) $('perTexto').onclick = () => { cerrarModal(); vozPorTexto(slot, titulo); };
     if (tiene) {
       $('perOir').onclick = () => { const p = paqPropio(); sonarUrl(B.urlPaquete(p, slot)); };
       $('perBorrar').onclick = async () => { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, slot); await cargarPaquetes(); guardar(true); toast('Vuelve a sonar el original'); } catch (e) { toast('No se pudo borrar'); } cerrarModal(); pintar(); };
@@ -542,20 +542,6 @@
   // Se escribe lo que debe decir y el celular genera la voz con el modelo colombiano MMS (Meta MMS afinado
   // por ylacombe, licencia CC BY-NC 4.0: uso no comercial). La primera vez descarga la voz (necesita internet);
   // después queda guardada en el celular. El audio generado se guarda en la máquina como una grabación propia.
-  const VOZ_MODELO = 'ylacombe/mms-spa-finetuned-colombian-monospeaker';
-  let vozMotor = null;
-  async function cargarVoz(progreso) {
-    if (vozMotor) return vozMotor;
-    const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2');
-    T.env.allowLocalModels = false;
-    const avance = {};
-    const cb = (e) => {
-      if (e && e.file && e.total) { avance[e.file] = [e.loaded || 0, e.total]; let a = 0, t = 0; Object.values(avance).forEach((x) => { a += x[0]; t += x[1]; }); progreso(t ? a / t : 0, t); }
-    };
-    try { vozMotor = await T.pipeline('text-to-speech', VOZ_MODELO, { dtype: 'q8', progress_callback: cb }); }
-    catch (e) { vozMotor = await T.pipeline('text-to-speech', VOZ_MODELO, { dtype: 'fp32', progress_callback: cb }); }
-    return vozMotor;
-  }
   /** Números a palabras (la voz lee letras, no cifras): 1.500 -> "mil quinientos" */
   function numeroEnLetras(n) {
     n = Math.floor(Math.abs(n));
@@ -574,21 +560,24 @@
   function textoParaVoz(t) {
     return String(t).replace(/(\d{1,3}(?:[.,]\d{3})+|\d+)/g, (m) => ' ' + numeroEnLetras(parseInt(m.replace(/[.,]/g, ''), 10)) + ' ').replace(/\s+/g, ' ').trim();
   }
-  function aWav(muestras, frecuencia) {
-    const n = muestras.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-    const w = (o, s2) => { for (let i = 0; i < s2.length; i++) v.setUint8(o + i, s2.charCodeAt(i)); };
-    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, frecuencia, true); v.setUint32(28, frecuencia * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
-    let max = 0; for (let i = 0; i < n; i++) max = Math.max(max, Math.abs(muestras[i]));
-    const g = max > 0 ? Math.min(4, 0.92 / max) : 1;   // volumen parejo con los demás sonidos
-    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, muestras[i] * g)) * 32767, true);
-    return new Blob([buf], { type: 'audio/wav' });
-  }
   // ---- ElevenLabs (voces naturales; plan gratis: 10.000 caracteres al mes, uso no comercial, con crédito)
   const EL = 'https://api.elevenlabs.io/v1';
-  const elGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-  const elSet = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { } };
+  let elGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  let elSet = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { } };
+  // La clave y la voz se guardan en la máquina (ajustes), así todos los celulares del operador las usan.
+  const VOZK = { blElClave: 'vozClave', blElVoz: 'vozId', blElVozNombre: 'vozNombre' };
+  const elGetL = elGet, elSetL = elSet;
+  elGet = (k) => VOZK[k] ? String((cfg && cfg.ajustes && cfg.ajustes[VOZK[k]]) || '') : elGetL(k);
+  elSet = (k, v) => { if (!VOZK[k]) return elSetL(k, v); cfg.ajustes[VOZK[k]] = v || ''; guardar(true); };
   const elClave = () => elGet('blElClave');
+  /** Si un celular tenía la clave guardada antes en él mismo, se pasa a la máquina una sola vez */
+  function migrarClaveVoz() {
+    try {
+      const k = localStorage.getItem('blElClave'); if (!k || !cfg || !cfg.ajustes) return;
+      if (!cfg.ajustes.vozClave) { cfg.ajustes.vozClave = k; cfg.ajustes.vozId = localStorage.getItem('blElVoz') || ''; cfg.ajustes.vozNombre = localStorage.getItem('blElVozNombre') || ''; guardar(true); }
+      ['blElClave', 'blElVoz', 'blElVozNombre', 'blVozMotor'].forEach((x) => localStorage.removeItem(x));
+    } catch (e) { }
+  }
   async function elPedir(ruta, op) {
     op = op || {};
     let r;
@@ -632,11 +621,11 @@
     $('elNo').onclick = volver;
     $('elOk').onclick = async () => {
       const k = $('elClave').value.trim();
-      if (!k) { elSet('blElClave', ''); elSet('blElVoz', ''); elSet('blElVozNombre', ''); toast('Voz natural desactivada'); volver(); return; }
+      if (!k) { Object.assign(cfg.ajustes, { vozClave: '', vozId: '', vozNombre: '' }); guardar(true); toast('Voz natural desactivada'); volver(); return; }
       const est = $('vtEstado'); $('elOk').disabled = true; est.innerHTML = '<span>Comprobando…</span>';
-      const ant = elClave(); elSet('blElClave', k);
-      try { await elPedir('/voices'); toast('Voz natural activada'); elElegirVoz(volver); }
-      catch (e) { elSet('blElClave', ant); if ($('vtEstado')) { est.innerHTML = '<span class="vt-error">' + esc(e.message) + '</span>'; $('elOk').disabled = false; } }
+      const ant = elClave(); cfg.ajustes.vozClave = k;
+      try { await elPedir('/voices'); guardar(true); toast('Voz natural activada'); elElegirVoz(volver); }
+      catch (e) { cfg.ajustes.vozClave = ant; if ($('vtEstado')) { est.innerHTML = '<span class="vt-error">' + esc(e.message) + '</span>'; $('elOk').disabled = false; } }
     };
     setTimeout(() => { try { $('elClave').focus(); } catch (e) { } }, 60);
   }
@@ -669,7 +658,7 @@
               const r = await elPedir('/voices/add/' + encodeURIComponent(v.dueno) + '/' + encodeURIComponent(v.id), { metodo: 'POST', json: { new_name: v.nombre } });
               id = r.voice_id || id;
             }
-            elSet('blElVoz', id); elSet('blElVozNombre', v.nombre); if (elMuestra) elMuestra.pause(); toast('Voz escogida: ' + v.nombre); volver();
+            Object.assign(cfg.ajustes, { vozId: id, vozNombre: v.nombre }); guardar(true); if (elMuestra) elMuestra.pause(); toast('Voz escogida: ' + v.nombre); volver();
           } catch (e) { toast(e.message, 4500); x.disabled = false; x.textContent = 'Usar'; }
         };
       });
@@ -701,49 +690,32 @@
   function vozPorTexto(slot, titulo, textoInicial, tonoInicial) {
     const reabrir = (t) => vozPorTexto(slot, titulo, t !== undefined ? t : ($('vtTexto') ? $('vtTexto').value : textoInicial), tono);
     let tono = tonoInicial || 'normal';
-    const clave = elClave(), natural = !!clave, nomVoz = elGet('blElVozNombre');
-    abrirModal(`<h3 id="vtTitulo">${esc(titulo)}</h3>
-      ${natural ? `<div class="vt-fila"><div class="vt-voz-t"><b>${esc(nomVoz || 'Escoger voz')}</b></div><button class="vt-usar" id="vtVoz">Cambiar</button></div>
-        <div class="seg" id="vtTono">${TONOS.map((t) => `<button data-t="${t[0]}" class="${t[0] === tono ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` : ''}
+    const nomVoz = elGet('blElVozNombre');
+    if (!elClave()) { cerrarModal(); toast('Falta la clave de voz natural en Más'); return; }
+    abrirModal(`<h3>${esc(titulo)}</h3>
+      <div class="vt-fila"><div class="vt-voz-t"><b>${esc(nomVoz || 'Escoger voz')}</b></div><button class="vt-usar" id="vtVoz">Cambiar</button></div>
+      <div class="seg" id="vtTono">${TONOS.map((t) => `<button data-t="${t[0]}" class="${t[0] === tono ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <textarea id="vtTexto" class="pt-campo vt-texto" rows="3" maxlength="240" placeholder="Lo que dice la voz">${esc(textoInicial || '')}</textarea>
       <div id="vtEstado" class="vt-estado" aria-live="polite"></div>
       <button class="btn" id="vtGenerar">${IC.voz} Generar</button><button class="btn2" id="vtCancel">Cancelar</button>
-      <p class="vt-credito">${natural ? 'Voz: ElevenLabs' : 'Voz: MMS · ylacombe'}</p>`);
+      <p class="vt-credito">Voz: ElevenLabs</p>`);
     $('vtCancel').onclick = () => { if (elMuestra) elMuestra.pause(); cerrarModal(); };
     document.querySelectorAll('#vtTono button').forEach((x) => { x.onclick = () => { tono = x.dataset.t; document.querySelectorAll('#vtTono button').forEach((y) => y.classList.toggle('on', y === x)); }; });
     if ($('vtVoz')) $('vtVoz').onclick = () => { const t = $('vtTexto').value; elElegirVoz(() => reabrir(t)); };
-    // Configuración escondida: mantener presionado el título 2 segundos abre la clave de ElevenLabs
-    let tPres = 0; const tit = $('vtTitulo');
-    const soltar = () => clearTimeout(tPres);
-    tit.addEventListener('pointerdown', () => { tPres = setTimeout(() => { const t = $('vtTexto').value; elConectar(() => reabrir(t)); }, 2000); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tit.addEventListener(ev, soltar));
-    tit.addEventListener('contextmenu', (e) => e.preventDefault());
-    if (natural && !elGet('blElVoz')) { setTimeout(() => elElegirVoz(() => reabrir(textoInicial)), 0); return; }
+    if (!elGet('blElVoz')) { setTimeout(() => elElegirVoz(() => reabrir(textoInicial)), 0); return; }
     if (!$('vtGenerar')) return;
     $('vtGenerar').onclick = async () => {
       const texto = $('vtTexto').value.trim(); if (!texto) { $('vtTexto').focus(); return; }
       const est = $('vtEstado'), bt = $('vtGenerar'); bt.disabled = true;
       try {
-        let blob, ext;
-        if (natural) {
-          est.innerHTML = '<span>Generando la voz…</span>';
-          blob = await elGenerar(textoParaVoz(texto), tono); ext = 'mp3';
-        } else {
-          est.innerHTML = '<span>Preparando la voz…</span><i class="vt-barra"><b style="width:0%"></b></i>';
-          const m = await cargarVoz((f, total) => {
-            if (!$('vtEstado')) return;
-            est.innerHTML = `<span>Descargando la voz la primera vez · ${Math.round(f * 100)}%${total ? ' de ' + Math.round(total / 1048576) + ' MB' : ''}</span><i class="vt-barra"><b style="width:${Math.round(f * 100)}%"></b></i>`;
-          });
-          if (!$('vtEstado')) return;
-          est.innerHTML = '<span>Generando la voz…</span>';
-          const r = await m(textoParaVoz(texto)); blob = aWav(r.audio, r.sampling_rate); ext = 'wav';
-        }
+        est.innerHTML = '<span>Generando…</span>';
+        const blob = await elGenerar(textoParaVoz(texto), tono), ext = 'mp3';
         if (!$('vtEstado')) return;
         vozVistaPrevia(slot, titulo, texto, tono, blob, ext);
       } catch (e) {
         console.warn(e);
         if ($('vtEstado')) {
-          est.innerHTML = '<span class="vt-error">' + esc(natural ? e.message : 'Sin conexión a internet') + '</span>';
+          est.innerHTML = '<span class="vt-error">' + esc(e.message) + '</span>';
           bt.disabled = false;
         }
       }
@@ -973,7 +945,7 @@
     const teclas = (act, lb) => `<div class="fila"><span class="t">${lb}<small class="tecla${cfg.teclas[act].length ? '' : ' vacia'}">${cfg.teclas[act].length ? esc(cfg.teclas[act].join(' · ').replace(/KEYCODE_/g, '')) : 'sin asignar'}</small></span>${cfg.teclas[act].length ? `<button class="ic" data-a="limpiarTecla" data-k="${act}" aria-label="Quitar">${IC.del}</button>` : ''}<button class="ic on" data-a="aprenderAct" data-k="${act}" data-e="${esc(lb)}" aria-label="Aprender">${IC.play}</button></div>`;
     return `<h1>Operador</h1>
       ${seccionConexion()}
-      <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)} · Toca una sección para abrirla.</p>
+      <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)}</p>
       <h2>Mostrar en la pantalla</h2>
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
 ${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
@@ -1005,8 +977,11 @@ ${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máq
         <span class="tecla${h.tecla ? '' : ' vacia'}" style="flex:none;white-space:nowrap">${h.tecla ? esc(h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>
         <button class="ic on" data-a="aprenderH" data-i="${i}" aria-label="Aprender tecla">${IC.play}</button><button class="ic" data-a="borrarH" data-i="${i}" aria-label="Quitar hueco">${IC.del}</button></div></div>`).join('')}
       <button class="btn2" data-a="nuevoH">+ Agregar hueco</button>
-      <p class="ayuda">La bolirana usa dos botones: <b>CAMBIAR</b> (mueve o alterna) y <b>ACEPTAR</b> (elige). Mantener los dos 2 segundos vuelve al inicio; en el inicio, 6 segundos abren el menú del operador.</p>${teclas('A', 'Botón CAMBIAR')}${teclas('B', 'Botón ACEPTAR')}${teclas('FIN', 'Bola perdida (cayó sin atinar: cuenta como tiro sin puntos)')}${teclas('START', 'Botón START (opcional, si la máquina tiene uno)')}
+      ${teclas('A', 'Botón CAMBIAR')}${teclas('B', 'Botón ACEPTAR')}${teclas('FIN', 'Bola perdida (cayó sin atinar: cuenta como tiro sin puntos)')}${teclas('START', 'Botón START (opcional, si la máquina tiene uno)')}
       ${selk('modoTeclado', 'Modo teclado', [['estandar', 'Estándar'], ['combos', 'Combos de huecos']])}
+${FIN}${sec('voznat', 'Voz natural', 'Voz por texto con ElevenLabs')}
+      <div class="fila"><span class="t">Clave<small>${aj.vozClave ? 'Guardada en la máquina' : 'Sin clave'}</small></span><button class="vt-usar" data-a="vozClave">${aj.vozClave ? 'Cambiar' : 'Poner'}</button></div>
+      ${aj.vozClave ? `<div class="fila"><span class="t">Voz<small>${esc(aj.vozNombre || 'Sin escoger')}</small></span><button class="vt-usar" data-a="vozElegir">Cambiar</button></div>` : ''}
 ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       ${vActualizaciones()}${FIN}${sec('maquina', 'Máquina', 'Publicidad, red propia y pantalla de inicio')}
       ${tog('publicidad', 'Publicidad en la pantalla de espera')}
@@ -1205,6 +1180,8 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'nuevoPaq': { const n = await pedirTexto('Nombre del paquete', 'Mi paquete', { si: 'Crear paquete' }); if (!n) break; try { const p = await api.crearPaquete(n); await cargarPaquetes(); sonVista = p.id; pintar(); } catch (er) { toast('No se pudo crear'); } break; }
       case 'importarPaq': elegirArchivo('', async (f) => { toast('Importando…', 20000); try { const p = await api.importarPaquete(f); await cargarPaquetes(); toast('Paquete "' + p.nombre + '" importado', 2500); } catch (er) { toast('Ese archivo no es un paquete de sonidos', 3000); } }); break;
       case 'exportarPaq': exportarPaquete(d.id); break;
+      case 'vozClave': elConectar(() => { cerrarModal(); pintar(); }); break;
+      case 'vozElegir': elElegirVoz(() => { cerrarModal(); pintar(); }); break;
       case 'borrarPaq': if (await confirmar('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
       case 'asignar': modalAsignar(d.s, d.e); break;
       case 'fabrica': if (await confirmar('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
