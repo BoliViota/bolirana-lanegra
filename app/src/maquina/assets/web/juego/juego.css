@@ -296,3 +296,9 @@ body.en-inicio #aviso { bottom: auto; top: 132px; left: 64px; transform: none; m
 .rl-total b { color: var(--tx); font-family: var(--fd); font-weight: var(--fw); }
 .rl-caja.ya .rl-total { animation: rlSube .5s .25s both; }
 @keyframes rlSube { 0% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: none; } }
+
+/* Aviso al mantener los dos botones */
+.aviso-doble { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 60; min-width: 760px; padding: 22px 34px 26px; border-radius: var(--rd); background: var(--s1); border: 2px solid var(--ac2); box-shadow: 0 10px 40px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 14px; font-size: 30px; font-weight: 700; text-align: center; }
+.aviso-doble.oculto { display: none; }
+.aviso-doble i { display: block; height: 10px; border-radius: 6px; background: var(--s2); overflow: hidden; }
+.aviso-doble b { display: block; height: 100%; width: 0; background: var(--ac2); transition: width .1s linear; }

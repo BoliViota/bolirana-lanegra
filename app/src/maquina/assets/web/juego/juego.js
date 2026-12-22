@@ -689,7 +689,7 @@
 
   // ------------------------------------------------------------ menú en juego
   function abrirMenuJuego() {
-    capa = { tipo: 'menu', sel: 0 }; dibujarMenuJuego();
+    capa = { tipo: 'menu', sel: 0, t0: Date.now() }; dibujarMenuJuego();
   }
   var OPS_MENU = function () { return [['continuar', T.continuar], ['agregar', T.agregar], ['pasar', T.pasarTurno], ['deshacer', T.deshacer], ['ruleta', T.ruletaBonus], ['terminar', T.terminarJuego]]; };
   function dibujarMenuJuego() {
@@ -840,7 +840,8 @@
   }
   function tecla(nombre) {
     Sonido.desbloquear();
-    if (botonFisico(nombre, true)) return;
+    teclasAbajo[nombre] = Date.now();
+    if (!bloqueado()) { var ab = actDeTecla(nombre); if (ab) { botonAbajo(ab); return; } }
     if (buf.indexOf(nombre) < 0) buf.push(nombre);
     var vivo = $('aprTecla'); if (vivo && aprendiendo) vivo.textContent = 'Teclas recibidas: ' + buf.map(function (k) { return k.replace('KEYCODE_', ''); }).join(' + ');
     if (!usaCombos()) { resolverTeclas(); return; }
@@ -861,6 +862,7 @@
     Object.keys(cfg.teclas).forEach(function (a) { cfg.teclas[a].forEach(function (x) { asignados.push(norm(x)); }); });
     asignados = asignados.filter(Boolean);
     var exacto = asignados.indexOf(c) >= 0;
+    if (partes.length === 1 && letraDeBoton(partes[0])) return pasado > MAX_COMBO_MS ? 0 : JUNTAS_MS;   // Y o U solas: botón (la L ya estaba apretada)
     var esParte = asignados.some(function (a) { var ps = a.split('+'); return ps.length > partes.length && partes.every(function (p) { return ps.indexOf(p) >= 0; }); });
     if (exacto && !esParte) return pasado > MAX_COMBO_MS ? 0 : 40;   // ya está completo: casi de una
     if (esParte) return Math.max(0, MAX_PARTE_MS - pasado);   // solo L+Z (o L): hasta 1 s para que llegue la letra del hueco
@@ -902,13 +904,14 @@
         return !completos.some(function (o) { return o !== c && o.k.length > c.k.length && mio.every(function (p) { return o.k.split('+').indexOf(p) >= 0; }); });
       });
       var actos = completos.map(function (c) { return c.r.act; });
-      if (actos.indexOf('A') >= 0 && actos.indexOf('B') >= 0) { dosBotonesCombo(ks); completos = completos.filter(function (c) { return c.r.act !== 'A' && c.r.act !== 'B'; }); }
+      if (actos.indexOf('A') >= 0 && actos.indexOf('B') >= 0) { botonAbajo('A'); botonAbajo('B'); completos = completos.filter(function (c) { return c.r.act !== 'A' && c.r.act !== 'B'; }); }
       if (completos.length) { completos.forEach(function (c) { ejecutar(c.r); }); return; }
       if (actos.length) return;
     }
     ks.forEach(unaTecla);
   }
   function ejecutar(r) {
+    if (r.act === 'A' || r.act === 'B') { botonAbajo(r.act); return; }
     if (r.h) unaTeclaHueco(r.h);
     else if (r.act === 'FIN' && finDeTurno()) return;
     else accionFisica(r.act);
@@ -933,48 +936,95 @@
     if (r && r.h) { unaTeclaHueco(r.h); return; }
     var act = r && r.act;
     if (act === 'FIN' && finDeTurno()) return;
+    if (act === 'A' || act === 'B') { botonAbajo(act); return; }
     if (act) { accionFisica(act); return; }
+    // Letra de un botón que llegó sola (la L ya estaba apretada): es ese botón
+    var lb = letraDeBoton(k); if (lb) { botonAbajo(lb); return; }
     if (NAV[corto]) { accion(NAV[corto]); return; }
+    // L, Z, H… sueltas son parte de un hueco o botón: no se avisa nada
+    if (esParteDeAlgo(k)) return;
     aviso('Tecla ' + corto + ' sin asignar · calíbrala en el menú del operador o desde el celular');
   }
   // ------------------------------------------------------------ los dos botones de la máquina: CAMBIAR (A) y ACEPTAR (B)
+  // Cada pulsación es UNA acción, aunque la máquina repita la tecla mientras se mantiene (si no, el menú se abre y se cierra solo).
   // Mantener los dos 2 s: vuelve al inicio. En el inicio, mantenerlos 6 s: menú del operador.
-  var pulsados = {}, dobleT = null, dobleOpT = null, dobleUsado = false;
+  var diagLog = [];
+  function diag(t) { diagLog.push(Math.round(performance.now()) + ' ' + t); if (diagLog.length > 80) diagLog.shift(); }
   var conArriba = (function () { try { return localStorage.getItem('blTeclaArriba') === '1'; } catch (e) { return false; } })();
+  var BT = { A: null, B: null }, dobleIni = 0, dobleHecho = '', dobleIv = null;
+  var ESPERA_OTRO_MS = 150, SUELTA_MS = 260, SIN_EVENTOS_MS = 700;
   function actDeTecla(nombre) { var r = buscarAsignado(nombre); return r && r.act && (r.act === 'A' || r.act === 'B') ? r.act : null; }
-  /** true si la tecla es uno de los dos botones y ya se atendió (se actúa al soltar, para poder detectar los dos juntos) */
-  function botonFisico(nombre, abajo) {
-    if ((capa && capa.tipo === 'calibrar') || aprendiendo) return false;
-    var act = actDeTecla(nombre); if (!act) return false;
-    if (abajo) {
-      pulsados[act] = Date.now();
-      if (pulsados.A && pulsados.B && !dobleT) {
-        dobleUsado = true;
-        dobleT = setTimeout(function () { if (pant !== 'inicio') { salirAlInicio(); aviso('Volviste al inicio', 2500); } }, 2000);
-        dobleOpT = setTimeout(function () { if (pant === 'inicio') { ir('operador'); Sonido.efecto('menu'); } }, 6000);
-      }
-      return conArriba;   // con aviso de "soltar", la acción se hace al soltar
-    }
-    var t = pulsados[act]; delete pulsados[act];
-    clearTimeout(dobleT); clearTimeout(dobleOpT); dobleT = dobleOpT = null;
-    if (!pulsados.A && !pulsados.B) { var usado = dobleUsado; dobleUsado = false; if (!usado && t) accionFisica(act); }
-    return true;
+  /** Letra propia de un botón (Y de L+Y, U de L+U): no la usa el otro botón ni ningún hueco */
+  function letraDeBoton(nombre) {
+    var deA = cfg.teclas.A.some(function (x) { return norm(x).split('+').indexOf(nombre) >= 0; });
+    var deB = cfg.teclas.B.some(function (x) { return norm(x).split('+').indexOf(nombre) >= 0; });
+    if (deA === deB) return null;
+    var enHueco = cfg.tablero.some(function (h) { return norm(h.tecla).split('+').indexOf(nombre) >= 0; });
+    return enHueco ? null : (deA ? 'A' : 'B');
   }
-  // Los dos botones al tiempo cuando la máquina los manda como combos (L+Y y L+U): se cuenta el tiempo hasta que se suelte alguno
-  var dobleCombo = null;
-  function dosBotonesCombo(ks) {
-    if (dobleT) return;
-    dobleCombo = ks.slice(); dobleUsado = true;
-    dobleT = setTimeout(function () { dobleCombo = null; if (pant !== 'inicio') { salirAlInicio(); aviso('Volviste al inicio', 2500); } }, 2000);
-    dobleOpT = setTimeout(function () { if (pant === 'inicio') { ir('operador'); Sonido.efecto('menu'); } }, 6000);
+  function esParteDeAlgo(k) {
+    if (cfg.tablero.some(function (h) { return norm(h.tecla).split('+').indexOf(k) >= 0; })) return true;
+    return Object.keys(cfg.teclas).some(function (a) { return cfg.teclas[a].some(function (x) { return norm(x).split('+').indexOf(k) >= 0; }); });
+  }
+  function bloqueado() { return (capa && capa.tipo === 'calibrar') || aprendiendo; }
+  function botonAbajo(act) {
+    diag('abajo ' + act + (BT[act] ? ' (repite)' : ''));
+    if (bloqueado()) { accionFisica(act); return; }
+    var s = BT[act];
+    // Si el botón ya se soltó antes de reconocer el combo (toque rápido), la pulsación ya terminó
+    var suelto = conArriba && !botonApretado(act);
+    if (s) { s.arriba = suelto; programarFinBoton(act); return; }   // la máquina repite la tecla: sigue siendo la misma pulsación
+    s = BT[act] = { ini: Date.now(), arriba: suelto, finT: null, actT: null };
+    programarFinBoton(act);
+    if (BT[act === 'A' ? 'B' : 'A']) { empezarDoble(); return; }
+    // Se espera un instante por si llega el otro botón (los dos juntos no hacen la acción de ninguno)
+    s.actT = setTimeout(function () { if (BT[act] === s && !dobleIni) { diag('accion ' + act); accionFisica(act); } }, ESPERA_OTRO_MS);
+  }
+  var teclasAbajo = {};
+  function botonApretado(act) { return Object.keys(teclasAbajo).some(function (k) { return actDeTecla(k) === act || letraDeBoton(k) === act; }); }
+  function botonArriba(act) { var s = BT[act]; if (!s) return; s.arriba = true; programarFinBoton(act); }
+  function programarFinBoton(act) {
+    var s = BT[act]; clearTimeout(s.finT);
+    if (conArriba && !s.arriba) return;   // está apretado: espera a que lo suelten
+    s.finT = setTimeout(function () { terminarBoton(act); }, s.arriba ? SUELTA_MS : SIN_EVENTOS_MS);
+  }
+  function terminarBoton(act) {
+    var s = BT[act]; if (!s) return; diag('suelto ' + act);
+    clearTimeout(s.finT); BT[act] = null;
+    if (dobleIni) { dobleIni = 0; clearInterval(dobleIv); avisoDoble(''); }
+    if (!BT.A && !BT.B) dobleHecho = '';
+  }
+  function empezarDoble() {
+    if (BT.A) clearTimeout(BT.A.actT);
+    if (BT.B) clearTimeout(BT.B.actT);
+    if (dobleHecho) return;
+    dobleIni = Date.now(); clearInterval(dobleIv);
+    avisoDoble(pant === 'inicio' ? 'Mantén los dos botones: menú del operador' : 'Mantén los dos botones: volver al inicio');
+    dobleIv = setInterval(function () {
+      if (!BT.A || !BT.B || !dobleIni) { clearInterval(dobleIv); return; }
+      var t = Date.now() - dobleIni;
+      if (pant !== 'inicio' && t >= 2000 && !dobleHecho) { dobleHecho = 'inicio'; salirAlInicio(); avisoDoble(''); aviso('Volviste al inicio', 2500); Sonido.efecto('menu'); }
+      else if (pant === 'inicio' && t >= 6000 && dobleHecho !== 'operador') { dobleHecho = 'operador'; clearInterval(dobleIv); avisoDoble(''); ir('operador'); Sonido.efecto('menu'); }
+      else if (!dobleHecho || dobleHecho === 'inicio') {
+        var meta = pant === 'inicio' ? 6000 : 2000, falta = Math.max(0, Math.ceil((meta - t) / 1000));
+        avisoDoble((pant === 'inicio' ? 'Menú del operador en ' : 'Volviendo al inicio en ') + falta + ' s · mantén los dos botones', t / meta);
+      }
+    }, 100);
+  }
+  /** Aviso con barra de progreso mientras se mantienen los dos botones */
+  function avisoDoble(txt, frac) {
+    var el = $('avisoDoble');
+    if (!el) { el = document.createElement('div'); el.id = 'avisoDoble'; el.className = 'aviso-doble oculto'; el.innerHTML = '<span></span><i><b></b></i>'; document.body.appendChild(el); }
+    if (!txt) { el.classList.add('oculto'); return; }
+    el.querySelector('span').textContent = txt;
+    el.querySelector('b').style.width = Math.round(Math.min(1, frac || 0) * 100) + '%';
+    el.classList.remove('oculto');
   }
   function teclaArriba(nombre) {
-    if (dobleCombo && dobleCombo.indexOf(nombre) >= 0) {
-      clearTimeout(dobleT); clearTimeout(dobleOpT); dobleT = dobleOpT = null; dobleCombo = null; dobleUsado = false; pulsados = {};
-      return;
-    }
-    if (!conArriba) { conArriba = true; try { localStorage.setItem('blTeclaArriba', '1'); } catch (e) { } return; }
-    botonFisico(nombre, false);
+    delete teclasAbajo[nombre];
+    if (!conArriba) { conArriba = true; try { localStorage.setItem('blTeclaArriba', '1'); } catch (e) { } }
+    var act = actDeTecla(nombre) || letraDeBoton(nombre);
+    if (act) botonArriba(act);
   }
   function salirAlInicio() {
     clearInterval(desReloj); des = null; motor = null; cerrarCapa(); ir('inicio');
@@ -995,7 +1045,7 @@
         var n = OPS_MENU().length;
         if (a === 'A' || a === 'ABAJO') { capa.sel = (capa.sel + 1) % n; dibujarMenuJuego(); }
         else if (a === 'ARRIBA') { capa.sel = (capa.sel - 1 + n) % n; dibujarMenuJuego(); }
-        else if (a === 'B' || a === 'START') elegirMenuJuego();
+        else if (a === 'B' || a === 'START') { if (Date.now() - (capa.t0 || 0) < 450) return; elegirMenuJuego(); }
         else if (a === 'ATRAS') { cerrarCapa(); rPartida(); }
         return;
       }
@@ -1473,7 +1523,7 @@
     document.addEventListener('click', function () { Sonido.desbloquear(); });
   }
 
-  window.BL = {
+  window.BL = { diag: function () { return diagLog.slice(); },
     tecla: tecla, teclaArriba: teclaArriba, remoto: remoto,
     vozFin: function (id) { Sonido.vozFin(id); },
     redCambio: function () { leerInfo(); },
