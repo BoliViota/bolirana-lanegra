@@ -171,6 +171,12 @@
     var celebra = estilo === 'cel';
     return tts(txt(slot, vars), celebra ? 1.3 : 1.0, celebra ? 1.12 : 0.95, volVoz()).then(function () { return { dur: 0, origen: 'sintetica' }; });
   }
+  /** Segundos que dura un audio (el real si ya cargó) o una frase dicha por la voz sintética */
+  function durAudio(r, frase) {
+    if (!r) return 0.8 + String(frase || '').length * 0.075;
+    var a = listos[r.url];
+    return a && isFinite(a.duration) && a.duration > 0 ? a.duration : (r.dur || 3);
+  }
   /** Los clips largos de la biblioteca ya traen su música y su celebración. */
   function traeMusica(r) { return r && r.origen === 'biblioteca' && r.dur >= 7; }
 
@@ -318,8 +324,9 @@
   }
   var generacion = 0;
   /** Calla todo lo que suena o espera turno (una bola nueva no espera a que termine el sonido anterior) */
+  var diciendoTurno = 0;   // hasta cuándo suena el anuncio de un turno
   function cortar() {
-    generacion++;
+    generacion++; diciendoTurno = 0;
     cola.length = 0;
     clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
     if (pendientesVozHay()) callarTts();
@@ -445,19 +452,26 @@
     },
 
     /** Cambio de turno. n = número del jugador en la partida (1…16), para la biblioteca. */
-    turno: function (jugador, n) {
-      if (!cfg.ajustes.decirTurno) return;
+    /** empieza(ms): se llama en el momento en que arranca la voz, para que el anuncio en pantalla salga con ella */
+    turno: function (jugador, n, empieza) {
+      if (!cfg.ajustes.decirTurno) { if (empieza) encolar(function () { empieza(0); }); return; }
+      // Si todavía se está anunciando el turno anterior, se corta: el nuevo sale de una
+      if (diciendoTurno && Date.now() < diciendoTurno) Sonido.saltar();
+      diciendoTurno = 0;
       var g = generacion;
       encolar(function () {
         if (g !== generacion) return;
+        diciendoTurno = Date.now() + 7000;
+        var fin = function () { if (g === generacion) diciendoTurno = 0; };
         var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id);
+        if (empieza) empieza(1000 * durAudio(nombre ? null : resolver('turno', { n: n }), txt('turno', { nombre: jugador.nombre })));
         if (nombre && fuente() !== 'sintetica') {
           // Nombre grabado: "Turno de" (del paquete o voz) + el nombre
           var r = fuente() === 'paquete' ? resolver('turno', {}, 'paquete') : null;
           var antes = r ? clip(r.url, volVoz()) : tts(txt('turno', { nombre: '' }).replace(/\s+$/, ''), 1, 0.95, volVoz());
-          return antes.then(function () { if (g === generacion) return clip(nombre, volVoz()); });
+          return antes.then(function () { if (g === generacion) return clip(nombre, volVoz()); }).then(fin);
         }
-        return voz('turno', { nombre: jugador.nombre, n: n }, 'base');
+        return voz('turno', { nombre: jugador.nombre, n: n }, 'base').then(fin);
       });
     },
 
@@ -470,8 +484,21 @@
       });
     },
 
+    /** Inicio de partida. Suena ya y devuelve cuántos ms dura, para que la pantalla se arme al mismo ritmo */
     inicio: function () {
-      encolar(function () { return voz('inicio', {}, 'base'); });
+      var r = resolver('inicio', {}), s = Math.min(12, durAudio(r, txt('inicio', {})));
+      // El audio de la biblioteca termina con una cola suave: el anuncio del jugador entra sobre ella, sin silencio en medio
+      var util = (r && r.origen === 'biblioteca' && s >= 6 ? s - 1.1 : s) * 1000;
+      ahora(function () {
+        if (!r) return voz('inicio', {}, 'base');
+        return Promise.race([clip(r.url, volVoz(), 16000), util < s * 1000 ? esperar(util) : new Promise(function () { })]);
+      });
+      return util;
+    },
+    /** Corta lo que suena ahora y sigue con lo que viene en la cola */
+    saltar: function () {
+      clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
+      callarTts(); if (soltarTarea) soltarTarea();
     },
 
     monona: function (jugador) {

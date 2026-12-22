@@ -59,6 +59,7 @@
   function ir(p) {
     if (p !== 'inicio') quitarCarga();
     if (p !== 'inicio') terminarVideo(true);   // la bienvenida nunca tapa otra pantalla (configuración, sorteo…)
+    if (p !== 'partida' && p !== 'desafio') { terminarConstruccion(); turnoN++; var ctu = $('c-turno'); if (ctu) ctu.className = ''; }
     if (p !== 'inicio') { Sonido.cortarEntrada(); entraHasta = 0; }
     pant = p; document.body.classList.toggle('en-inicio', p === 'inicio'); sel = 0; capa = null; $('capa').classList.add('oculto');
     detenerAtraccion();
@@ -546,13 +547,13 @@
   }
   function conTransicion(seguir) {
     terminarVideo(true);   // si la bienvenida seguía sonando, se corta
-    if (!cfg.ajustes.bolasInicio) { construirPartida(); seguir(); return; }
+    if (!cfg.ajustes.bolasInicio) { seguir(); return; }
     // El sonido de las bolas y chispas (el del mismo clip)
     Sonido.detenerTodo(); Sonido.cortarEntrada();
     var suena = function () { if (Sonido.bolas()) return; try { if (!audioBolas) { audioBolas = new Audio('../video/inicio-partida.m4a'); audioBolas.preload = 'auto'; } audioBolas.currentTime = 0; audioBolas.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8)); var pa = audioBolas.play(); if (pa && pa.catch) pa.catch(function () { }); } catch (e) { } };
     var cont = capaBolas(), v = cont.querySelector('video'), hecho = false, vivo = true, t0 = Date.now(), t1 = 0;
     cont.enUso = true; cont.calienta = false; cont.caliente = 0;
-    var sigue = function () { if (hecho) return; hecho = true; construirPartida(); seguir(); };
+    var sigue = function () { if (hecho) return; hecho = true; seguir(); };
     var quitar = function () { if (!vivo) return; vivo = false; cont.enUso = false; clearTimeout(alfaT); cont.classList.add('oculto'); try { v.pause(); } catch (e) { } sigue(); };
     v.onended = quitar; v.onerror = quitar;
     if (v.error || (MEZCLA && !cont.pintar)) { quitar(); return; }
@@ -571,13 +572,20 @@
     })();
     clearTimeout(alfaT); alfaT = setTimeout(quitar, 7500);
   }
-  /** La partida se arma por partes: encabezado, tarjeta del que lanza, su foto, el puntaje, la caja de esferas y la lista */
+  /**
+   * La partida se arma por partes al ritmo del audio de inicio: encabezado, tarjetas, fotos, nombres, puntajes, esferas y
+   * por último "Lanzando". ms = lo que dura ese audio; la última pieza cae cuando la voz termina.
+   */
   var construyeT = null;
-  function construirPartida() {
-    document.body.classList.remove('construye'); void document.body.offsetWidth;
+  function construirPartida(ms) {
+    var D = Math.max(1.6, (ms || 0) / 1000 - 0.5);
+    terminarConstruccion(); void document.body.offsetWidth;
+    document.body.style.setProperty('--D', D.toFixed(2) + 's');
     document.body.classList.add('construye');
-    clearTimeout(construyeT); construyeT = setTimeout(function () { document.body.classList.remove('construye'); }, 2300);
+    construyeT = setTimeout(terminarConstruccion, D * 1000 + 900);
   }
+  function construyendo() { return document.body.classList.contains('construye'); }
+  function terminarConstruccion() { clearTimeout(construyeT); document.body.classList.remove('construye'); }
   function arrancar(comps) {
     conTransicion(function () { arrancarYa(comps); });
   }
@@ -585,7 +593,7 @@
     ultimosComps = comps; detenerAtraccion();
     motor = new Motor(cfg, alEvento);
     pant = 'partida'; capa = null; $('capa').classList.add('oculto'); firma = '';
-    Sonido.inicio();
+    construirPartida(Sonido.inicio());
     motor.nueva(comps);
     render(); publicar();
   }
@@ -769,6 +777,7 @@
     if (st.loteria) ch.push([T.loteriaNum, st.loteria.numero]);
     ch.push(['Pasador', aj.cambioAutomatico ? 'Auto' : 'Manual']);
     chips(ch); pie([['CAMBIAR', 'Menú'], ['ACEPTAR', 'Pasar turno']]);
+    document.body.classList.toggle('con-barra', !!dos);
     var f = (dos ? 'duo' : 'grupo:' + act.id + ':' + act.mi) + '|' + st.comps.map(function (c) { return c.id + ':' + c.mi; }).join(',') + '|' + JSON.stringify(cfg.media);
     var cont = $('pant');
     if (f !== firma || !cont.querySelector('.duo,.grupo')) {
@@ -840,7 +849,7 @@
       el.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1)'; el.style.transform = '';
     });
     if (!dos) {
-      var alto = Math.min(150, Math.floor((850 - 12 * n) / n)), fa = Math.max(44, alto - 26);
+      var alto = Math.min(150, Math.floor((826 - 12 * n) / n)), fa = Math.max(44, alto - 26);
       Array.prototype.forEach.call(cont.querySelectorAll('.fj'), function (el) {
         el.style.height = alto + 'px';
         var a = el.querySelector('.av'); a.style.width = fa + 'px'; a.style.height = fa + 'px';
@@ -880,22 +889,30 @@
 
   // ------------------------------------------------------------ anuncio del jugador que lanza (como el original)
   var anuncioT = null;
-  function anunciarTurno(comp, j) {
-    if (capa || !comp || !j) return;
-    // Mientras la partida se arma, el anuncio del primer turno espera a que termine
-    if (document.body.classList.contains('construye')) { setTimeout(function () { anunciarTurno(comp, j); }, 200); return; }
+  /** Cambio de turno: la voz y el cartel "Jugador número N" salen juntos (el cartel espera a que la voz arranque) */
+  var turnoN = 0;
+  function darTurno(comp, j, n) {
+    var yo = ++turnoN;
+    Sonido.turno(j, n, function (ms) { if (yo === turnoN) { terminarConstruccion(); anunciarTurno(comp, j, n, ms); } });
+  }
+  function anunciarTurno(comp, j, n, ms) {
+    if (capa || !comp || !j || (pant !== 'partida' && pant !== 'desafio')) return;
     var el = $('c-turno');
     if (!el) { el = document.createElement('div'); el.id = 'c-turno'; $('escenario').appendChild(el); }
-    var equipo = comp.miembros && comp.miembros.length > 1 ? '<span class="lb" style="font-size:26px">' + esc(comp.nombre) + '</span>' : '';
-    el.innerHTML = '<svg class="ct-flecha" viewBox="0 0 200 200" aria-hidden="true"><path class="ct-arco" d="M30 170 C 40 80, 110 40, 170 52"/><path class="ct-punta" d="M150 26 L186 54 L146 78 Z"/></svg><div class="ct-av">' + foto(j) + '</div><div class="fc ct-tx">' + equipo + '<span class="h1 ct-nm">' + esc(j.nombre) + '</span><span class="lb ct-lz">' + esc((T.lanzando || 'Lanzando') + '…') + '</span></div>';
-    el.className = 'on';
-    clearTimeout(anuncioT); anuncioT = setTimeout(function () { el.className = ''; }, 1900);
+    var equipo = comp.miembros && comp.miembros.length > 1, nom = equipo ? j.nombre + ' · ' + comp.nombre : j.nombre;
+    var tam = nom.length > 22 ? 52 : nom.length > 14 ? 68 : 92;
+    el.innerHTML = '<div class="ct-caja"><div class="ct-av">' + foto(j) + '</div><div class="ct-tx"><span class="ct-j">' + (equipo ? 'Equipo número' : 'Jugador número') + '</span>' +
+      '<span class="ct-nm" style="font-size:' + tam + 'px">' + esc(nom) + '</span><span class="ct-lz">¡Es tu turno!</span></div><div class="ct-n' + (n > 9 ? ' dos' : '') + '"><b>' + n + '</b></div></div>';
+    el.className = ''; void el.offsetWidth; el.className = 'on';
+    // Dura lo que se demora la voz en decirlo
+    clearTimeout(anuncioT); anuncioT = setTimeout(function () { el.className = ''; }, Math.max(2200, Math.min(3400, (ms || 0) * 0.62)));
   }
 
   // ------------------------------------------------------------ eventos del motor
   function alEvento(tipo, d) {
     var aj = cfg.ajustes;
     if (tipo === 'tiro') {
+      turnoN++; terminarConstruccion();   // lanzó antes de que terminara el anuncio: la bola manda
       var ct = $('c-turno'); if (ct) ct.className = '';
       var h = d.hueco, alto = h.valor >= Number(aj.celebrarDesde);
       var celebra = Sonido.tiro(h, d.jugador);
@@ -903,12 +920,12 @@
       etiqueta(et, '+' + fmt(h.valor), d.jugador.nombre);
       if (celebra) confeti(h.tipo === 'rana' ? 2600 : 1600);
     } else if (tipo === 'turno') {
-      Sonido.turno(d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
-      anunciarTurno(d.comp, d.jugador);
+      darTurno(d.comp, d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
     } else if (tipo === 'igualar') {
       // Llegó a la meta pero faltan jugadores en la ronda: se le celebra y los demás igualan
       setTimeout(function () { mostrarLlegoMeta(d); }, 700);
     } else if (tipo === 'perdida') {
+      turnoN++; terminarConstruccion();
       var ct2 = $('c-turno'); if (ct2) ct2.className = '';
       etiqueta('Bola perdida', '+0', d.jugador.nombre); Sonido.perdida(d.jugador);
     } else if (tipo === 'sepaso') {
@@ -1245,6 +1262,7 @@
 
   // ------------------------------------------------------------ menú en juego
   function abrirMenuJuego() {
+    terminarConstruccion();
     var ct = $('c-turno'); if (ct) ct.className = '';   // el anuncio del turno no queda encima del menú
     capa = { tipo: 'menu', sel: 0, t0: Date.now() }; dibujarMenuJuego();
   }
@@ -1655,6 +1673,8 @@
     resultado(r); rPartida();
   }
   function accionFisica(act) {
+    // Mientras la partida se arma, ACEPTAR la termina de armar de una (no pasa el turno)
+    if (construyendo() && !capa && (pant === 'partida' || pant === 'desafio')) { terminarConstruccion(); if (act === 'B') { Sonido.saltar(); return; } }
     if (act === 'B') {
       if (capa) return accion((capa.tipo === 'ganador' && capa.fin) || capa.tipo === 'desafioFin' ? 'START' : 'B');
       // En la partida, ACEPTAR pasa al siguiente jugador (CAMBIAR abre el menú)
@@ -1851,8 +1871,7 @@
     var modo = DESAFIOS[cfg.ajustes.desafio] ? cfg.ajustes.desafio : 'alto5';
     des = { modo: modo, comps: comps, ronda: 1, lista: comps.map(function (c) { return { c: c, j: c.miembros[0], tiros: [], total: 0, ranas: 0, fin: false, t0: 0, nivel: 0, fuera: false, primera: null }; }), i: 0 };
     detenerAtraccion();
-    conTransicion(function () { if (!des) return; Sonido.inicio(); ir('desafio');
-    setTimeout(function () { if (des) { anunciarTurno(des.lista[0].c, des.lista[0].j); Sonido.turno(des.lista[0].j, 1); } }, 600); });
+    conTransicion(function () { if (!des) return; construirPartida(Sonido.inicio()); ir('desafio'); darTurno(des.lista[0].c, des.lista[0].j, 1); });
   }
   function valorDesafio(p) { return des.modo === 'rana3' ? p.ranas : p.total; }
   /**
@@ -1921,7 +1940,7 @@
       for (var k = des.i + 1; k < des.lista.length; k++) if (!des.lista[k].fuera) { sig = k; break; }
       if (sig >= 0) {
         des.i = sig; var q = des.lista[des.i]; rDesafio();
-        anunciarTurno(q.c, q.j); Sonido.turno(q.j, des.i + 1);
+        darTurno(q.c, q.j, des.i + 1);
       } else cerrarRondaDesafio();
     }, 1600);
   }
@@ -1949,7 +1968,7 @@
       (rec ? '<span class="disp corta" style="font-size:42px">' + esc(rec.nombre) + '</span><span class="num" style="font-size:72px">' + fmt(rec.valor) + ' <small class="mu" style="font-size:22px">' + esc(rec.valor === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</small></span>' : '<span class="mu" style="font-size:30px">Aún no hay récord. ¡Pon el primero!</span>') + '</div>' +
       '<div class="card fc" style="padding:18px 22px;margin-top:18px;flex:1;min-height:0;overflow:hidden"><span class="lb">Posiciones</span>' +
       orden.slice(0, 9).map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + (q.fuera ? ' fuera' : '') + '"><b class="disp acc" style="width:56px;font-size:34px">' + (k + 1) + '</b><span class="av" style="width:64px;height:64px;margin-right:16px;flex:none">' + foto(q.j) + '</span><span class="fl corta">' + esc(q.j.nombre) + '</span><b class="num" style="font-size:42px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
-    $('pant').innerHTML = '<div class="ds">' + izq + der + '</div>';
+    pintar('<div class="ds">' + izq + der + '</div>');
     pie([['FIN', 'Bola perdida'], ['ATRÁS', 'Salir']]);
     publicar();
   }
@@ -1982,7 +2001,7 @@
     aviso(texto, 3500); confeti(1500);
     Sonido.evento(nadie ? 'cero' : 'empate', {});
     des.i = des.lista.indexOf(siguen[0]);
-    setTimeout(function () { if (!des) return; var q = des.lista[des.i]; rDesafio(); anunciarTurno(q.c, q.j); Sonido.turno(q.j, des.i + 1); }, 2600);
+    setTimeout(function () { if (!des) return; var q = des.lista[des.i]; rDesafio(); darTurno(q.c, q.j, des.i + 1); }, 2600);
     rDesafio();
   }
   function finDesafio() {

@@ -236,18 +236,29 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 .marca .logo { width: 64px; height: 64px; margin-right: 16px; align-self: center; }
 
 /* Anuncio del jugador que lanza */
-#c-turno { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .25s; background: rgba(0,0,0,.72); z-index: 40; }
+#c-turno { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .25s; background: rgba(12,5,2,.95); z-index: 40; }
 #c-turno.on { opacity: 1; }
-#c-turno .ct-av { width: 300px; height: 300px; border-radius: 50%; overflow: hidden; border: 8px solid var(--ac); box-shadow: 0 0 60px var(--ac); margin-right: 56px; transform: scale(.85); transition: transform .35s; }
-#c-turno.on .ct-av { transform: scale(1); }
+#c-turno .ct-caja { display: flex; align-items: center; }
+#c-turno .ct-av { width: 330px; height: 330px; flex: none; border-radius: 50%; overflow: hidden; border: 8px solid var(--ac); box-shadow: 0 0 60px var(--ac); }
 #c-turno .ct-av img { width: 100%; height: 100%; object-fit: cover; }
-#c-turno .ct-nm { font-size: 120px; line-height: 1; }
-#c-turno .ct-lz { font-size: 34px; margin-top: 18px; color: var(--ac2); letter-spacing: .3em; }
-
-/* Fluidez: animaciones en su propia capa de la tarjeta gráfica */
-.rueda .gira { will-change: transform; }
+#c-turno .ct-tx { display: flex; flex-direction: column; margin: 0 56px; max-width: 860px; }
+#c-turno .ct-j { font-size: 44px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--tx); }
+#c-turno .ct-nm { font-family: var(--fd); font-weight: var(--fw); line-height: 1.05; margin: 14px 0 18px; text-transform: uppercase; color: var(--ac); overflow-wrap: anywhere; }
+#c-turno .ct-lz { font-size: 38px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ac2); }
+#c-turno .ct-n { width: 330px; height: 330px; flex: none; border-radius: 36px; border: 8px solid var(--ac); background: var(--s1); display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+#c-turno .ct-n b { font-family: var(--fd); font-weight: var(--fw); font-size: 270px; line-height: 1; color: var(--nu); }
+#c-turno .ct-n.dos b { font-size: 180px; }
+#c-turno .ct-n::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: #fff3c4; opacity: 0; }
+#c-turno.on .ct-av { animation: ctIzq .4s cubic-bezier(.2,1.2,.4,1) both; }
+#c-turno.on .ct-j { animation: ctSube .35s .12s ease-out both; }
+#c-turno.on .ct-n { animation: ctGolpe .42s .3s linear both; }
+#c-turno.on .ct-n::after { animation: tiGolpe .4s .55s ease-out both; }
+#c-turno.on .ct-nm { animation: ctSube .35s .5s ease-out both; }
+#c-turno.on .ct-lz { animation: ctSube .35s .7s ease-out both; }
+@keyframes ctIzq { from { opacity: 0; transform: translateX(-300px); } to { opacity: 1; transform: none; } }
+@keyframes ctSube { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: none; } }
+@keyframes ctGolpe { 0% { opacity: 0; transform: scale(2.4); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: scale(.94); animation-timing-function: ease-out; } 100% { opacity: 1; transform: scale(1); } }
 #c-turno, #c-tiro, #confeti { will-change: opacity; }
-#c-turno .ct-av { will-change: transform; }
 
 /* Modo liviano (aparatos lentos): sin brillos ni sombras difusas */
 .ligero *, .ligero *::before, .ligero *::after { text-shadow: none !important; }
@@ -405,7 +416,9 @@ body.en-inicio #aviso { top: 96px; }
 .row.sr-nuevo { animation: rlSube .4s both; }
 
 /* En la partida, las ayudas de los botones van bajo la lista de jugadores (no encima de la tarjeta) */
+/* Los botones van dentro de la barra: misma altura y mismo centro que ella */
 body.en-partida #pie { left: 1124px; }
+body.en-partida.con-barra #pie { bottom: 32px; height: 76px; }
 body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { display: none; }
 
 /* ============================================================ TEMA TABERNA (como la portada) */
@@ -512,14 +525,7 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 @media (prefers-reduced-motion: reduce) { .an-bonus .an-rayos { animation: none; } }
 
 /* ---- Flecha de cambio de jugador */
-#c-turno .ct-flecha { width: 220px; height: 220px; margin-right: 20px; flex: none; overflow: visible; }
-#c-turno .ct-arco { fill: none; stroke: var(--ac2); stroke-width: 22; stroke-linecap: round; stroke-dasharray: 260; stroke-dashoffset: 260; filter: drop-shadow(0 0 10px var(--ac2)); }
-#c-turno .ct-punta { fill: var(--ac2); opacity: 0; filter: drop-shadow(0 0 10px var(--ac2)); }
-#c-turno.on .ct-arco { animation: ctArco .55s .05s ease-out forwards; }
-#c-turno.on .ct-punta { animation: ctPunta .2s .5s ease-out forwards; }
-@keyframes ctArco { to { stroke-dashoffset: 0; } }
-@keyframes ctPunta { to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #c-turno .ct-arco { stroke-dashoffset: 0; animation: none !important; } #c-turno .ct-punta { opacity: 1; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { #c-turno * { animation: none !important; } }
 .barra-inf > .lb:first-child, .barra-inf > #esf, .barra-inf > #esf + .hl { display: none; }
 /* Puntos del turno en curso, grandes (se leen de lejos) */
 .tj .pie2 { flex-wrap: wrap; gap: 10px 16px; }
@@ -596,38 +602,73 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 .alfa { position: absolute; inset: 0; z-index: 190; pointer-events: none; }
 .alfa video { width: 100%; height: 100%; object-fit: cover; display: block; background: transparent; }
 
-/* ---- La partida se arma por partes (body.construye) */
-body.construye #cab { animation: cBaja .55s .05s cubic-bezier(.2,1.2,.4,1) both; }
-@keyframes cBaja { from { opacity: 0; translate: 0 -120px; } to { opacity: 1; translate: 0 0; } }
-body.construye .grupo > .f > .tj, body.construye .duo > .tj:first-child { animation: cIzq .7s .15s cubic-bezier(.2,1.15,.35,1) both; }
-body.construye .duo > .tj:nth-child(2) { animation: cDer .7s .3s cubic-bezier(.2,1.15,.35,1) both; }
-@keyframes cIzq { from { opacity: 0; translate: -700px 0; rotate: -4deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }
-@keyframes cDer { from { opacity: 0; translate: 700px 0; rotate: 4deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }
-body.construye .tj .foto { animation: cFoto .8s .45s cubic-bezier(.3,.9,.3,1) both; }
-@keyframes cFoto { from { clip-path: inset(100% 0 0 0); filter: brightness(2); } 60% { filter: brightness(1.3); } to { clip-path: inset(0 0 0 0); filter: none; } }
-body.construye .tj .badge { animation: cPop .45s 1.05s cubic-bezier(.2,1.6,.4,1) both; }
-@keyframes cPop { from { opacity: 0; scale: .3; } to { opacity: 1; scale: 1; } }
-body.construye .tj .nom { animation: cSube .5s .75s cubic-bezier(.2,1.2,.4,1) both; }
-body.construye .tj .faltan, body.construye .tj .miembro { animation: cAparece .5s 1s ease-out both; }
-body.construye .tj .pts { animation: cPop .5s .9s cubic-bezier(.2,1.5,.4,1) both; }
-body.construye .tj .bar i { animation: cBarra .7s 1.05s ease-out both; }
-@keyframes cBarra { from { scale: 0 1; } to { scale: 1 1; } }
+/* ---- La partida se arma por partes (body.construye). --D = lo que dura el audio de inicio; cada pieza entra en su parte */
+body.construye #cab { animation: cBaja 0.5s calc(var(--D, 1.6s) * 0.000) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .grupo > .f > .tj, body.construye .duo > .tj:first-child, body.construye .ds-act { animation: cIzq 0.6s calc(var(--D, 1.6s) * 0.050) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .duo > .tj:nth-child(2), body.construye .ds-lado { animation: cDer 0.6s calc(var(--D, 1.6s) * 0.130) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .tj .foto, body.construye .ds-foto { animation: cFoto 0.6s calc(var(--D, 1.6s) * 0.220) ease-out both; }
+body.construye .duo > .tj:nth-child(2) .foto { animation: cFoto 0.6s calc(var(--D, 1.6s) * 0.290) ease-out both; }
+body.construye .tj .nom { animation: cSube 0.45s calc(var(--D, 1.6s) * 0.370) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .duo > .tj:nth-child(2) .nom { animation: cSube 0.45s calc(var(--D, 1.6s) * 0.420) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .tj .pts { animation: cPop 0.45s calc(var(--D, 1.6s) * 0.490) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .duo > .tj:nth-child(2) .pts { animation: cPop 0.45s calc(var(--D, 1.6s) * 0.540) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .tj .faltan, body.construye .tj .miembro { animation: cAparece 0.4s calc(var(--D, 1.6s) * 0.600) ease-out both; }
+body.construye .tj .bar i { animation: cBarra 0.6s calc(var(--D, 1.6s) * 0.600) ease-out both; }
 body.construye .tj .bar i { transform-origin: left; }
-body.construye .tj .lanza-caja { animation: cSube .55s 1.15s cubic-bezier(.2,1.3,.4,1) both; }
-body.construye .tj .lanza-caja .esf i { animation: cPop .35s cubic-bezier(.2,1.8,.4,1) both; }
-body.construye .tj .lanza-caja .esf i:nth-child(1) { animation-delay: 1.35s; } body.construye .tj .lanza-caja .esf i:nth-child(2) { animation-delay: 1.43s; } body.construye .tj .lanza-caja .esf i:nth-child(3) { animation-delay: 1.51s; } body.construye .tj .lanza-caja .esf i:nth-child(4) { animation-delay: 1.59s; } body.construye .tj .lanza-caja .esf i:nth-child(5) { animation-delay: 1.67s; } body.construye .tj .lanza-caja .esf i:nth-child(6) { animation-delay: 1.75s; }
-body.construye .tj .blq { animation: cAparece .5s 1.3s ease-out both; }
-@keyframes cSube { from { opacity: 0; translate: 0 50px; } to { opacity: 1; translate: 0 0; } }
+body.construye .tj .blq { animation: cAparece 0.4s calc(var(--D, 1.6s) * 0.650) ease-out both; }
+body.construye .tj .lanza-caja { animation: cSube 0.45s calc(var(--D, 1.6s) * 0.690) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .tj .lanza-caja .esf i { animation: cPop .3s calc(var(--D, 1.6s) * .92) cubic-bezier(.2,1.8,.4,1) both; }
+body.construye .tj .lanza-caja .esf i:nth-child(1) { animation-delay: calc(var(--D, 1.6s) * 0.740); }
+body.construye .tj .lanza-caja .esf i:nth-child(2) { animation-delay: calc(var(--D, 1.6s) * 0.765); }
+body.construye .tj .lanza-caja .esf i:nth-child(3) { animation-delay: calc(var(--D, 1.6s) * 0.790); }
+body.construye .tj .lanza-caja .esf i:nth-child(4) { animation-delay: calc(var(--D, 1.6s) * 0.815); }
+body.construye .tj .lanza-caja .esf i:nth-child(5) { animation-delay: calc(var(--D, 1.6s) * 0.840); }
+body.construye .tj .lanza-caja .esf i:nth-child(6) { animation-delay: calc(var(--D, 1.6s) * 0.865); }
+body.construye .tj .lanza-caja .esf i:nth-child(7) { animation-delay: calc(var(--D, 1.6s) * 0.890); }
+body.construye .tj .lanza-caja .esf i:nth-child(8) { animation-delay: calc(var(--D, 1.6s) * 0.915); }
+body.construye .lista .cabl { animation: cAparece 0.4s calc(var(--D, 1.6s) * 0.130) ease-out both; }
+body.construye .lista .fj { animation: cFila 0.45s calc(var(--D, 1.6s) * 0.600) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .lista .fj:nth-of-type(1) { animation-delay: calc(var(--D, 1.6s) * 0.180); }
+body.construye .lista .fj:nth-of-type(2) { animation-delay: calc(var(--D, 1.6s) * 0.235); }
+body.construye .lista .fj:nth-of-type(3) { animation-delay: calc(var(--D, 1.6s) * 0.290); }
+body.construye .lista .fj:nth-of-type(4) { animation-delay: calc(var(--D, 1.6s) * 0.345); }
+body.construye .lista .fj:nth-of-type(5) { animation-delay: calc(var(--D, 1.6s) * 0.400); }
+body.construye .lista .fj:nth-of-type(6) { animation-delay: calc(var(--D, 1.6s) * 0.455); }
+body.construye .lista .fj:nth-of-type(7) { animation-delay: calc(var(--D, 1.6s) * 0.510); }
+body.construye .lista .fj:nth-of-type(8) { animation-delay: calc(var(--D, 1.6s) * 0.565); }
+body.construye #pie, body.construye .barra-inf { animation: cAparece 0.4s calc(var(--D, 1.6s) * 0.880) ease-out both; }
+body.construye .tj .badge { animation: cPop 0.4s calc(var(--D, 1.6s) * 0.950) cubic-bezier(.2,1.6,.4,1) both; }
+/* Desafío: mismas partes, mismo ritmo */
+body.construye .ds-nom { animation: cSube 0.45s calc(var(--D, 1.6s) * 0.360) ease-out both; }
+body.construye .ds-cu > .f:not(.ds-tiros) { animation: cPop 0.45s calc(var(--D, 1.6s) * 0.480) ease-out both; }
+body.construye .ds-tiros .ds-t { animation: cPop 0.35s calc(var(--D, 1.6s) * 0.850) ease-out both; }
+body.construye .ds-tiros .ds-t:nth-child(1) { animation-delay: calc(var(--D, 1.6s) * 0.620); }
+body.construye .ds-tiros .ds-t:nth-child(2) { animation-delay: calc(var(--D, 1.6s) * 0.655); }
+body.construye .ds-tiros .ds-t:nth-child(3) { animation-delay: calc(var(--D, 1.6s) * 0.690); }
+body.construye .ds-tiros .ds-t:nth-child(4) { animation-delay: calc(var(--D, 1.6s) * 0.725); }
+body.construye .ds-tiros .ds-t:nth-child(5) { animation-delay: calc(var(--D, 1.6s) * 0.760); }
+body.construye .ds-tiros .ds-t:nth-child(6) { animation-delay: calc(var(--D, 1.6s) * 0.795); }
+body.construye .ds-tiros .ds-t:nth-child(7) { animation-delay: calc(var(--D, 1.6s) * 0.830); }
+body.construye .ds-lado .ds-fila { animation: cFila 0.45s calc(var(--D, 1.6s) * 0.600) ease-out both; }
+body.construye .ds-lado .ds-fila:nth-of-type(1) { animation-delay: calc(var(--D, 1.6s) * 0.260); }
+body.construye .ds-lado .ds-fila:nth-of-type(2) { animation-delay: calc(var(--D, 1.6s) * 0.310); }
+body.construye .ds-lado .ds-fila:nth-of-type(3) { animation-delay: calc(var(--D, 1.6s) * 0.360); }
+body.construye .ds-lado .ds-fila:nth-of-type(4) { animation-delay: calc(var(--D, 1.6s) * 0.410); }
+body.construye .ds-lado .ds-fila:nth-of-type(5) { animation-delay: calc(var(--D, 1.6s) * 0.460); }
+body.construye .ds-lado .ds-fila:nth-of-type(6) { animation-delay: calc(var(--D, 1.6s) * 0.510); }
+body.construye .ds-lado .ds-fila:nth-of-type(7) { animation-delay: calc(var(--D, 1.6s) * 0.560); }
+body.construye .ds-lado .ds-fila:nth-of-type(8) { animation-delay: calc(var(--D, 1.6s) * 0.610); }
+body.construye .ds-tag1 { animation: cAparece 0.4s calc(var(--D, 1.6s) * 0.420) ease-out both; }
+body.construye .ds-tag2 { animation: cPop 0.4s calc(var(--D, 1.6s) * 0.950) ease-out both; }
+@keyframes cBaja { from { opacity: 0; transform: translateY(-120px); } to { opacity: 1; transform: none; } }
+@keyframes cIzq { from { opacity: 0; transform: translateX(-700px) rotate(-4deg); } to { opacity: 1; transform: none; } }
+@keyframes cDer { from { opacity: 0; transform: translateX(700px) rotate(4deg); } to { opacity: 1; transform: none; } }
+@keyframes cFila { from { opacity: 0; transform: translateX(260px); } to { opacity: 1; transform: none; } }
+@keyframes cSube { from { opacity: 0; transform: translateY(50px); } to { opacity: 1; transform: none; } }
+@keyframes cPop { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+@keyframes cBarra { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes cFoto { from { opacity: 0; clip-path: inset(100% 0 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
 @keyframes cAparece { from { opacity: 0; } to { opacity: 1; } }
-body.construye .lista .cabl { animation: cAparece .4s .35s ease-out both; }
-body.construye .lista .fj { animation: cFila .5s cubic-bezier(.2,1.25,.4,1) both; }
-@keyframes cFila { from { opacity: 0; translate: 260px 0; } to { opacity: 1; translate: 0 0; } }
-body.construye .lista .fj:nth-of-type(1) { animation-delay: .45s; } body.construye .lista .fj:nth-of-type(2) { animation-delay: .53s; } body.construye .lista .fj:nth-of-type(3) { animation-delay: .61s; } body.construye .lista .fj:nth-of-type(4) { animation-delay: .69s; } body.construye .lista .fj:nth-of-type(5) { animation-delay: .77s; } body.construye .lista .fj:nth-of-type(6) { animation-delay: .85s; } body.construye .lista .fj:nth-of-type(7) { animation-delay: .93s; } body.construye .lista .fj:nth-of-type(8) { animation-delay: 1.01s; } body.construye .lista .fj:nth-of-type(n+9) { animation-delay: 1.09s; }
-body.construye #pie, body.construye .barra-inf { animation: cAparece .5s 1.5s ease-out both; }
-/* Desafío */
-body.construye .ds-act { animation: cIzq .7s .15s cubic-bezier(.2,1.15,.35,1) both; }
-body.construye .ds-lado { animation: cDer .7s .3s cubic-bezier(.2,1.15,.35,1) both; }
-body.construye .ds-foto { animation: cFoto .8s .45s cubic-bezier(.3,.9,.3,1) both; }
 @media (prefers-reduced-motion: reduce) { body.construye * { animation: none !important; } }
 .medalla svg { width: 22px; height: 22px; }
 .an-bonus .an-estrellas { display: flex; justify-content: center; gap: 14px; }
@@ -649,11 +690,11 @@ body:not(.en-inicio) #aviso { bottom: auto; top: 56px; transform: translate(-50%
 .ligero .ti-foco, .ligero .ti-neon, .ligero .ti-brillo i { mix-blend-mode: normal; }
 .ligero .ti-brillo { -webkit-mask: none; mask: none; }
 .ligero .ti-confeti i:nth-child(even) { display: none; }
-.ligero #c-turno .ct-arco, .ligero #c-turno .ct-punta, .ligero .rl-flecha, .ligero .an-bonus .an-estrellas svg { filter: none; }
+.ligero .rl-flecha, .ligero .an-bonus .an-estrellas svg { filter: none; }
 .ligero #p-inicio .ti-fondo { animation: none; }
 
 /* ---- Pantallas que no son 16:9: lo que cubre la pantalla cubre también lo que sobra */
 .tema-taberna #capa { box-shadow: 0 0 0 400px #140a04; }
-#c-turno { box-shadow: 0 0 0 400px rgba(0,0,0,.72); }
+#c-turno { box-shadow: 0 0 0 400px rgba(12,5,2,.95); }
 .tema-taberna #cab { box-shadow: 0 -200px 0 200px rgba(20,10,3,.96); }
 body.tema-taberna #cab::after { left: -400px; right: -400px; width: auto; }
