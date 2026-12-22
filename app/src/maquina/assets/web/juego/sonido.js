@@ -27,6 +27,33 @@
     return ctx;
   }
 
+  // ------------------------------------------------------------ efectos inmediatos (botones y entrada del inicio)
+  // Van ya decodificados en memoria y por una salida de baja demora: suenan en el mismo instante del toque.
+  var fxCtx = null, fx = {}, entradaSuena = null, sinMenu = false;
+  function fxAudio() {
+    if (!fxCtx) {
+      var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+      try { fxCtx = new C({ latencyHint: 'interactive' }); } catch (e) { try { fxCtx = new C(); } catch (e2) { return null; } }
+    }
+    if (fxCtx.state !== 'running') { try { var p = fxCtx.resume(); if (p && p.catch) p.catch(function () { }); } catch (e) { } }
+    return fxCtx;
+  }
+  function cargarFx() {
+    var c = fxAudio(); if (!c) return;
+    ['cambiar', 'aceptar', 'entrada', 'bolas'].forEach(function (n) {
+      fetch(n === 'bolas' ? '../video/inicio-partida.m4a' : 'fx/' + n + '.wav').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(function (b) { c.decodeAudioData(b, function (a) { fx[n] = a; }, function () { }); }).catch(function () { });
+    });
+  }
+  function tocarFx(n, vol) {
+    var c = fxAudio(); if (!c || !fx[n] || !(vol > 0)) return null;
+    var s = c.createBufferSource(), g = c.createGain(); s.buffer = fx[n]; g.gain.value = vol; s.connect(g); g.connect(c.destination);
+    // Si el audio aún está bloqueado (navegador sin tocar), no se deja en cola para que suene tarde
+    if (c.state !== 'running') { if (n === 'entrada') return null; }
+    s.start(); return { s: s, g: g };
+  }
+  setTimeout(cargarFx, 0);
+
   function txt(slot, vars) { return B.textoVoz(slot, vars, cfg.ajustes.idioma); }
   function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -524,8 +551,28 @@
         return trompetaTriste();
       });
     },
+    /** Sonido de los botones de la máquina: suena al oprimir. Si hay un sonido de menú grabado por el dueño, manda ese */
+    boton: function (act) {
+      var r = null; try { r = resolver('menu', {}); } catch (e) { }
+      if (r && (r.origen === 'paquete' || r.origen === 'propia')) { clip(r.url, volMus() * 0.8 + 0.2, 3000); return; }
+      tocarFx(act === 'B' ? 'aceptar' : 'cambiar', 0.25 + 0.6 * volMus());
+    },
+    /** Hace f sin repetir el efecto de menú (el botón que la disparó ya sonó) */
+    sinEfectoMenu: function (f) { sinMenu = true; try { f(); } finally { sinMenu = false; } },
+    /** Los golpes de la entrada del inicio, en una sola pista. Devuelve cuántos ms tarda en oírse, para mover la imagen a la par */
+    entrada: function () {
+      entradaSuena = tocarFx('entrada', 0.9 * volMus());
+      return entradaSuena ? Math.min(120, Math.round(1000 * (fxCtx.outputLatency || fxCtx.baseLatency || 0))) : 0;
+    },
+    /** Las bolas y chispas de la transición. false si no se pudo (se usa el archivo directo) */
+    bolas: function () { return !(volMus() > 0) || !!(fxCtx && fxCtx.state === 'running' && tocarFx('bolas', Math.min(1, volMus()))); },
+    cortarEntrada: function () {
+      var e = entradaSuena; entradaSuena = null; if (!e) return;
+      try { e.g.gain.setTargetAtTime(0, fxCtx.currentTime, 0.05); e.s.stop(fxCtx.currentTime + 0.3); } catch (x) { }
+    },
     /** Sonido corto inmediato (crédito, menú) sin hacer cola */
     efecto: function (tipo) {
+      if (tipo === 'menu' && sinMenu) return;   // el botón ya sonó
       if (tipo === 'menu') { var r = resolver('menu', {}); if (r) { clip(r.url, volMus() * 0.8 + 0.2, 3000); return; } }
       var c = audioCtx(); if (!c) return;
       var o = c.createOscillator(), g = c.createGain(); o.type = 'triangle';

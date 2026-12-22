@@ -58,10 +58,12 @@
   // ------------------------------------------------------------ cambio de pantalla
   function ir(p) {
     if (p !== 'inicio') terminarVideo(true);   // la bienvenida nunca tapa otra pantalla (configuración, sorteo…)
+    if (p !== 'inicio') { Sonido.cortarEntrada(); entraHasta = 0; }
     pant = p; document.body.classList.toggle('en-inicio', p === 'inicio'); sel = 0; capa = null; $('capa').classList.add('oculto');
     detenerAtraccion();
     if (p !== 'foto') apagarCamara();
     render();
+    if (p === 'elegir' || p === 'foto' || p === 'sorteo' || p === 'config') setTimeout(calentarBolas, 350);
     if (p === 'inicio') iniciarAtraccion();
     publicar();
   }
@@ -96,14 +98,17 @@
 
   // ============================================================ INICIO
   function rInicio() {
+    // Mientras las piezas están entrando no se vuelve a dibujar (se cortaría la animación): se deja para el final
+    var falta = entraHasta - Date.now();
+    if (falta > 0 && $('p-inicio')) { clearTimeout(entraT); entraT = setTimeout(function () { if (pant === 'inicio') rInicio(); }, falta + 30); return; }
     var aj = cfg.ajustes;
     chips([]);
     var red = info.red ? '<span class="ti-mu">Red de la máquina: <b>' + esc(info.red.ssid) + '</b> · clave <b>' + esc(info.red.clave) + '</b></span>' : '';
     var botonB = '<span class="ti-b">B</span>';
-    // Al terminar el video de bienvenida: la pantalla es su último cuadro y lo demás entra animado encima
-    var entra = entradaInicio; entradaInicio = false;
+    // Antes y durante la bienvenida solo está la taberna; al terminar, las piezas entran encima (entrarInicio)
+    var previa = arrancando || VID.activo;
     var focos = [[372, 196], [478, 222], [578, 218], [1342, 218], [1446, 222], [1548, 196], [168, 282], [1752, 282]];
-    $('pant').innerHTML = '<div id="p-inicio" class="pant taberna' + (entra ? ' entra' : '') + '">' +
+    $('pant').innerHTML = '<div id="p-inicio" class="pant taberna' + (previa ? ' previa' : '') + '">' +
       '<div class="ti-fondo" aria-hidden="true"></div>' +
       // Espera: bombillos que titilan, neones que respiran, brillo que cruza el letrero, chispas de la rana y confeti
       '<div class="ti-vida" aria-hidden="true">' + focos.map(function (f, i) { return '<i class="ti-foco" style="left:' + f[0] + 'px;top:' + f[1] + 'px;animation-delay:' + (i * 0.37).toFixed(2) + 's"></i>'; }).join('') +
@@ -127,7 +132,15 @@
     iniciarLed();
   }
   // Tablero de luces de la pantalla de inicio: mensajes reales que van cambiando
-  var ledT = null, ledI = 0, entradaInicio = false;
+  var ledT = null, ledI = 0, arrancando = true, configLista = false, entraHasta = 0, entraT = null;
+  /** Las piezas del inicio entran una por una, cada una con su golpe. Ya están dibujadas desde antes: solo se mueven */
+  function entrarInicio() {
+    if (pant !== 'inicio') return;
+    entraHasta = 0; var el = $('p-inicio'); if (!el || !el.classList.contains('previa')) { rInicio(); el = $('p-inicio'); }
+    entraHasta = Date.now() + 1900;
+    var ms = Sonido.entrada();
+    setTimeout(function () { if (pant === 'inicio' && el.isConnected) { el.classList.remove('previa'); el.classList.add('entra'); } }, ms);
+  }
   function mensajesLed() {
     var aj = cfg.ajustes, L = [['BIENVENIDOS', 'A JUGAR', (cfg.nombreSala || 'LA NEGRA').toUpperCase()]];
     L.push(['MODO', nombreTipo(aj.tipoJuego).toUpperCase(), 'META ' + fmt(aj.puntosMeta)]);
@@ -399,22 +412,50 @@
     var v = cont.querySelector('video');
     VID.activo = true; VID.fin = alFin || null;
     Sonido.detenerTodo();
+    VID.t0 = 0; VID.avance = Date.now(); VID.pos = 0; VID.repetido = false;
+    var arrancar1 = function () {
+      var p = v.play(); if (p && p.catch) p.catch(function (e) {
+        if (!VID.activo || (e && e.name === 'AbortError')) return;
+        v.muted = true; var p2 = v.play(); if (p2 && p2.catch) p2.catch(function (e2) {
+          if (!VID.activo || (e2 && e2.name !== 'NotAllowedError')) return;
+          terminarVideo(); alTocar(function () { if (pant === 'inicio' && !motor) verVideo(archivo, alFin); });
+        });
+      });
+    };
     v.onended = function () { terminarVideo(); };
-    v.onerror = function () { terminarVideo(); };
+    // Si el aparato falla al abrirlo (pasa recién encendido), se intenta otra vez desde el comienzo antes de rendirse
+    v.onerror = function () {
+      if (!VID.activo) return; diag('intro error ' + (v.error && v.error.code));
+      if (VID.repetido) { terminarVideo(); return; }
+      VID.repetido = true; cont.classList.remove('listo'); VID.avance = Date.now() + 1200;
+      setTimeout(function () { if (!VID.activo) return; v.src = '../video/' + archivo; mostrarConImagen(cont, v); arrancar1(); }, 1200);
+    };
+    // Android puede pausarlo solo (otro sonido del sistema, un aviso al encender): sigue donde iba
+    v.onpause = function () { if (VID.activo && !v.ended) setTimeout(function () { if (VID.activo && v.paused && !v.ended && !document.hidden) arrancar1(); }, 150); };
     v.muted = false; v.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8));
-    v.src = '../video/' + archivo; v.currentTime = 0;
+    v.src = VID.datos && VID.datos.archivo === archivo ? VID.datos.url : '../video/' + archivo;
     mostrarConImagen(cont, v); cont.classList.remove('oculto', 'sale');
-    var p = v.play(); if (p && p.catch) p.catch(function () {
-      if (!VID.activo) return;
-      v.muted = true; v.play().catch(function () { if (VID.activo) { terminarVideo(); alTocar(function () { if (pant === 'inicio' && !motor) verVideo(archivo, alFin); }); } });
-    });
-    clearTimeout(VID.t); VID.t = setTimeout(function () { terminarVideo(); }, 14000);   // por si el video se queda trabado
+    arrancar1();
+    // Vigila que avance (no un reloj fijo: si el aparato va lento, el video termina igual completo)
+    clearInterval(VID.t); VID.t = setInterval(function () {
+      if (v.currentTime > VID.pos + 0.02) { VID.pos = v.currentTime; VID.avance = Date.now(); if (!VID.t0) VID.t0 = Date.now(); return; }
+      if (document.hidden) { VID.avance = Date.now(); return; }
+      var quieto = Date.now() - VID.avance;
+      if (quieto > 7000) { diag('intro quieto en ' + v.currentTime.toFixed(1)); terminarVideo(); }
+      else if (quieto > 1500 && v.paused) arrancar1();
+    }, 500);
+    // Se empata un instante antes del final, para que no quede un hueco entre el video y las piezas
+    (function mirar() {
+      if (!VID.activo || v.ended) return;
+      if (v.duration && v.currentTime >= v.duration - 0.12) { terminarVideo(); return; }
+      requestAnimationFrame(mirar);
+    })();
   }
   function terminarVideo(sinSeguir) {
     if (!VID.activo) return false;
-    VID.activo = false; clearTimeout(VID.t);
+    VID.activo = false; clearInterval(VID.t);
     var cont = $('vidCapa'), fin = VID.fin; VID.fin = null;
-    if (cont) { var v = cont.querySelector('video'); try { v.pause(); } catch (e) { } cont.classList.add('sale'); setTimeout(function () { if (!VID.activo) { cont.classList.add('oculto'); v.removeAttribute('src'); try { v.load(); } catch (e) { } } }, 260); }
+    if (cont) { var v = cont.querySelector('video'); try { v.pause(); } catch (e) { } cont.classList.add('sale'); setTimeout(function () { if (!VID.activo) { cont.classList.add('oculto'); v.removeAttribute('src'); try { v.load(); } catch (e) { } } }, 2200); }
     if (fin && !sinSeguir) fin();
     return true;
   }
@@ -427,18 +468,38 @@
   var audioBolas = null;
   // En un celular con ahorro de batería el navegador no deja arrancar videos solos: se reproduce con el primer toque
   function alTocar(f) { var h = function () { document.removeEventListener('pointerup', h, true); f(); }; document.addEventListener('pointerup', h, true); }
-  // Safari (iPhone, iPad, Mac) no maneja la transparencia del video webm: ahí se usa otro con el color arriba
-  // y la transparencia abajo, y se combinan al dibujar.
+  // El video lleva el color arriba y la transparencia abajo, y se combinan al dibujar: así lo descifra el chip de video
+  // (el webm transparente lo descifra el procesador, que en la máquina no alcanza) y también sirve en iPhone.
+  // El webm queda de respaldo para aparatos sin WebGL.
   var SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent) || /[?&]safari\b/.test(location.search);
+  var MEZCLA = SAFARI || (function () { try { var g = document.createElement('canvas').getContext('webgl'); if (!g) return false; var x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } })();
+  /**
+   * Deja las bolas listas en el primer cuadro (video abierto, primer cuadro descifrado y ya dibujado una vez), para que
+   * salgan apenas termina el sorteo. Android suelta los videos quietos: por eso se repite al acercarse el momento.
+   */
+  function calentarBolas() {
+    if (cfg.ajustes.videoTransicion === false || VID.activo || pant === 'partida' || pant === 'desafio') return;
+    var cont = capaBolas(), v = cont.querySelector('video');
+    if (cont.enUso || cont.calienta || v.error || Date.now() - (cont.caliente || 0) < 8000) return;
+    cont.calienta = true; var t0 = Date.now();
+    var fin = function () { cont.calienta = false; try { v.pause(); if (v.currentTime) v.currentTime = 0; } catch (e) { } };
+    var p; try { p = v.play(); } catch (e) { } if (p && p.catch) p.catch(function () { if (!cont.enUso) cont.calienta = false; });
+    (function mirar() {
+      if (!cont.calienta) return;   // empezó la partida: ya la maneja conTransicion
+      if (v.readyState >= 2 && v.currentTime > 0) { if (cont.pintar) cont.pintar(); cont.caliente = Date.now(); fin(); return; }
+      if (Date.now() - t0 > 4000) { fin(); return; }
+      setTimeout(mirar, 30);
+    })();
+  }
   function capaBolas() {
     var cont = $('capaAlfa');
     if (cont) return cont;
     cont = document.createElement('div'); cont.id = 'capaAlfa'; cont.className = 'alfa oculto';
-    cont.innerHTML = '<video playsinline muted preload="auto" poster="' + SIN_POSTER + '"></video>' + (SAFARI ? '<canvas width="1280" height="720"></canvas>' : '');
+    cont.innerHTML = '<video playsinline muted preload="auto" poster="' + SIN_POSTER + '"></video>' + (MEZCLA ? '<canvas width="960" height="540"></canvas>' : '');
     $('escenario').appendChild(cont);
     var v = cont.querySelector('video'); v.muted = true;
-    v.src = '../video/' + (SAFARI ? 'inicio-partida-ios.mp4' : 'inicio-partida.webm');
-    if (SAFARI) { v.className = 'fuente'; cont.pintar = pintorAlfa(cont.querySelector('canvas'), v); }
+    v.src = '../video/' + (MEZCLA ? 'inicio-partida-ios.mp4' : 'inicio-partida.webm');
+    if (MEZCLA) { v.className = 'fuente'; cont.pintar = pintorAlfa(cont.querySelector('canvas'), v); }
     try { v.load(); } catch (e) { }
     return cont;
   }
@@ -458,22 +519,25 @@
     terminarVideo(true);   // si la bienvenida seguía sonando, se corta
     if (cfg.ajustes.videoTransicion === false) { construirPartida(); seguir(); return; }
     // El sonido de las bolas y chispas (el del mismo clip)
-    try { Sonido.detenerTodo(); if (!audioBolas) { audioBolas = new Audio('../video/inicio-partida.m4a'); audioBolas.preload = 'auto'; } audioBolas.currentTime = 0; audioBolas.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8)); var pa = audioBolas.play(); if (pa && pa.catch) pa.catch(function () { }); } catch (e) { }
-    var cont = capaBolas(), v = cont.querySelector('video'), hecho = false, vivo = true, t0 = Date.now();
+    Sonido.detenerTodo(); Sonido.cortarEntrada();
+    var suena = function () { if (Sonido.bolas()) return; try { if (!audioBolas) { audioBolas = new Audio('../video/inicio-partida.m4a'); audioBolas.preload = 'auto'; } audioBolas.currentTime = 0; audioBolas.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8)); var pa = audioBolas.play(); if (pa && pa.catch) pa.catch(function () { }); } catch (e) { } };
+    var cont = capaBolas(), v = cont.querySelector('video'), hecho = false, vivo = true, t0 = Date.now(), t1 = 0;
+    cont.enUso = true; cont.calienta = false; cont.caliente = 0;
     var sigue = function () { if (hecho) return; hecho = true; construirPartida(); seguir(); };
-    var quitar = function () { if (!vivo) return; vivo = false; clearTimeout(alfaT); cont.classList.add('oculto'); try { v.pause(); } catch (e) { } sigue(); };
+    var quitar = function () { if (!vivo) return; vivo = false; cont.enUso = false; clearTimeout(alfaT); cont.classList.add('oculto'); try { v.pause(); } catch (e) { } sigue(); };
     v.onended = quitar; v.onerror = quitar;
-    if (v.error || (SAFARI && !cont.pintar)) { quitar(); return; }
-    try { v.currentTime = 0; } catch (e) { }
+    if (v.error || (MEZCLA && !cont.pintar)) { quitar(); return; }
+    try { if (v.currentTime > 0.05) v.currentTime = 0; } catch (e) { }
     cont.classList.remove('oculto', 'listo');
     var p = v.play(); if (p && p.catch) p.catch(quitar);
     // La partida entra en la explosión de chispas, según el video (no según el reloj): si el aparato es lento, van juntos
     (function cuadro() {
       if (!vivo) return;
       if (cont.pintar) cont.pintar();
-      if (v.currentTime > .02 && v.readyState >= 2) cont.classList.add('listo');
-      if (v.currentTime >= 1.25) sigue();
-      else if (v.currentTime < .05 && Date.now() - t0 > 2500) { quitar(); return; }   // no cargó: se juega sin esperar más
+      // El sonido arranca con el primer cuadro: imagen y golpe van juntos
+      if (!t1 && v.currentTime > .02 && v.readyState >= 2) { t1 = Date.now(); cont.classList.add('listo'); suena(); }
+      if (v.currentTime >= 1.25 || (t1 && Date.now() - t1 > 1700)) sigue();
+      else if (!t1 && Date.now() - t0 > 1800) { quitar(); return; }   // no cargó: se juega sin esperar más
       requestAnimationFrame(cuadro);
     })();
     clearTimeout(alfaT); alfaT = setTimeout(quitar, 7500);
@@ -483,7 +547,7 @@
   function construirPartida() {
     document.body.classList.remove('construye'); void document.body.offsetWidth;
     document.body.classList.add('construye');
-    clearTimeout(construyeT); construyeT = setTimeout(function () { document.body.classList.remove('construye'); }, 3200);
+    clearTimeout(construyeT); construyeT = setTimeout(function () { document.body.classList.remove('construye'); }, 2300);
   }
   function arrancar(comps) {
     conTransicion(function () { arrancarYa(comps); });
@@ -546,7 +610,7 @@
   }
 
   // ============================================================ SORTEOS
-  var sorteo = null;
+  var sorteo = null, calorIv = null;
   function rSorteo() {
     if (!sorteo || sorteo.flujo !== flujo) iniciarSorteo();
     if (flujo.sorteo === 'equipos') return rSorteoEq();
@@ -611,8 +675,9 @@
       sorteo = { flujo: flujo, res: res, orden: comps, paso: 0, numeros: numeros, vistos: {} };
     }
     var yo = sorteo;
+    clearInterval(calorIv); calorIv = setInterval(function () { if (sorteo !== yo || pant !== 'sorteo') { clearInterval(calorIv); return; } calentarBolas(); }, 3000);
     var total = flujo.sorteo === 'equipos' ? sorteo.jug.length : sorteo.res.length;
-    var ritmo = flujo.sorteo === 'equipos' ? 1100 : 1700;
+    var ritmo = flujo.sorteo === 'equipos' ? 850 : 1250;
     (function avanzar() {
       if (sorteo !== yo || pant !== 'sorteo') return;
       if (sorteo.paso < total) {
@@ -621,7 +686,7 @@
         Sonido.efecto('menu'); render(); yo.t = setTimeout(avanzar, ritmo);
       } else {
         yo.fin = true; render();
-        yo.t = setTimeout(function () { if (sorteo === yo && pant === 'sorteo') terminarSorteo(); }, 6000);
+        yo.t = setTimeout(function () { if (sorteo === yo && pant === 'sorteo') terminarSorteo(); }, flujo.sorteo === 'equipos' ? 3500 : 2200);
       }
     })();
   }
@@ -661,7 +726,7 @@
         }
         sorteo.fin = true; render();
         // Visto todo: a los 6 s empieza solo (o con ACEPTAR)
-        var yo = sorteo; clearTimeout(yo.t); yo.t = setTimeout(function () { if (sorteo === yo && pant === 'sorteo') terminarSorteo(); }, 6000);
+        var yo = sorteo; clearTimeout(yo.t); yo.t = setTimeout(function () { if (sorteo === yo && pant === 'sorteo') terminarSorteo(); }, flujo.sorteo === 'equipos' ? 3500 : 2200);
       }
     }
   }
@@ -789,7 +854,7 @@
   function anunciarTurno(comp, j) {
     if (capa || !comp || !j) return;
     // Mientras la partida se arma, el anuncio del primer turno espera a que termine
-    if (document.body.classList.contains('construye')) { setTimeout(function () { anunciarTurno(comp, j); }, 1900); return; }
+    if (document.body.classList.contains('construye')) { setTimeout(function () { anunciarTurno(comp, j); }, 200); return; }
     var el = $('c-turno');
     if (!el) { el = document.createElement('div'); el.id = 'c-turno'; $('escenario').appendChild(el); }
     var equipo = comp.miembros && comp.miembros.length > 1 ? '<span class="lb" style="font-size:26px">' + esc(comp.nombre) + '</span>' : '';
@@ -1485,13 +1550,14 @@
     // Si el botón ya se soltó antes de reconocer el combo (toque rápido), la pulsación ya terminó
     var suelto = conArriba && !botonApretado(act);
     if (s) { s.arriba = suelto; programarFinBoton(act); return; }   // la máquina repite la tecla: sigue siendo la misma pulsación
+    Sonido.boton(act);
     s = BT[act] = { ini: Date.now(), arriba: suelto, finT: null, actT: null };
     programarFinBoton(act);
     if (BT[act === 'A' ? 'B' : 'A']) { empezarDoble(); return; }
     // CAMBIAR que solo mueve la selección: de una. Si resulta que eran los dos botones, se devuelve
-    if (act === 'A' && soloMueve()) { diag('accion A'); s.volver = pant + (capa ? capa.tipo : ''); accionFisica('A'); return; }
+    if (act === 'A' && soloMueve()) { diag('accion A'); s.volver = pant + (capa ? capa.tipo : ''); Sonido.sinEfectoMenu(function () { accionFisica('A'); }); return; }
     // Se espera un instante por si llega el otro botón (los dos juntos no hacen la acción de ninguno)
-    s.hacer = function () { clearTimeout(s.actT); s.hacer = null; if (!dobleIni) { diag('accion ' + act); accionFisica(act); } };
+    s.hacer = function () { clearTimeout(s.actT); s.hacer = null; if (!dobleIni) { diag('accion ' + act); Sonido.sinEfectoMenu(function () { accionFisica(act); }); } };
     s.actT = setTimeout(s.hacer, esperaOtro(act));
   }
   function soloMueve() { return capa ? capa.tipo === 'menu' : (pant === 'config' || pant === 'elegir'); }
@@ -1571,7 +1637,8 @@
     accion(act);
   }
   function accion(a) {
-    if (VID.activo) { if (a === 'A' || a === 'B' || a === 'START' || a === 'ATRAS') terminarVideo(); return; }
+    // Al encender, la botonera puede mandar toques falsos: el video no se salta en su primer segundo y medio
+    if (VID.activo) { if (!VID.t0 || Date.now() - VID.t0 < 1500) return; if (a === 'A' || a === 'B' || a === 'START' || a === 'ATRAS') terminarVideo(); return; }
     if (capa) {
       if (capa.tipo === 'menu') {
         var n = OPS_MENU().length;
@@ -2046,10 +2113,12 @@
       n++;
       if (t - t0 < 2500) { requestAnimationFrame(f); return; }
       var fps = n * 1000 / (t - t0);
-      if (fps < 48) { ligero = true; document.body.classList.add('ligero'); }
+      ligero = fps < 48; document.body.classList.toggle('ligero', ligero);
+      try { localStorage.setItem('blLigero', ligero ? '1' : ''); } catch (e) { }   // desde el próximo encendido arranca ya así
     })(t0);
   }
-  setTimeout(medirAparato, 1500);
+  try { if (localStorage.getItem('blLigero')) { ligero = true; document.body.classList.add('ligero'); } } catch (e) { }
+  setTimeout(medirAparato, 24000);
   function cuadro() {
     // El confeti se dibuja a media resolución (960×540): se ve igual y cuesta 4 veces menos
     var cv = $('confeti'), g = cv.getContext('2d');
@@ -2095,6 +2164,7 @@
       api.paquetes().then(Sonido.paquetes).catch(function () { });
       if (temaAntes !== cfg.ajustes.tema) firma = '';
       if (!capa || capa.tipo !== 'calibrar') render();
+      configLista = true;
     }).catch(function () { setTimeout(cargarConfig, 1500); });
   }
   function leerInfo() {
@@ -2128,19 +2198,38 @@
   window.BL = { diag: function () { return diagLog.slice(); },
     tecla: tecla, teclaArriba: teclaArriba, remoto: remoto,
     vozFin: function (id) { Sonido.vozFin(id); },
-    entradaInicio: function () { if (pant === 'inicio') { entradaInicio = true; render(); } },
+    entradaInicio: entrarInicio,
     redCambio: function () { leerInfo(); },
     actualizacion: alActualizar
   };
   // La pantalla avisa que está abierta (el panel web la abre si no lo está)
   if (B.WEB) setInterval(publicar, 4000);
   // Revisa si hay versión nueva al arrancar y cada 6 horas
-  if (AN && AN.actualizacionBuscar) { setTimeout(function () { AN.actualizacionBuscar(); }, 8000); setInterval(function () { if (!motor) AN.actualizacionBuscar(); }, 6 * 3600 * 1000); }
+  if (AN && AN.actualizacionBuscar) { setTimeout(function () { AN.actualizacionBuscar(); }, 30000); setInterval(function () { if (!motor) AN.actualizacionBuscar(); }, 6 * 3600 * 1000); }
   escalar(); render(); iniciarAtraccion(); publicar();
   // Las bolas quedan cargadas desde el principio, para que salgan apenas se toca Start
-  setTimeout(function () { if (cfg.ajustes.videoTransicion !== false) capaBolas(); }, B.WEB ? 3500 : 1500);
-  // Video de bienvenida al encender la máquina (una vez por arranque)
-  setTimeout(function () { if (cfg.ajustes.videoIntro !== false && pant === 'inicio' && !motor) verVideo('intro.mp4', function () { if (pant === 'inicio') { entradaInicio = true; render(); } }); }, 900);
+  setTimeout(calentarBolas, 26000);
+  // Video de bienvenida al encender la máquina (una vez por arranque). Recién encendida, la máquina está ocupada abriendo
+  // todo lo demás: primero se guarda el video completo en memoria y se espera a que la pantalla vaya fluida.
+  (function () {
+    var t0 = Date.now(), cargado = false, seguidos = 0, antes = 0, hecho = false;
+    var seguir = function () {
+      if (hecho) return; hecho = true;
+      if (pant !== 'inicio' || motor) { arrancando = false; return; }
+      if (cfg.ajustes.videoIntro !== false) { verVideo('intro.mp4', entrarInicio); arrancando = false; }
+      else { arrancando = false; entrarInicio(); }
+    };
+    if (cfg.ajustes.videoIntro === false) cargado = true;
+    else fetch('../video/intro.mp4').then(function (r) { if (!r.ok) throw 0; return r.blob(); })
+      .then(function (b) { VID.datos = { archivo: 'intro.mp4', url: URL.createObjectURL(b.type ? b : new Blob([b], { type: 'video/mp4' })) }; cargado = true; }, function () { cargado = true; });
+    (function mirar(t) {
+      if (hecho) return;
+      var d = t - antes; antes = t; seguidos = d > 0 && d < 45 ? seguidos + 1 : 0;
+      var van = Date.now() - t0;
+      if (pant !== 'inicio' || (van > 900 && cargado && configLista && seguidos >= 40) || van > 9000) { diag('intro sale a los ' + van + ' ms'); seguir(); return; }
+      requestAnimationFrame(mirar);
+    })(performance.now());
+  })();
   cargarConfig().then(leerInfo); leerInfo(); setInterval(leerInfo, 15000);
   try { localStorage.removeItem('blNube'); localStorage.removeItem('blNubeEstado'); } catch (e) { }
   sondear();

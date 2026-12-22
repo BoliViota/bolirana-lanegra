@@ -560,20 +560,31 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 .ti-confeti i { position: absolute; top: -30px; width: 12px; height: 18px; border-radius: 2px; opacity: .85; animation: tiCae 10s linear infinite; }
 @keyframes tiCae { 0% { transform: translate(0, -40px) rotate(0); } 100% { transform: translate(60px, 1140px) rotate(720deg); } }
 
-/* Entrada: cada pieza aparece sobre el último cuadro del video */
-#p-inicio.entra .ti-sombra { animation: tiAparece .9s ease-out both; }
-#p-inicio.entra .ti-vida { opacity: 0; animation: tiAparece 1.2s .2s ease-out forwards, tiZoom 18s 1.4s ease-in-out infinite alternate; }
-#p-inicio.entra .ti-led { animation: tiLedOn 1s .15s steps(1) both; }
-@keyframes tiLedOn { 0% { opacity: 0; } 15% { opacity: 1; } 25% { opacity: .2; } 40% { opacity: 1; } 50% { opacity: .4; } 60%, 100% { opacity: 1; } }
-#p-inicio.entra .ti-modo { animation: tiBaja .6s .5s cubic-bezier(.2,1.4,.4,1) both; }
-@keyframes tiBaja { from { opacity: 0; translate: 0 -60px; } to { opacity: 1; translate: 0 0; } }
-#p-inicio.entra .ti-qr { animation: tiIzq .7s .7s cubic-bezier(.2,1.2,.4,1) both; }
-@keyframes tiIzq { from { opacity: 0; translate: -620px 0; } to { opacity: 1; translate: 0 0; } }
-#p-inicio.entra .ti-modos span { animation: tiDer .5s cubic-bezier(.2,1.3,.4,1) both; }
-#p-inicio.entra .ti-modos span:nth-child(1) { animation-delay: .9s; } #p-inicio.entra .ti-modos span:nth-child(2) { animation-delay: .97s; } #p-inicio.entra .ti-modos span:nth-child(3) { animation-delay: 1.04s; } #p-inicio.entra .ti-modos span:nth-child(4) { animation-delay: 1.11s; } #p-inicio.entra .ti-modos span:nth-child(5) { animation-delay: 1.18s; } #p-inicio.entra .ti-modos span:nth-child(6) { animation-delay: 1.25s; } #p-inicio.entra .ti-modos span:nth-child(7) { animation-delay: 1.32s; }
-@keyframes tiDer { from { opacity: 0; translate: 120px 0; } to { opacity: 1; translate: 0 0; } }
-#p-inicio.entra .ti-cta { animation: tiSube .8s 1.2s cubic-bezier(.2,1.5,.4,1) both, tiLatido 1.8s 2s ease-in-out infinite; }
-@keyframes tiSube { from { opacity: 0; translate: 0 160px; scale: .7; } to { opacity: 1; translate: 0 0; scale: 1; } }
+/* Entrada: cada pieza llega de golpe, a la par con fx/entrada.wav (los tiempos de los golpes son los mismos de esa pista) */
+#p-inicio.previa > *:not(.ti-fondo) { visibility: hidden; }
+#p-inicio.previa .ti-fondo { opacity: .35; }
+#p-inicio.previa .ti-fondo, #p-inicio.previa *, #p-inicio.previa .ti-cta { animation-play-state: paused; }
+#p-inicio.entra .ti-sombra { animation: tiAparece .3s ease-out both; }
+#p-inicio.entra .ti-vida { opacity: 0; animation: tiAparece .6s 1.25s ease-out forwards, tiZoom 18s 1.85s ease-in-out infinite alternate; }
+#p-inicio.entra .ti-led { animation: tiLedOn .22s steps(1) both; }
+@keyframes tiLedOn { 0% { opacity: 1; } 18% { opacity: .1; } 34% { opacity: 1; } 55% { opacity: .35; } 75%, 100% { opacity: 1; } }
+/* El golpe es al 60 % de cada animación (0,18 s) */
+#p-inicio.entra .ti-modo { animation: tiBaja .3s .03s linear both; }
+#p-inicio.entra .actu-ini { animation: tiAparece .3s .21s ease-out both; }
+#p-inicio.entra .ti-qr { animation: tiIzq .3s .17s linear both; }
+#p-inicio.entra .ti-modos span { animation: tiDer .3s linear both; }
+#p-inicio.entra .ti-modos span:nth-child(1) { animation-delay: 0.31s; } #p-inicio.entra .ti-modos span:nth-child(2) { animation-delay: 0.38s; } #p-inicio.entra .ti-modos span:nth-child(3) { animation-delay: 0.45s; } #p-inicio.entra .ti-modos span:nth-child(4) { animation-delay: 0.52s; } #p-inicio.entra .ti-modos span:nth-child(5) { animation-delay: 0.59s; } #p-inicio.entra .ti-modos span:nth-child(6) { animation-delay: 0.66s; } #p-inicio.entra .ti-modos span:nth-child(7) { animation-delay: 0.73s; }
+@keyframes tiBaja { 0% { opacity: 0; transform: translateY(-120px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateY(6px); animation-timing-function: ease-out; } 100% { opacity: 1; transform: none; } }
+@keyframes tiIzq { 0% { opacity: 0; transform: translateX(-620px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateX(12px); animation-timing-function: ease-out; } 100% { opacity: 1; transform: none; } }
+@keyframes tiDer { 0% { opacity: 0; transform: translateX(160px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateX(-6px); animation-timing-function: ease-out; } 100% { opacity: 1; transform: none; } }
+#p-inicio.entra .ti-cta { animation: tiCae1 .3s .87s linear both, tiLatido 1.8s 1.6s ease-in-out infinite; }
+@keyframes tiCae1 { 0% { opacity: 0; transform: translateX(-50%) scale(1.9); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateX(-50%) scale(.95); animation-timing-function: ease-out; } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
+/* Destello en el momento del golpe */
+#p-inicio .ti-modos span { position: relative; }
+#p-inicio.entra .ti-modo::after, #p-inicio.entra .ti-qr::after, #p-inicio.entra .ti-cta::after, #p-inicio.entra .ti-modos span::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #fff3c4; opacity: 0; pointer-events: none; animation: tiGolpe .32s ease-out both; }
+#p-inicio.entra .ti-modo::after { animation-delay: .21s; } #p-inicio.entra .ti-qr::after { animation-delay: .35s; } #p-inicio.entra .ti-cta::after { animation-delay: 1.05s; animation-duration: .45s; }
+#p-inicio.entra .ti-modos span:nth-child(1)::after { animation-delay: 0.49s; } #p-inicio.entra .ti-modos span:nth-child(2)::after { animation-delay: 0.56s; } #p-inicio.entra .ti-modos span:nth-child(3)::after { animation-delay: 0.63s; } #p-inicio.entra .ti-modos span:nth-child(4)::after { animation-delay: 0.70s; } #p-inicio.entra .ti-modos span:nth-child(5)::after { animation-delay: 0.77s; } #p-inicio.entra .ti-modos span:nth-child(6)::after { animation-delay: 0.84s; } #p-inicio.entra .ti-modos span:nth-child(7)::after { animation-delay: 0.91s; }
+@keyframes tiGolpe { 0% { opacity: 0; } 8% { opacity: .75; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ti-vida, .ti-vida *, #p-inicio.entra * { animation: none !important; } .ti-vida { opacity: 1 !important; } }
 @keyframes tiAparece { from { opacity: 0; } to { opacity: 1; } }
 
@@ -635,3 +646,4 @@ body:not(.en-inicio) #aviso { bottom: auto; top: 56px; transform: translate(-50%
 .ligero .ti-brillo { -webkit-mask: none; mask: none; }
 .ligero .ti-confeti i:nth-child(even) { display: none; }
 .ligero #c-turno .ct-arco, .ligero #c-turno .ct-punta, .ligero .rl-flecha, .ligero .an-bonus .an-estrellas svg { filter: none; }
+.ligero #p-inicio .ti-fondo { animation: none; }
