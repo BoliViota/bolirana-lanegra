@@ -588,6 +588,8 @@
       const st = (d.detail && (d.detail.status || d.detail.code)) || '', msg = (d.detail && d.detail.message) || '';
       if (r.status === 401 || /invalid_api_key|unauthorized/i.test(st)) throw new Error('Clave no válida');
       if (/quota|credit/i.test(st + msg)) throw new Error('Sin caracteres este mes');
+      if (/library voices|upgrade your subscription/i.test(msg)) throw new Error('Esa voz no se puede usar con la cuenta gratis. Crea una en Cambiar → Crear colombiana.');
+      if (/voice_limit|maximum amount of custom voices|voice slots/i.test(st + msg)) throw new Error('Ya tienes el máximo de voces creadas. Borra una en elevenlabs.io.');
       if (/missing_permissions/i.test(st)) throw new Error('La clave no tiene permisos completos');
       throw Object.assign(new Error(msg || ('ElevenLabs respondió con un error (' + r.status + ').')), { codigo: r.status });
     }
@@ -632,9 +634,9 @@
   let elMuestra = null;
   function elOir(url) { try { if (elMuestra) elMuestra.pause(); elMuestra = new Audio(url); elMuestra.play(); } catch (e) { } }
   function elElegirVoz(volver, pestana) {
-    pestana = pestana || 'colombianas';
+    pestana = pestana || (elGet('blElVoz') ? 'mias' : 'crear');
     abrirModal(`<h3>Escoge la voz</h3>
-      <div class="seg dos"><button data-p="colombianas" class="${pestana === 'colombianas' ? 'on' : ''}">Colombianas</button><button data-p="mias" class="${pestana === 'mias' ? 'on' : ''}">Mis voces</button></div>
+      <div class="seg dos"><button data-p="crear" class="${pestana === 'crear' ? 'on' : ''}">Crear colombiana</button><button data-p="mias" class="${pestana === 'mias' ? 'on' : ''}">Mis voces</button></div>
       <div id="elLista" class="vt-lista"><div class="vt-estado"><span>Buscando voces…</span></div></div>
       <button class="btn2" id="elNo">Volver</button>`);
     document.querySelectorAll('#modalCaja .seg button').forEach((x) => { x.onclick = () => elElegirVoz(volver, x.dataset.p); });
@@ -666,9 +668,16 @@
     const generoEs = (g) => ({ male: 'Hombre', female: 'Mujer' })[String(g || '').toLowerCase()] || '';
     const edadEs = (a) => ({ young: 'Joven', middle_aged: 'Adulto', middle: 'Adulto', old: 'Mayor' })[String(a || '').toLowerCase()] || '';
     const esColombiana = (v) => /colomb|paisa|bogot|medell|caleñ|costeñ|barranquill/i.test([v.accent, v.locale, v.name, v.description, v.descriptive].join(' '));
+    if (pestana === 'crear') {
+      const L = $('elLista');
+      L.innerHTML = VOCES_COL.map((v, i) => `<button class="vt-voz vt-crear" data-crear="${i}"><div class="vt-voz-t"><b>${esc(v[0])}</b></div><span class="vt-usar">Crear</span></button>`).join('');
+      L.querySelectorAll('[data-crear]').forEach((x) => { x.onclick = () => elDisenar(VOCES_COL[+x.dataset.crear], volver); });
+      return;
+    }
     if (pestana === 'mias') {
       elPedir('/voices').then((d) => {
-        const vs = (d.voices || []).map((v) => ({ id: v.voice_id, nombre: v.name, genero: generoEs(v.labels && v.labels.gender), acento: (v.labels && v.labels.accent) || '', edad: edadEs(v.labels && v.labels.age), muestra: v.preview_url, col: esColombiana(Object.assign({}, v, v.labels || {})) }));
+        const vs = (d.voices || []).filter((v) => v.category !== 'professional' || v.is_owner).map((v) => ({ id: v.voice_id, nombre: v.name, genero: generoEs(v.labels && v.labels.gender), acento: (v.labels && v.labels.accent) || '', edad: edadEs(v.labels && v.labels.age), muestra: v.preview_url, col: esColombiana(Object.assign({}, v, v.labels || {})) + (v.category === 'generated' || v.category === 'cloned' ? 2 : 0) }));
+        vs.forEach((v) => { v.nombre = v.nombre.replace(/^Bolirana · /, ''); });
         vs.sort((a, b) => (b.col - a.col) || a.nombre.localeCompare(b.nombre));
         pintarLista(vs, false);
       }).catch((e) => { const L = $('elLista'); if (L) L.innerHTML = '<div class="vt-estado"><span class="vt-error">' + esc(e.message) + '</span></div>'; });
@@ -686,6 +695,45 @@
         pintarLista(vs.slice(0, 40), true);
       });
     }
+  }
+  // Voces diseñadas: el plan gratis no deja usar la biblioteca por la app, pero sí voces creadas por uno mismo.
+  const VOCES_COL = [
+    ['Hombre paisa animador', 'Energetic Colombian man in his thirties from Medellín with a strong paisa accent, speaking Colombian Spanish like a lively bar game announcer: warm, loud, fast and fun.'],
+    ['Mujer paisa alegre', 'Cheerful Colombian woman in her twenties from Medellín with a sweet paisa accent, speaking Colombian Spanish with lots of energy, like a fun game show host.'],
+    ['Hombre costeño', 'Colombian man from Barranquilla with a Caribbean costeño accent, speaking Colombian Spanish fast and joyful, playful and loud like a party announcer.'],
+    ['Mujer costeña', 'Colombian woman from Cartagena with a Caribbean costeño accent, speaking Colombian Spanish with joy, rhythm and a confident playful tone.'],
+    ['Hombre bogotano', 'Colombian man from Bogotá with a clear rolo accent, speaking Colombian Spanish with a friendly, confident and enthusiastic sports narrator voice.'],
+    ['Señor de tienda', 'Older Colombian man in his sixties from the Antioquia countryside, raspy warm voice, speaking Colombian Spanish like a friendly neighborhood shop owner cheering at a bolirana game.'],
+  ];
+  const TEXTO_MUESTRA = '¡Quiubo, parceros! Bienvenidos a la bolirana. ¡Doscientos puntos, qué puntería tan berraca! Vamos que la rana está esperando. ¡Moñona, moñona!';
+  async function elDisenar(v, volver) {
+    abrirModal(`<h3>${esc(v[0])}</h3><div id="elLista" class="vt-lista"><div class="vt-estado"><span>Creando voces…</span></div></div><button class="btn2" id="elOtra">Crear otras</button><button class="btn2" id="elNo">Volver</button>`);
+    $('elNo').onclick = () => elElegirVoz(volver, 'crear'); $('elOtra').onclick = () => elDisenar(v, volver);
+    $('elOtra').disabled = true;
+    let d;
+    try {
+      const cuerpo = (m) => ({ voice_description: v[1], model_id: m, text: TEXTO_MUESTRA });
+      try { d = await elPedir('/text-to-voice/design?output_format=mp3_44100_128', { metodo: 'POST', json: cuerpo('eleven_ttv_v3') }); }
+      catch (e) { if (!e.codigo || e.codigo >= 500) throw e; d = await elPedir('/text-to-voice/design?output_format=mp3_44100_128', { metodo: 'POST', json: cuerpo('eleven_multilingual_ttv_v2') }); }
+    } catch (e) { const L = $('elLista'); if (L) L.innerHTML = '<div class="vt-estado"><span class="vt-error">' + esc(e.message) + '</span></div>'; if ($('elOtra')) $('elOtra').disabled = false; return; }
+    const L = $('elLista'); if (!L) return; $('elOtra').disabled = false;
+    const pv = (d.previews || []).filter((x) => x.generated_voice_id);
+    if (!pv.length) { L.innerHTML = '<div class="vt-estado"><span class="vt-error">No salió ninguna voz. Toca Crear otras.</span></div>'; return; }
+    L.innerHTML = pv.map((x, i) => `<div class="vt-voz"><div class="vt-voz-t"><b>Opción ${i + 1}</b></div><button class="ic" data-oir="${i}" aria-label="Escuchar">${IC.play}</button><button class="vt-usar" data-usar="${i}">Usar</button></div>`).join('');
+    const url = (x) => 'data:' + (x.media_type || 'audio/mpeg') + ';base64,' + x.audio_base_64;
+    L.querySelectorAll('[data-oir]').forEach((b) => { b.onclick = () => elOir(url(pv[+b.dataset.oir])); });
+    elOir(url(pv[0]));
+    L.querySelectorAll('[data-usar]').forEach((b) => {
+      b.onclick = async () => {
+        const x = pv[+b.dataset.usar]; b.disabled = true; b.textContent = '…';
+        try {
+          const nombre = v[0] + ' ' + (b.dataset.usar * 1 + 1);
+          const r = await elPedir('/text-to-voice', { metodo: 'POST', json: { voice_name: 'Bolirana · ' + nombre, voice_description: v[1], generated_voice_id: x.generated_voice_id } });
+          Object.assign(cfg.ajustes, { vozId: r.voice_id, vozNombre: nombre }); guardar(true);
+          if (elMuestra) elMuestra.pause(); toast('Voz creada: ' + nombre); volver();
+        } catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = 'Usar'; }
+      };
+    });
   }
   function vozPorTexto(slot, titulo, textoInicial, tonoInicial) {
     const reabrir = (t) => vozPorTexto(slot, titulo, t !== undefined ? t : ($('vtTexto') ? $('vtTexto').value : textoInicial), tono);
@@ -1010,6 +1058,28 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     return { h: cfg.tablero[i], color: PLANO_COLORES[i % PLANO_COLORES.length] };
   }
   function planoTexto(h) { return h.tipo === 'ruleta' ? 'RUL' : h.tipo === 'perdida' ? '—' : String(h.valor); }
+  function hojaPlano(id) {
+    planoSel = id; pintar();
+    const info = PLANO_HUECOS.find((x) => x[0] === id), g = planoGrupo(id);
+    abrirModal(`<h3>${esc(info[1])}</h3><div class="sub">${g && g.h.tecla ? 'Tecla ' + esc(g.h.tecla.replace(/KEYCODE_/g, '')) : '&nbsp;'}</div>
+      <div class="pl-grid">${cfg.tablero.map((h, i) => `<button class="pl-op${g && g.h.id === h.id ? ' on' : ''}" data-pl="${esc(h.id)}" style="--c:${PLANO_COLORES[i % PLANO_COLORES.length]}"><b>${esc(planoTexto(h))}</b><span>${esc(h.nombre)}</span></button>`).join('')}</div>
+      ${g ? `<button class="btn2" id="plProbar">${IC.play} Probar con una bola</button>` : ''}
+      <div class="grid2"><button class="btn2" id="plQuitar"${g ? '' : ' disabled'}>Quitar</button><button class="btn2" id="plCerrar">Cerrar</button></div>`);
+    const fin = () => { planoSel = null; cerrarModal(); pintar(); };
+    $('plCerrar').onclick = fin;
+    $('plQuitar').onclick = () => { aj0().plano = Object.assign({}, aj0().plano || {}); delete aj0().plano[id]; guardar(); fin(); };
+    if ($('plProbar')) $('plProbar').onclick = () => { const h = g.h; fin(); aprender(h.nombre + ' (' + h.valor + ')', (k) => { quitarTecla(k); h.tecla = k; }); };
+    document.querySelectorAll('#modalCaja [data-pl]').forEach((x) => {
+      x.onclick = () => {
+        aj0().plano = Object.assign({}, aj0().plano || {}); aj0().plano[id] = x.dataset.pl; guardar();
+        // sigue con el siguiente hueco sin asignar para ir rápido
+        const k0 = PLANO_HUECOS.findIndex((y) => y[0] === id);
+        const sig = PLANO_HUECOS.slice(k0 + 1).concat(PLANO_HUECOS.slice(0, k0)).find((y) => !planoGrupo(y[0]));
+        if (sig) hojaPlano(sig[0]); else fin();
+      };
+    });
+  }
+  const aj0 = () => cfg.ajustes;
   function vPlano() {
     const pieza = ([id, nombre, x, y, forma]) => {
       const g = planoGrupo(id), on = planoSel === id, c = g ? g.color : '#8a7a66', tx = g ? planoTexto(g.h) : '?';
@@ -1026,17 +1096,6 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       return `<g data-a="planoHueco" data-s="${id}" role="button" aria-label="${esc(nombre)}${g ? ': ' + esc(g.h.nombre) : ': sin asignar'}" style="cursor:pointer">${sel}${fig}${txt}</g>`;
     };
     const asignados = Object.keys(cfg.ajustes.plano || {}).filter((k) => planoGrupo(k)).length;
-    let detalle = '';
-    if (planoSel) {
-      const info = PLANO_HUECOS.find((x) => x[0] === planoSel), g = planoGrupo(planoSel);
-      detalle = `<div class="plano-det"><span class="lb">Hueco elegido · ${esc(info[1])}</span>
-        <b class="plano-nom" style="color:${g ? g.color : 'var(--mu)'}">${g ? esc(g.h.nombre) + ' · ' + esc(planoTexto(g.h)) : 'Sin asignar'}</b>
-        ${g ? `<span class="tecla" style="align-self:flex-start">${g.h.tecla ? esc(g.h.tecla.replace(/KEYCODE_/g, '')) : 'sin tecla'}</span>` : ''}
-        <span class="ayuda" style="margin:8px 0 6px">¿Qué es este hueco?</span>
-        <div class="plano-opc">${cfg.tablero.map((h, i) => `<button class="plano-b${g && g.h.id === h.id ? ' on' : ''}" data-a="planoAsignar" data-g="${esc(h.id)}"><i style="background:${PLANO_COLORES[i % PLANO_COLORES.length]}"></i>${esc(h.nombre)} · ${esc(planoTexto(h))}</button>`).join('')}
-        <button class="plano-b" data-a="planoAsignar" data-g="">Sin asignar</button></div>
-        ${g ? `<button class="btn" data-a="aprenderH" data-i="${cfg.tablero.indexOf(g.h)}">${IC.play} Probar: lanza una bola en este hueco</button>` : ''}</div>`;
-    }
     return `<div class="plano"><svg viewBox="0 0 390 600" role="img" aria-label="Plano de la máquina: toca un hueco para asignarle su valor">
       <defs><linearGradient id="pTab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3E3A8"/><stop offset="1" stop-color="#C9A24A"/></linearGradient>
       <linearGradient id="pOro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset=".5" stop-color="#D9A72E"/><stop offset="1" stop-color="#8A5F0E"/></linearGradient>
@@ -1046,8 +1105,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       <rect x="184" y="166" width="22" height="118" rx="6" fill="none" stroke="#7a5418" stroke-width="3" stroke-dasharray="4 5"/>
       ${PLANO_HUECOS.map(pieza).join('')}
     </svg>
-    <p class="ayuda" style="margin:6px 0 0">${asignados} de ${PLANO_HUECOS.length} asignados</p>
-    ${detalle}</div>`;
+    <p class="ayuda" style="margin:6px 0 0;text-align:center">${asignados} de ${PLANO_HUECOS.length} asignados</p></div>`;
   }
 
   // Secciones plegables del Operador: recuerdan cuáles están abiertas entre repintados
@@ -1209,18 +1267,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'aprenderAct': aprender(d.e, (k) => { quitarTecla(k); cfg.teclas[d.k].push(k); }); break;
       case 'aprenderH': { const h = cfg.tablero[d.i]; aprender(h.nombre + ' (' + h.valor + ')', (k) => { quitarTecla(k); h.tecla = k; }); break; }
       case 'borrarH': if (await confirmar('¿Quitar este hueco?')) { cfg.tablero.splice(d.i, 1); guardar(); pintar(); } break;
-      case 'planoHueco': planoSel = planoSel === d.s ? null : d.s; pintar(); break;
-      case 'planoAsignar': {
-        if (!planoSel) break;
-        aj.plano = Object.assign({}, aj.plano || {});
-        if (d.g) aj.plano[planoSel] = d.g; else delete aj.plano[planoSel];
-        // pasa al siguiente hueco sin asignar para ir rápido
-        const k0 = PLANO_HUECOS.findIndex((x) => x[0] === planoSel);
-        const orden = PLANO_HUECOS.slice(k0 + 1).concat(PLANO_HUECOS.slice(0, k0));
-        const sig = orden.find((x) => !planoGrupo(x[0]));
-        if (d.g && sig) planoSel = sig[0];
-        guardar(); pintar(); break;
-      }
+      case 'planoHueco': hojaPlano(d.s); break;
       case 'nuevoH': cfg.tablero.push({ id: 'h' + Date.now().toString(36), nombre: 'Hueco nuevo', valor: 10, tipo: 'hueco', tecla: '' }); guardar(); pintar(); break;
       case 'subirPub': elegirArchivo('image/*,video/*', async (f) => { toast('Subiendo…', 20000); try { await api.subir('publicidad', f, ext(f)); aj.publicidad = true; await guardar(true); toast('Publicidad guardada'); recargar(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'kiosco': cmd('launcher', { activar: d.v === '1' }); toast(d.v === '1' ? 'En la máquina elige Bolirana LaNegra como inicio' : 'Listo', 3500); break;
