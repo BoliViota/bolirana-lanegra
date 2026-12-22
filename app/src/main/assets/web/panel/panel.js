@@ -588,7 +588,7 @@
       const st = (d.detail && (d.detail.status || d.detail.code)) || '', msg = (d.detail && d.detail.message) || '';
       if (r.status === 401 || /invalid_api_key|unauthorized/i.test(st)) throw new Error('Clave no válida');
       if (/quota|credit/i.test(st + msg)) throw new Error('Sin caracteres este mes');
-      if (/library voices|upgrade your subscription/i.test(msg)) throw new Error('Esa voz no se puede usar con la cuenta gratis. Crea una en Cambiar → Crear colombiana.');
+      if (/library voices|upgrade your subscription|paid plan/i.test(msg)) throw new Error('Esa voz no se puede usar con la cuenta gratis. Escoge otra.');
       if (/voice_limit|maximum amount of custom voices|voice slots/i.test(st + msg)) throw new Error('Ya tienes el máximo de voces creadas. Borra una en elevenlabs.io.');
       if (/missing_permissions/i.test(st)) throw new Error('La clave no tiene permisos completos');
       throw Object.assign(new Error(msg || ('ElevenLabs respondió con un error (' + r.status + ').')), { codigo: r.status });
@@ -634,16 +634,15 @@
   let elMuestra = null;
   function elOir(url) { try { if (elMuestra) elMuestra.pause(); elMuestra = new Audio(url); elMuestra.play(); } catch (e) { } }
   function elElegirVoz(volver, pestana) {
-    pestana = pestana || (elGet('blElVoz') ? 'mias' : 'crear');
+    pestana = 'mias';
     abrirModal(`<h3>Escoge la voz</h3>
-      <div class="seg dos"><button data-p="crear" class="${pestana === 'crear' ? 'on' : ''}">Crear colombiana</button><button data-p="mias" class="${pestana === 'mias' ? 'on' : ''}">Mis voces</button></div>
       <div id="elLista" class="vt-lista"><div class="vt-estado"><span>Buscando voces…</span></div></div>
       <button class="btn2" id="elNo">Volver</button>`);
     document.querySelectorAll('#modalCaja .seg button').forEach((x) => { x.onclick = () => elElegirVoz(volver, x.dataset.p); });
     $('elNo').onclick = volver;
     const pintarLista = (voces, compartidas) => {
       const L = $('elLista'); if (!L) return;
-      if (!voces.length) { L.innerHTML = '<div class="vt-estado"><span>' + (compartidas ? 'Sin resultados' : 'Sin voces') + '</span></div>'; return; }
+      if (!voces.length) { L.innerHTML = '<div class="vt-estado"><span>' + (compartidas ? 'Sin resultados' : 'Sin voces en la cuenta') + '</span></div>'; return; }
       const actual = elGet('blElVoz');
       L.innerHTML = voces.map((v, i) => {
         const et = [v.genero, v.acento, v.edad].filter(Boolean).join(' · ');
@@ -668,15 +667,9 @@
     const generoEs = (g) => ({ male: 'Hombre', female: 'Mujer' })[String(g || '').toLowerCase()] || '';
     const edadEs = (a) => ({ young: 'Joven', middle_aged: 'Adulto', middle: 'Adulto', old: 'Mayor' })[String(a || '').toLowerCase()] || '';
     const esColombiana = (v) => /colomb|paisa|bogot|medell|caleñ|costeñ|barranquill/i.test([v.accent, v.locale, v.name, v.description, v.descriptive].join(' '));
-    if (pestana === 'crear') {
-      const L = $('elLista');
-      L.innerHTML = VOCES_COL.map((v, i) => `<button class="vt-voz vt-crear" data-crear="${i}"><div class="vt-voz-t"><b>${esc(v[0])}</b></div><span class="vt-usar">Crear</span></button>`).join('');
-      L.querySelectorAll('[data-crear]').forEach((x) => { x.onclick = () => elDisenar(VOCES_COL[+x.dataset.crear], volver); });
-      return;
-    }
     if (pestana === 'mias') {
       elPedir('/voices').then((d) => {
-        const vs = (d.voices || []).filter((v) => v.category !== 'professional' || v.is_owner).map((v) => ({ id: v.voice_id, nombre: v.name, genero: generoEs(v.labels && v.labels.gender), acento: (v.labels && v.labels.accent) || '', edad: edadEs(v.labels && v.labels.age), muestra: v.preview_url, col: esColombiana(Object.assign({}, v, v.labels || {})) + (v.category === 'generated' || v.category === 'cloned' ? 2 : 0) }));
+        const vs = (d.voices || []).filter((v) => v.category === 'generated' || v.category === 'cloned' || v.category === 'premade' || v.is_owner).map((v) => ({ id: v.voice_id, nombre: v.name, genero: generoEs(v.labels && v.labels.gender), acento: (v.labels && v.labels.accent) || '', edad: edadEs(v.labels && v.labels.age), muestra: v.preview_url, col: esColombiana(Object.assign({}, v, v.labels || {})) + (v.category === 'generated' || v.category === 'cloned' ? 2 : 0) }));
         vs.forEach((v) => { v.nombre = v.nombre.replace(/^Bolirana · /, ''); });
         vs.sort((a, b) => (b.col - a.col) || a.nombre.localeCompare(b.nombre));
         pintarLista(vs, false);
@@ -695,45 +688,6 @@
         pintarLista(vs.slice(0, 40), true);
       });
     }
-  }
-  // Voces diseñadas: el plan gratis no deja usar la biblioteca por la app, pero sí voces creadas por uno mismo.
-  const VOCES_COL = [
-    ['Hombre paisa animador', 'Energetic Colombian man in his thirties from Medellín with a strong paisa accent, speaking Colombian Spanish like a lively bar game announcer: warm, loud, fast and fun.'],
-    ['Mujer paisa alegre', 'Cheerful Colombian woman in her twenties from Medellín with a sweet paisa accent, speaking Colombian Spanish with lots of energy, like a fun game show host.'],
-    ['Hombre costeño', 'Colombian man from Barranquilla with a Caribbean costeño accent, speaking Colombian Spanish fast and joyful, playful and loud like a party announcer.'],
-    ['Mujer costeña', 'Colombian woman from Cartagena with a Caribbean costeño accent, speaking Colombian Spanish with joy, rhythm and a confident playful tone.'],
-    ['Hombre bogotano', 'Colombian man from Bogotá with a clear rolo accent, speaking Colombian Spanish with a friendly, confident and enthusiastic sports narrator voice.'],
-    ['Señor de tienda', 'Older Colombian man in his sixties from the Antioquia countryside, raspy warm voice, speaking Colombian Spanish like a friendly neighborhood shop owner cheering at a bolirana game.'],
-  ];
-  const TEXTO_MUESTRA = '¡Quiubo, parceros! Bienvenidos a la bolirana. ¡Doscientos puntos, qué puntería tan berraca! Vamos que la rana está esperando. ¡Moñona, moñona!';
-  async function elDisenar(v, volver) {
-    abrirModal(`<h3>${esc(v[0])}</h3><div id="elLista" class="vt-lista"><div class="vt-estado"><span>Creando voces…</span></div></div><button class="btn2" id="elOtra">Crear otras</button><button class="btn2" id="elNo">Volver</button>`);
-    $('elNo').onclick = () => elElegirVoz(volver, 'crear'); $('elOtra').onclick = () => elDisenar(v, volver);
-    $('elOtra').disabled = true;
-    let d;
-    try {
-      const cuerpo = (m) => ({ voice_description: v[1], model_id: m, text: TEXTO_MUESTRA });
-      try { d = await elPedir('/text-to-voice/design?output_format=mp3_44100_128', { metodo: 'POST', json: cuerpo('eleven_ttv_v3') }); }
-      catch (e) { if (!e.codigo || e.codigo >= 500) throw e; d = await elPedir('/text-to-voice/design?output_format=mp3_44100_128', { metodo: 'POST', json: cuerpo('eleven_multilingual_ttv_v2') }); }
-    } catch (e) { const L = $('elLista'); if (L) L.innerHTML = '<div class="vt-estado"><span class="vt-error">' + esc(e.message) + '</span></div>'; if ($('elOtra')) $('elOtra').disabled = false; return; }
-    const L = $('elLista'); if (!L) return; $('elOtra').disabled = false;
-    const pv = (d.previews || []).filter((x) => x.generated_voice_id);
-    if (!pv.length) { L.innerHTML = '<div class="vt-estado"><span class="vt-error">No salió ninguna voz. Toca Crear otras.</span></div>'; return; }
-    L.innerHTML = pv.map((x, i) => `<div class="vt-voz"><div class="vt-voz-t"><b>Opción ${i + 1}</b></div><button class="ic" data-oir="${i}" aria-label="Escuchar">${IC.play}</button><button class="vt-usar" data-usar="${i}">Usar</button></div>`).join('');
-    const url = (x) => 'data:' + (x.media_type || 'audio/mpeg') + ';base64,' + x.audio_base_64;
-    L.querySelectorAll('[data-oir]').forEach((b) => { b.onclick = () => elOir(url(pv[+b.dataset.oir])); });
-    elOir(url(pv[0]));
-    L.querySelectorAll('[data-usar]').forEach((b) => {
-      b.onclick = async () => {
-        const x = pv[+b.dataset.usar]; b.disabled = true; b.textContent = '…';
-        try {
-          const nombre = v[0] + ' ' + (b.dataset.usar * 1 + 1);
-          const r = await elPedir('/text-to-voice', { metodo: 'POST', json: { voice_name: 'Bolirana · ' + nombre, voice_description: v[1], generated_voice_id: x.generated_voice_id } });
-          Object.assign(cfg.ajustes, { vozId: r.voice_id, vozNombre: nombre }); guardar(true);
-          if (elMuestra) elMuestra.pause(); toast('Voz creada: ' + nombre); volver();
-        } catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = 'Usar'; }
-      };
-    });
   }
   function vozPorTexto(slot, titulo, textoInicial, tonoInicial) {
     const reabrir = (t) => vozPorTexto(slot, titulo, t !== undefined ? t : ($('vtTexto') ? $('vtTexto').value : textoInicial), tono);
