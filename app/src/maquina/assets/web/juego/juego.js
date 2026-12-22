@@ -499,7 +499,7 @@
     } else if (tipo === 'monona') {
       etiqueta(T.mononaT, '', d.comp.nombre); confeti(4000); Sonido.monona(d.comp);
     } else if (tipo === 'bonus') {
-      etiqueta(d.tipo === 'ranitas' ? T.ruletaRanitas : T.ruletaBonus, '+' + fmt(d.valor), d.comp.nombre);
+      etiqueta(d.tipo === 'ranitas' ? T.ruletaRanitas : d.tipo === 'fondo' ? T.ruletaFondo : T.ruletaBonus, '+' + fmt(d.valor), d.comp.nombre);
     } else if (tipo === 'loteria') {
       setTimeout(function () { etiqueta(T.loteriaNum, String(d.numero), ''); }, 600);
     } else if (tipo === 'loteriaGanada') {
@@ -572,7 +572,7 @@
       var tx = cx + 250 * Math.cos(am), ty = cy + 250 * Math.sin(am), rot = i * seg; if (rot > 90 && rot < 270) rot += 180;
       txt += '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" transform="rotate(' + rot + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ')" text-anchor="middle" dominant-baseline="middle" fill="#fff" style="font-family:var(--fd);font-weight:var(--fw);font-style:var(--fi);font-size:' + (n > 8 ? 46 : 56) + 'px">' + (d.tipo === 'descuento' ? '−' : '') + v + '</text>';
     });
-    var titulo = d.tipo === 'descuento' ? T.ruletaDescuento : d.tipo === 'ranitas' ? T.ruletaRanitas : T.ruletaBonus;
+    var titulo = d.tipo === 'descuento' ? T.ruletaDescuento : d.tipo === 'ranitas' ? T.ruletaRanitas : d.tipo === 'fondo' ? T.ruletaFondo : T.ruletaBonus;
     capa = { tipo: 'ruleta', d: d };
     var el = $('capa'); el.className = 'capa velo'; el.style.background = 'var(--bg)';
     el.innerHTML = '<div class="cuerpo" style="top:120px;bottom:60px;display:grid;grid-template-columns:900px 1fr;grid-gap:72px;align-items:center">' +
@@ -703,7 +703,7 @@
       { k: 'maxJugadores', t: 'Máximo de jugadores', vals: rango(2, 16) },
       { k: 'puntajeMaximo', t: 'Puntaje máximo', vals: rango(1000, 10000, 500), lb: fmt },
       { k: 'bolasPorTurno', t: 'Bolas por turno', vals: rango(1, 12) },
-      { k: 'ruletaBonus', t: 'Ruleta de bonus', vals: ['rana', 'nunca'], lb: function (v) { return v === 'rana' ? 'Al caer en la rana' : 'Apagada'; } },
+      { k: 'ruletaBonus', t: 'Rana del centro', vals: ['nunca', 'rana'], lb: function (v) { return v === 'rana' ? 'Gira la ruleta de bonus' : 'Valor fijo'; } },
       { k: 'ruletaRanitas', t: 'Ruleta ranas pequeñas', vals: BOOL, lb: siNo },
       { k: 'limiteBlanqueos', t: 'Blanqueos para descuento', vals: rango(1, 10) },
       { k: 'tablero', t: 'Tablero de juego', vals: ['clasico', 'rana'], lb: function (v) { return v === 'rana' ? 'Rana' : 'Clásico'; } },

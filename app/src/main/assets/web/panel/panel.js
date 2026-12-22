@@ -256,7 +256,29 @@
     const m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{2,5}))?$/.exec(v);
     if (!m || m[1].split('.').some((n) => Number(n) > 255)) { if (err) err.textContent = 'Escribe la dirección tal como sale en la pantalla, por ejemplo 192.168.42.20'; return; }
     try { localStorage.setItem('blIpMaquina', m[1]); } catch (e) { }
-    location.href = B.urlPanelMaquina(m[1], m[2] || 8080);
+    const url = B.urlPanelMaquina(m[1], m[2] || 8080);
+    // Desde el ícono de esta página, el iPhone abre la bolirana en una ventana de navegador (es otra dirección).
+    // El control queda como app si se agrega a inicio el de la bolirana misma.
+    if (esIOS() && enPantallaCompleta()) {
+      abrirModal(`<h3>Tener el control como app</h3>
+        <div class="sub">El iPhone abre la bolirana en una ventana aparte. Para que quede como app, solo una vez:</div>
+        <ol class="pasos"><li>En esa ventana toca la <b>brújula</b> (abajo a la derecha) para abrirla en Safari.</li>
+        <li>En Safari toca <b>Compartir → Agregar a inicio</b>.</li>
+        <li>Desde ahora abre el control con ese ícono: entra directo a tu bolirana, como app.</li></ol>
+        <button class="btn" id="iraMaq">Abrir la bolirana</button><button class="btn2" id="iraNo">Cancelar</button>`);
+      $('iraMaq').onclick = () => { cerrarModal(); location.href = url; };
+      $('iraNo').onclick = cerrarModal;
+      return;
+    }
+    location.href = url;
+  }
+  function esIOS() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function enPantallaCompleta() { return navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
+  /** En el control servido por la bolirana, abierto en Safari: invitar a agregarlo a inicio para que sea app */
+  function avisoInstalar() {
+    if (N || B.WEB || !esIOS() || enPantallaCompleta()) return '';
+    try { if (localStorage.getItem('blAvisoInstalar') === '0') return ''; } catch (e) { }
+    return `<div class="card instalar"><b>Tenlo como app</b><span>Toca <b>Compartir</b> <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 11v9h14v-9"/></svg> y luego <b>Agregar a inicio</b>. Ese ícono abre este control directo y sin barras del navegador.</span><button class="x" data-a="cerrarInstalar" aria-label="Cerrar">×</button></div>`;
   }
   function modalConectar() {
     if (!B.WEB) {
@@ -295,6 +317,9 @@
       <div class="demo-bt"><button class="btn2" data-a="botonDemo" data-v="A">Botón CAMBIAR</button><button class="btn" data-a="botonDemo" data-v="B">Botón ACEPTAR</button></div></div>`;
   }
   function vJuego() {
+    return avisoInstalar() + vJuego1();
+  }
+  function vJuego1() {
     const st0 = B.WEB && !pantallaAbierta() ? {} : (estado || {});
     const v = vJuego0();
     const enJuego = (st0.pantalla === 'partida' && st0.fase === 'jugando') || st0.pantalla === 'desafio';
@@ -649,14 +674,15 @@ ${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
       ${selk('idioma', 'Idioma', [['es', 'Español'], ['en', 'English'], ['fr', 'Français']])}
       ${num('maxJugadores', 'Máximo de jugadores')}${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}
 ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y lotería')}
-      ${selk('ruletaBonus', 'Ruleta de bonus', [['rana', 'Al caer en la rana'], ['nunca', 'Apagada']])}
+      ${selk('ruletaBonus', 'Rana del centro', [['nunca', 'Valor fijo'], ['rana', 'Gira la ruleta de bonus']])}
       ${tog('ruletaRanitas', 'Ruleta de ranas pequeñas')}
       ${num('limiteBlanqueos', 'Blanqueos para descuento')}${num('puntosDescuento', 'Puntos del descuento fijo')}
       ${selk('efectoMonona', 'La moñona…', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusMonona', 'Bonus de moñona')}
       ${tog('exactoProfesional', 'Profesional: llegar exacto')}
       ${selk('premioLoteria', 'Lotería: premio', [['gana', 'Gana el chico'], ['bonus', 'Suma bonus']])}${num('bonusLoteria', 'Bonus de lotería')}
       ${selk('terminar', 'Normal: fin de la partida', [['primero', 'Cuando gana el primero'], ['todos', 'Jugar todos los puestos']])}
-      <div class="fila"><span class="t">Valores de la ruleta<small>separados por coma</small></span><input type="text" value="${esc(aj.valoresRuleta.join(','))}" data-a="lista" data-k="valoresRuleta" style="width:45%"></div>
+      <div class="fila"><span class="t">Ruleta de la rana del fondo<small>separados por coma</small></span><input type="text" value="${esc((aj.valoresFondo || []).join(','))}" data-a="lista" data-k="valoresFondo" style="width:45%"></div>
+      <div class="fila"><span class="t">Valores de la ruleta de bonus<small>separados por coma</small></span><input type="text" value="${esc(aj.valoresRuleta.join(','))}" data-a="lista" data-k="valoresRuleta" style="width:45%"></div>
       <div class="fila"><span class="t">Valores ranas pequeñas</span><input type="text" value="${esc(aj.valoresRanitas.join(','))}" data-a="lista" data-k="valoresRanitas" style="width:45%"></div>
       <div class="fila"><span class="t">Valores del descuento</span><input type="text" value="${esc(aj.valoresDescuento.join(','))}" data-a="lista" data-k="valoresDescuento" style="width:45%"></div>
       <div class="fila"><span class="t">Números de lotería</span><input type="text" value="${esc(aj.loteriaValores.join(','))}" data-a="lista" data-k="loteriaValores" style="width:45%"></div>
@@ -729,6 +755,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'conectarMaquina': modalConectar(); break;
       case 'cancelarPrep': cmd('salirPartida'); toast('Cancelado'); break;
       case 'abrirMaquina': irAMaquina(d.ip); break;
+      case 'cerrarInstalar': try { localStorage.setItem('blAvisoInstalar', '0'); } catch (e2) { } pintar(); break;
       case 'escanearQR': escanearQR(); break;
       case 'abrirMaquinaIp': irAMaquina($('cwIp').value, $('cwErr')); break;
       case 'modoDemo': try { localStorage.setItem('blModoDemo', '1'); } catch (e2) { } pintar(); marcarConexion(); break;
@@ -739,7 +766,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'botonDemo': cmd('botonDemo', { b: d.v }); break;
       case 'teclasFabrica': {
         if (!confirm('¿Poner los huecos y botones como en la app original de la bolirana? Se reemplazan las teclas detectadas.')) break;
-        cfg.tablero = B.clonar(B.TABLEROS.original); cfg.ajustes.tablero = 'original'; cfg.ajustes.modoTeclado = 'combos';
+        cfg.tablero = B.clonar(B.TABLEROS.original); cfg.ajustes.tablero = 'original'; cfg.ajustes.modoTeclado = 'combos'; cfg.ajustes.ruletaBonus = 'nunca';
         cfg.teclas = B.clonar(B.TECLAS_FABRICA);
         guardar(true); pintar(); toast('Teclas de fábrica puestas'); break;
       }

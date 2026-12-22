@@ -62,7 +62,7 @@
     // Hueco de la ruleta: no da puntos por sí mismo, gira la ruleta de bonus
     if (h.tipo === 'ruleta') {
       st.ultimo = { hueco: h.nombre || 'Ruleta', valor: 0, jugador: this.lanzador().nombre };
-      return this.pedirRuleta('bonus', c);
+      return this.pedirRuleta('fondo', c);
     }
     if (h.tipo === 'rana') { t.ranas++; c.ranas++; }
     if (h.tipo === 'botella') t.botellas++;
@@ -91,7 +91,7 @@
 
   Motor.prototype.pedirRuleta = function (tipo, c) {
     var aj = this.aj();
-    var valores = tipo === 'bonus' ? aj.valoresRuleta : tipo === 'ranitas' ? aj.valoresRanitas : aj.valoresDescuento;
+    var valores = tipo === 'bonus' ? aj.valoresRuleta : tipo === 'fondo' ? aj.valoresFondo : tipo === 'ranitas' ? aj.valoresRanitas : aj.valoresDescuento;
     this.st.pendiente = { tipo: tipo, compId: c.id, valores: (valores && valores.length ? valores : [50, 100, 150]).slice() };
     this.emitir('ruleta', { tipo: tipo, comp: c, valores: this.st.pendiente.valores });
     return { ruleta: tipo };

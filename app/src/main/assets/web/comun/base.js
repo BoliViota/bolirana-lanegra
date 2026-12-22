@@ -2,6 +2,8 @@
 (function () {
   'use strict';
 
+  // Tablero de la máquina: la rana del centro vale fijo, las dos botellas comparten tecla, cada hueco de la izquierda
+  // comparte tecla con su par de la derecha y la rana del fondo gira una ruleta de premios grandes.
   // Teclas de fábrica, sacadas de la app original de la bolirana: cada hueco manda tres teclas juntas (L+Z+otra),
   // los botones mandan L+Y (CAMBIAR) y L+U (ACEPTAR) o 1 y 2 del teclado numérico, y el sensor de la bola
   // que cae sin atinar a nada manda L+Z+X.
@@ -12,14 +14,14 @@
   var TABLEROS = {
     // Los huecos de la máquina tal como los cuenta la app original
     original: [
-      { id: 'rana', nombre: 'Rana', valor: 200, tipo: 'rana', tecla: k3('L', 'Z', 'D') },
-      { id: 'botella', nombre: 'Botella', valor: 150, tipo: 'botella', tecla: k3('L', 'Z', 'K') },
-      { id: 'ranita', nombre: 'Ranita', valor: 100, tipo: 'ranita', tecla: k3('L', 'Z', 'T') },
-      { id: 'h50', nombre: 'Hueco 50', valor: 50, tipo: 'hueco', tecla: k3('L', 'Z', 'G') },
-      { id: 'h40', nombre: 'Hueco 40', valor: 40, tipo: 'hueco', tecla: k3('L', 'Z', 'S') },
-      { id: 'h25', nombre: 'Hueco 25', valor: 25, tipo: 'hueco', tecla: k3('L', 'Z', 'J') },
-      { id: 'h20', nombre: 'Hueco 20', valor: 20, tipo: 'hueco', tecla: k3('L', 'Z', 'H') },
-      { id: 'ruleta', nombre: 'Ruleta', valor: 0, tipo: 'ruleta', tecla: k3('L', 'Z', 'F') }
+      { id: 'rana', nombre: 'Rana del centro', valor: 200, tipo: 'rana', tecla: k3('L', 'Z', 'D') },
+      { id: 'botella', nombre: 'Botellas', valor: 150, tipo: 'botella', tecla: k3('L', 'Z', 'K') },
+      { id: 'h100', nombre: 'Huecos 100', valor: 100, tipo: 'hueco', tecla: k3('L', 'Z', 'T') },
+      { id: 'h50', nombre: 'Huecos 50', valor: 50, tipo: 'hueco', tecla: k3('L', 'Z', 'G') },
+      { id: 'h40', nombre: 'Huecos 40', valor: 40, tipo: 'hueco', tecla: k3('L', 'Z', 'S') },
+      { id: 'h25', nombre: 'Huecos 25', valor: 25, tipo: 'hueco', tecla: k3('L', 'Z', 'J') },
+      { id: 'h20', nombre: 'Huecos 20', valor: 20, tipo: 'hueco', tecla: k3('L', 'Z', 'H') },
+      { id: 'fondo', nombre: 'Rana del fondo (ruleta)', valor: 0, tipo: 'ruleta', tecla: k3('L', 'Z', 'F') }
     ],
     clasico: [
       { id: 'rana', nombre: 'Rana', valor: 200, tipo: 'rana', tecla: '' },
@@ -62,7 +64,8 @@
       efectoMonona: 'gana', bonusMonona: 500,
       descuento: 'ruleta',            // ninguno | ruleta | puntos | cero
       puntosDescuento: 200, limiteBlanqueos: 3,
-      ruletaBonus: 'rana',            // rana | nunca
+      ruletaBonus: 'nunca',           // rana | nunca (en la máquina original la rana del centro vale fijo)
+      valoresFondo: [250, 300, 350, 400, 450, 500, 550, 600],   // ruleta de la rana del fondo
       ruletaRanitas: true,
       valoresRuleta: [50, 100, 200, 180, 250, 80, 150, 120],
       valoresRanitas: [10, 20, 30, 40, 50, 60],
@@ -98,7 +101,7 @@
     media: {}
   };
 
-  var TIPOS_HUECO = [['hueco', 'Hueco'], ['rana', 'Rana'], ['ranita', 'Ranita'], ['botella', 'Botella'], ['ruleta', 'Ruleta (gira la ruleta)']];
+  var TIPOS_HUECO = [['hueco', 'Hueco'], ['rana', 'Rana'], ['ranita', 'Ranita'], ['botella', 'Botella'], ['ruleta', 'Ruleta del fondo']];
   var N_RANAS = 19;
 
   function clonar(o) { return JSON.parse(JSON.stringify(o)); }
@@ -118,8 +121,16 @@
       var antes = {}; r.tablero.forEach(function (h) { if (String(h.tecla || '').split('+').length >= 3) antes[h.id === 'ranita1' ? 'ranita' : h.id] = h.tecla; });
       r.tablero = clonar(TABLEROS.original);
       r.tablero.forEach(function (h) { if (antes[h.id]) h.tecla = antes[h.id]; });
-      r.ajustes.tablero = 'original'; r.ajustes.modoTeclado = 'combos';
+      r.ajustes.tablero = 'original'; r.ajustes.modoTeclado = 'combos'; r.ajustes.ruletaBonus = 'nunca';
     }
+    // Tablero de fábrica de la versión 3.12 (con "Ranita" y "Ruleta"): se pasa al tablero real de la máquina, con sus mismas teclas
+    if (r.tablero.map(function (h) { return h.id; }).join(',') === 'rana,botella,ranita,h50,h40,h25,h20,ruleta') {
+      var tk = {}; r.tablero.forEach(function (h) { tk[h.id === 'ranita' ? 'h100' : h.id === 'ruleta' ? 'fondo' : h.id] = h.tecla; });
+      r.tablero = clonar(TABLEROS.original);
+      r.tablero.forEach(function (h) { if (tk[h.id]) h.tecla = tk[h.id]; });
+      r.ajustes.ruletaBonus = 'nunca';
+    }
+    if (!Array.isArray(r.ajustes.valoresFondo) || !r.ajustes.valoresFondo.length) r.ajustes.valoresFondo = DEF.ajustes.valoresFondo.slice();
     ['A', 'B', 'FIN'].forEach(function (k) { if (!r.teclas[k] || !r.teclas[k].length) r.teclas[k] = TECLAS_FABRICA[k].slice(); });
     if (c.liga) Object.keys(c.liga).forEach(function (k) { r.liga[k] = c.liga[k]; });
     if (c.records && typeof c.records === 'object') r.records = c.records;
@@ -157,7 +168,7 @@
       equipo: 'Equipo', menu: 'Menú', continuar: 'Continuar', agregar: 'Agregar jugador', pasarTurno: 'Pasar turno', deshacer: 'Deshacer última bola',
       terminarJuego: 'Terminar juego', chicoTerminado: '¡Chico terminado!', revancha: '¿Revancha?', ganador: '¡Ganador!', perdiste: 'Perdiste',
       rana: '¡Rana!', botella: '¡Botella!', ranita: '¡Ranita!', queTiro: '¡Qué tiro!', mononaT: '¡Moñona!', sePaso: '¡Se pasó!', blanqueo: 'Blanqueo',
-      ruletaBonus: 'Ruleta de bonus', ruletaRanitas: 'Ruleta de ranas pequeñas', ruletaDescuento: 'Ruleta de descuento', resultado: 'Resultado',
+      ruletaBonus: 'Ruleta de bonus', ruletaFondo: 'Ruleta de la rana del fondo', ruletaRanitas: 'Ruleta de ranas pequeñas', ruletaDescuento: 'Ruleta de descuento', resultado: 'Resultado',
       operador: 'Menú del operador', creditos: 'Créditos', modo: 'Modo', gratis: 'Gratis', cobrando: 'Cobrando',
       ligaT: 'Tabla de la liga', invitado: 'Invitado', noSuma: 'No suma', lugar: 'Lugar', rondas: 'Rondas', primeros: '1° lugar',
       puesto: 'Puesto', controlCel: 'Control desde el celular', tambienCel: 'También desde el celular', loteriaNum: 'Número de lotería',
@@ -180,7 +191,7 @@
       equipo: 'Team', menu: 'Menu', continuar: 'Continue', agregar: 'Add player', pasarTurno: 'Next turn', deshacer: 'Undo last ball',
       terminarJuego: 'End game', chicoTerminado: 'Game over!', revancha: 'Rematch?', ganador: 'Winner!', perdiste: 'You lost',
       rana: 'Frog!', botella: 'Bottle!', ranita: 'Little frog!', queTiro: 'Great shot!', mononaT: 'Moñona!', sePaso: 'Over the goal!', blanqueo: 'Blank',
-      ruletaBonus: 'Bonus wheel', ruletaRanitas: 'Little frogs wheel', ruletaDescuento: 'Penalty wheel', resultado: 'Result',
+      ruletaBonus: 'Bonus wheel', ruletaFondo: 'Back frog wheel', ruletaRanitas: 'Little frogs wheel', ruletaDescuento: 'Penalty wheel', resultado: 'Result',
       operador: 'Operator menu', creditos: 'Credits', modo: 'Mode', gratis: 'Free', cobrando: 'Paid',
       ligaT: 'League table', invitado: 'Guest', noSuma: 'No points', lugar: 'Place', rondas: 'Rounds', primeros: '1st places',
       puesto: 'Place', controlCel: 'Phone control', tambienCel: 'Also from your phone', loteriaNum: 'Lottery number',
@@ -203,7 +214,7 @@
       equipo: 'Équipe', menu: 'Menu', continuar: 'Continuer', agregar: 'Ajouter un joueur', pasarTurno: 'Tour suivant', deshacer: 'Annuler la dernière boule',
       terminarJuego: 'Terminer', chicoTerminado: 'Partie terminée !', revancha: 'Revanche ?', ganador: 'Gagnant !', perdiste: 'Perdu',
       rana: 'Grenouille !', botella: 'Bouteille !', ranita: 'Petite grenouille !', queTiro: 'Beau tir !', mononaT: 'Moñona !', sePaso: 'Dépassé !', blanqueo: 'Blanc',
-      ruletaBonus: 'Roue bonus', ruletaRanitas: 'Roue petites grenouilles', ruletaDescuento: 'Roue de pénalité', resultado: 'Résultat',
+      ruletaBonus: 'Roue bonus', ruletaFondo: 'Roue de la grenouille du fond', ruletaRanitas: 'Roue petites grenouilles', ruletaDescuento: 'Roue de pénalité', resultado: 'Résultat',
       operador: 'Menu opérateur', creditos: 'Crédits', modo: 'Mode', gratis: 'Gratuit', cobrando: 'Payant',
       ligaT: 'Classement de la ligue', invitado: 'Invité', noSuma: 'Sans points', lugar: 'Place', rondas: 'Manches', primeros: '1res places',
       puesto: 'Place', controlCel: 'Contrôle depuis le téléphone', tambienCel: 'Aussi depuis le téléphone', loteriaNum: 'Numéro de loterie',

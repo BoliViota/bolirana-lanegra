@@ -780,6 +780,7 @@ public class Servidor {
         if (n.endsWith(".js")) return "application/javascript; charset=utf-8";
         if (n.endsWith(".css")) return "text/css; charset=utf-8";
         if (n.endsWith(".json")) return "application/json; charset=utf-8";
+        if (n.endsWith(".webmanifest")) return "application/manifest+json; charset=utf-8";
         if (n.endsWith(".svg")) return "image/svg+xml";
         if (n.endsWith(".png")) return "image/png";
         if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
