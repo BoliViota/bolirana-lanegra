@@ -130,6 +130,8 @@
       r.tablero.forEach(function (h) { if (tk[h.id]) h.tecla = tk[h.id]; });
       r.ajustes.ruletaBonus = 'nunca';
     }
+    // La rana del centro vale fijo (solo la rana del fondo tiene ruleta): se aplica una vez a las configuraciones de antes
+    if (r.ajustes.ranaFijaV !== 1) { r.ajustes.ruletaBonus = 'nunca'; r.ajustes.ranaFijaV = 1; }
     if (!Array.isArray(r.ajustes.valoresFondo) || !r.ajustes.valoresFondo.length) r.ajustes.valoresFondo = DEF.ajustes.valoresFondo.slice();
     ['A', 'B', 'FIN'].forEach(function (k) { if (!r.teclas[k] || !r.teclas[k].length) r.teclas[k] = TECLAS_FABRICA[k].slice(); });
     if (c.liga) Object.keys(c.liga).forEach(function (k) { r.liga[k] = c.liga[k]; });

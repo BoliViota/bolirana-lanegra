@@ -294,3 +294,8 @@ body.sin-tabs main { padding-bottom: calc(40px + env(safe-area-inset-bottom)) !i
 .instalar span { font-size: 13.5px; color: var(--mu); line-height: 1.4; }
 .instalar span svg { vertical-align: -2px; color: var(--ac2); }
 .instalar .x { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; background: none; color: var(--mu); font-size: 22px; }
+
+/* Confirmación con el diseño de la app */
+.conf-ic { width: 52px; height: 52px; margin: 4px auto 12px; border-radius: 50%; display: grid; place-items: center; font: 800 28px/1 var(--fd); color: var(--ac2); border: 2px solid var(--ac2); }
+.conf-ic.peligro { color: var(--ac); border-color: var(--ac); box-shadow: 0 0 18px rgba(255,61,139,.35); }
+.modal .btn.rojo { background: var(--ac); }

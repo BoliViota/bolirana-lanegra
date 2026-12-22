@@ -93,6 +93,23 @@
   }
   function abrirModal(h) { $('modalCaja').innerHTML = h; $('modal').classList.remove('oculto'); }
   function cerrarModal() { $('modal').classList.add('oculto'); $('modalCaja').innerHTML = ''; }
+  /**
+   * Pregunta de confirmación con el diseño de la app (en vez del aviso del navegador).
+   * Si se abre encima de otra ventana, al elegir "No" vuelve a esa ventana.
+   */
+  function confirmar(texto, op) {
+    op = op || {};
+    const antes = $('modal').classList.contains('oculto') ? null : $('modalCaja').innerHTML;
+    const partes = String(texto).match(/^(¿[^?]*\?)\s*(.*)$/) || [null, texto, ''];
+    return new Promise((ok) => {
+      abrirModal(`<div class="conf-ic${op.peligro === false ? '' : ' peligro'}" aria-hidden="true">!</div><h3>${esc(partes[1])}</h3>${partes[2] ? `<div class="sub">${esc(partes[2])}</div>` : ''}
+        <button class="btn${op.peligro === false ? '' : ' rojo'}" id="cfSi">${esc(op.si || 'Sí, continuar')}</button>
+        <button class="btn2" id="cfNo">${esc(op.no || 'No, volver')}</button>`);
+      const salir = (v) => { if (!v && antes && op.volver) op.volver(); else cerrarModal(); ok(v); };
+      $('cfSi').onclick = () => salir(true);
+      $('cfNo').onclick = () => salir(false);
+    });
+  }
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !aprendiendo) cerrarModal(); });
 
   // ------------------------------------------------------------ pestañas
@@ -360,7 +377,7 @@
       <p class="ayuda" style="margin:-2px 0 10px">Vuelve al inicio y no se guarda nada${liga ? ' en la liga' : ''}.</p>
       <button class="btn2" id="tmSeguir">Seguir jugando</button>`);
     $('tmRes').onclick = () => { cerrarModal(); cmd('terminar'); toast('Partida terminada'); };
-    $('tmSalir').onclick = () => { if (!confirm('¿Seguro? Se pierden los puntos de esta partida.')) return; cerrarModal(); cmd('salirPartida'); toast('Partida cancelada'); };
+    $('tmSalir').onclick = async () => { if (!(await confirmar('¿Cancelar la partida? Se pierden los puntos de esta partida y no se guarda nada.', { si: 'Sí, cancelar la partida', no: 'No, volver', volver: modalTerminar }))) return; cmd('salirPartida'); toast('Partida cancelada'); };
     $('tmSeguir').onclick = cerrarModal;
   }
   /** Barra "Partida en juego" sobre las pestañas cuando estás en otra pestaña */
@@ -765,7 +782,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'bolaDemo': cmd('bolaDemo', { id: d.id }); break;
       case 'botonDemo': cmd('botonDemo', { b: d.v }); break;
       case 'teclasFabrica': {
-        if (!confirm('¿Poner los huecos y botones como en la app original de la bolirana? Se reemplazan las teclas detectadas.')) break;
+        if (!await confirmar('¿Poner los huecos y botones como en la app original de la bolirana? Se reemplazan las teclas detectadas.', { peligro: false, si: 'Sí, poner las de fábrica' })) break;
         cfg.tablero = B.clonar(B.TABLEROS.original); cfg.ajustes.tablero = 'original'; cfg.ajustes.modoTeclado = 'combos'; cfg.ajustes.ruletaBonus = 'nunca';
         cfg.teclas = B.clonar(B.TECLAS_FABRICA);
         guardar(true); pintar(); toast('Teclas de fábrica puestas'); break;
@@ -797,11 +814,11 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'c': cmd(d.c); break;
       case 'avisoBloqueo': try { localStorage.setItem('avisoBloqueo', avisoActivo() ? '0' : '1'); } catch (e2) { } ultimoAviso = ''; actualizarAviso(); pintar(); break;
       case 'desafioSel': cfg.ajustes.desafio = d.v; guardar(); pintar(); break;
-      case 'terminarTorneo': if (confirm('¿Abandonar el torneo? Se pierden las llaves.')) cmd('torneoTerminar'); break;
-      case 'salirDesafio': if (confirm('¿Salir del desafío?')) cmd('desafioSalir'); break;
-      case 'borrarRecords': if (confirm('¿Borrar los récords de este desafío?')) { cfg.records = cfg.records || {}; delete cfg.records[d.v]; api.records(d.v, []).catch(() => toast('No se pudo borrar')); pintar(); } break;
+      case 'terminarTorneo': if (await confirmar('¿Abandonar el torneo? Se pierden las llaves.')) cmd('torneoTerminar'); break;
+      case 'salirDesafio': if (await confirmar('¿Salir del desafío?')) cmd('desafioSalir'); break;
+      case 'borrarRecords': if (await confirmar('¿Borrar los récords de este desafío?')) { cfg.records = cfg.records || {}; delete cfg.records[d.v]; api.records(d.v, []).catch(() => toast('No se pudo borrar')); pintar(); } break;
       case 'pagoDeuda': { const r = cfg.liga.rondas[d.r]; r.deben = r.deben || []; const k = r.deben.indexOf(d.n); if (k >= 0) r.deben.splice(k, 1); else r.deben.push(d.n); guardar(); pintar(); break; }
-      case 'saldarDeuda': if (confirm('¿Marcar que ' + d.n + ' ya pagó todo lo que debía?')) { cfg.liga.rondas.forEach((r) => { if (r.deben) r.deben = r.deben.filter((x) => x !== d.n); }); guardar(); pintar(); toast(d.n + ' quedó al día'); } break;
+      case 'saldarDeuda': if (await confirmar('¿Marcar que ' + d.n + ' ya pagó todo lo que debía?')) { cfg.liga.rondas.forEach((r) => { if (r.deben) r.deben = r.deben.filter((x) => x !== d.n); }); guardar(); pintar(); toast(d.n + ' quedó al día'); } break;
       case 'abrirJuego': window.open(B.RAIZ + '/juego/', 'bolirana-juego'); break;
       case 'ajustar': { const v = parseInt(prompt('¿Cuántos puntos ' + (d.s > 0 ? 'sumar' : 'restar') + '?', '10'), 10); if (v > 0) cmd('ajustar', { id: d.id, delta: v * Number(d.s) }); break; }
       case 'ruleta': abrirModal(`<h3>Ruleta manual</h3><button class="btn" data-a="rul" data-v="bonus">Bonus</button><button class="btn2" data-a="rul" data-v="ranitas">Ranas pequeñas</button><button class="btn2" data-a="rul" data-v="descuento">Descuento</button>`); break;
@@ -827,7 +844,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'rana': { const j = cfg.jugadores[d.i]; j.av = (Number(j.av) % B.N_RANAS) + 1; guardar(); pintar(); break; }
       case 'liga': { const j = cfg.jugadores[d.i]; j.invitado = !j.invitado; guardar(); pintar(); break; }
       case 'sube': case 'baja': { const i = Number(d.i), k = a === 'sube' ? i - 1 : i + 1, L = cfg.jugadores; if (k < 0 || k >= L.length) break; [L[i], L[k]] = [L[k], L[i]]; guardar(); pintar(); break; }
-      case 'borrarJ': { const L = cfg.jugadores; if (L.length <= 1) break; if (!confirm('¿Quitar a ' + L[d.i].nombre + '?')) break; L.splice(d.i, 1); seleccion = null; guardar(); pintar(); break; }
+      case 'borrarJ': { const L = cfg.jugadores; if (L.length <= 1) break; if (!await confirmar('¿Quitar a ' + L[d.i].nombre + '?')) break; L.splice(d.i, 1); seleccion = null; guardar(); pintar(); break; }
       case 'nuevoJ': { const n = cfg.jugadores.length + 1; cfg.jugadores.push({ id: 'j' + Date.now().toString(36), nombre: 'Jugador ' + n, av: (n % B.N_RANAS) + 1 }); seleccion = null; guardar(); pintar(); break; }
       // sonidos
       case 'fuente': aj.fuenteSonido = d.v; if (d.v === 'paquete' && !aj.paqueteSonidos && paqs && paqs[0]) aj.paqueteSonidos = paqs[0].id; guardar(true); pintar(); break;
@@ -837,23 +854,23 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'nuevoPaq': { const n = prompt('Nombre del paquete', 'Mi paquete'); if (!n) break; try { const p = await api.crearPaquete(n); await cargarPaquetes(); sonVista = p.id; pintar(); } catch (er) { toast('No se pudo crear'); } break; }
       case 'importarPaq': elegirArchivo('', async (f) => { toast('Importando…', 20000); try { const p = await api.importarPaquete(f); await cargarPaquetes(); toast('Paquete "' + p.nombre + '" importado', 2500); } catch (er) { toast('Ese archivo no es un paquete de sonidos', 3000); } }); break;
       case 'exportarPaq': exportarPaquete(d.id); break;
-      case 'borrarPaq': if (confirm('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
+      case 'borrarPaq': if (await confirmar('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
       case 'asignar': modalAsignar(d.s, d.e); break;
-      case 'fabrica': if (confirm('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
+      case 'fabrica': if (await confirmar('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
       case 'oirAqui': e.preventDefault(); marcar(t); oirAqui(d.c); break;
       case 'oir': e.preventDefault(); marcar(t); sonarAqui(d.s, d.o, d.p); break;
       case 'probarClip': e.preventDefault(); if (!enBolirana()) break; marcar(t, 3500); cmd('probar', { clip: d.c }); toast('Sonando en la bolirana', 1200); break;
       case 'probar': if (!enBolirana()) break; marcar(t, 3500); cmd('probar', { slot: d.s, origen: d.o, paquete: d.p, nombre: cfg.jugadores[0] && cfg.jugadores[0].nombre }); toast('Sonando en la bolirana', 1200); break;
       case 'grabar': grabar(d.s, d.e, d.p); break;
       case 'grabarPropio': grabarPropio(d.s, d.e); break;
-      case 'borrarPropio': if (confirm('¿Borrar tu grabación de "' + d.e + '"? Vuelve a sonar lo de la biblioteca.')) { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, d.s); await cargarPaquetes(); guardar(true); toast('Grabación borrada'); } catch (e2) { toast('No se pudo borrar'); } } break;
+      case 'borrarPropio': if (await confirmar('¿Borrar tu grabación de "' + d.e + '"? Vuelve a sonar lo de la biblioteca.')) { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, d.s); await cargarPaquetes(); guardar(true); toast('Grabación borrada'); } catch (e2) { toast('No se pudo borrar'); } } break;
       case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
-      case 'borrarSon': if (confirm('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
+      case 'borrarSon': if (await confirmar('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
       // liga
       case 'jugarLiga': aj.tipoJuego = 'liga'; seleccion = cfg.jugadores.slice(0, Number(aj.maxJugadores) || 99).map((j) => j.id); toast('Todos marcados: quita a quien no juegue hoy'); guardar(); tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); pintar(); break;
       case 'volPaso': { const v = Math.max(0, Math.min(1, Math.round(((Number(aj[d.k]) || 0) + Number(d.s) * 0.05) * 100) / 100)); aj[d.k] = v; const r = document.querySelector(`input[data-a="rango"][data-k="${d.k}"]`); if (r) { r.value = v; r.style.setProperty('--p', Math.round(v * 100) + '%'); } const lb = $('v-' + d.k); if (lb) lb.textContent = Math.round(v * 100) + '%'; guardar(); break; }
       case 'pagaron': { const r = cfg.liga.rondas[d.r]; r.pagaron = Math.max(0, (Number(r.pagaron) || 0) + Number(d.s)); if (r.aporte == null) r.aporte = Number(cfg.liga.aporte) || 0; guardar(); pintar(); break; }
-      case 'borrarRonda': if (confirm('¿Borrar esta ronda?')) { const br = cfg.liga.rondas[d.r]; if (br && br.id) { cfg.liga.borradas = (cfg.liga.borradas || []).concat(br.id).slice(-50); } cfg.liga.rondas.splice(d.r, 1); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; }); guardar(); pintar(); } break;
+      case 'borrarRonda': if (await confirmar('¿Borrar esta ronda?')) { const br = cfg.liga.rondas[d.r]; if (br && br.id) { cfg.liga.borradas = (cfg.liga.borradas || []).concat(br.id).slice(-50); } cfg.liga.rondas.splice(d.r, 1); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; }); guardar(); pintar(); } break;
       case 'nuevaRonda': cfg.liga.rondas.push({ n: cfg.liga.rondas.length + 1, fecha: '', resultados: cfg.jugadores.slice(0, cfg.liga.puntos.length).map((j) => j.nombre), pagaron: cfg.jugadores.filter((j) => !j.invitado).length, aporte: Number(cfg.liga.aporte) || 0 }); guardar(); pintar(); break;
       // más
       case 'cred': api.contador(Number(d.s), false).then((c) => { cfg.contador = c; pintar(); }); break;
@@ -862,7 +879,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'limpiarTecla': cfg.teclas[d.k] = []; guardar(); pintar(); break;
       case 'aprenderAct': aprender(d.e, (k) => { quitarTecla(k); cfg.teclas[d.k].push(k); }); break;
       case 'aprenderH': { const h = cfg.tablero[d.i]; aprender(h.nombre + ' (' + h.valor + ')', (k) => { quitarTecla(k); h.tecla = k; }); break; }
-      case 'borrarH': if (confirm('¿Quitar este hueco?')) { cfg.tablero.splice(d.i, 1); guardar(); pintar(); } break;
+      case 'borrarH': if (await confirmar('¿Quitar este hueco?')) { cfg.tablero.splice(d.i, 1); guardar(); pintar(); } break;
       case 'nuevoH': cfg.tablero.push({ id: 'h' + Date.now().toString(36), nombre: 'Hueco nuevo', valor: 10, tipo: 'hueco', tecla: '' }); guardar(); pintar(); break;
       case 'subirPub': elegirArchivo('image/*,video/*', async (f) => { toast('Subiendo…', 20000); try { await api.subir('publicidad', f, ext(f)); aj.publicidad = true; await guardar(true); toast('Publicidad guardada'); recargar(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'kiosco': cmd('launcher', { activar: d.v === '1' }); toast(d.v === '1' ? 'En la máquina elige Bolirana LaNegra como inicio' : 'Listo', 3500); break;
@@ -870,8 +887,8 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'actCelBuscar': N.actualizacionBuscar(); toast('Buscando…', 1500); break;
       case 'actCelInstalar': N.actualizacionInstalar(); toast('Descargando…', 3000); break;
       case 'actMaqBuscar': cmd('buscarActualizacion'); toast('La máquina está buscando…', 2500); break;
-      case 'actMaqInstalar': if (confirm('¿Actualizar la máquina? Al terminar hay que confirmar en su pantalla.')) { cmd('actualizar'); toast('La máquina está descargando la actualización', 3500); } break;
-      case 'salirMaq': if (confirm('¿Cerrar el juego en la máquina?')) cmd('salir'); break;
+      case 'actMaqInstalar': if (await confirmar('¿Actualizar la máquina? Al terminar hay que confirmar en su pantalla.', { peligro: false, si: 'Sí, actualizar' })) { cmd('actualizar'); toast('La máquina está descargando la actualización', 3500); } break;
+      case 'salirMaq': if (await confirmar('¿Cerrar el juego en la máquina?')) cmd('salir'); break;
     }
   });
   document.addEventListener('input', (e) => {

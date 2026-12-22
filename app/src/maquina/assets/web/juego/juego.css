@@ -260,3 +260,39 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 #p-inicio .conex { max-width: 620px; }
 /* En el inicio el aviso sale arriba, lejos de la tarjeta del QR y de los modos */
 body.en-inicio #aviso { bottom: auto; top: 132px; left: 64px; transform: none; max-width: 740px; white-space: normal; text-align: left; font-size: 26px; }
+
+/* Tarjetas de jugador: la foto se ve completa (sin cortarse) y el espacio sobrante lo llena la misma foto difuminada */
+.foto.entera img.fondo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(26px) brightness(.5) saturate(1.2); transform: scale(1.2); }
+.foto.entera img.fig { position: relative; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+
+/* ------------------------------------------------------------ ruleta (bonus, rana del fondo, descuento) */
+.rl-cuerpo { top: 110px; bottom: 60px; display: grid; grid-template-columns: 860px 1fr; grid-gap: 80px; align-items: center; }
+.rl .rueda { position: relative; width: 860px; height: 860px; }
+.rl-halo { position: absolute; inset: -10px; border-radius: 50%; box-shadow: 0 0 60px rgba(255,61,139,.35); transition: box-shadow .5s; }
+.rueda.listo .rl-halo { box-shadow: 0 0 0 6px var(--nu), 0 0 90px rgba(255,210,63,.55); animation: latido 1.2s ease-in-out infinite; }
+.rl-desc .rueda.listo .rl-halo { box-shadow: 0 0 0 6px var(--ac), 0 0 90px rgba(255,61,139,.55); }
+.rl-centro { position: absolute; left: 50%; top: 50%; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; overflow: hidden; z-index: 2; }
+.rl-centro .av { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.rl-flecha { position: absolute; left: 0; top: -14px; z-index: 3; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+#gira svg .rl-seg, #gira svg .rl-num { transition: opacity .45s, stroke-width .3s; }
+#gira svg.listo .rl-seg:not(.gana), #gira svg.listo .rl-num:not(.gana) { opacity: .28; }
+#gira svg .rl-seg.gana { stroke-width: 10; }
+#gira svg .rl-num.gana { fill: var(--nu); }
+.rl-pan { display: flex; flex-direction: column; min-width: 0; }
+.rl-tit { font-size: 22px; }
+.rl-nom { font-size: 88px; margin: 6px 0 34px; }
+.rl-caja { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 34px 44px 38px; min-height: 360px; justify-content: center; }
+.rl-est { font-size: 28px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--ac2); }
+.rl-caja.ya .rl-est { color: var(--nu); }
+.rl-desc .rl-caja.ya .rl-est { color: var(--ac); }
+.rl-puntos { font-family: var(--fd); font-weight: var(--fw); font-style: var(--fi); font-size: 190px; line-height: 1; color: var(--nu); text-shadow: 0 0 40px rgba(255,210,63,.45); display: flex; align-items: center; gap: 22px; min-height: 190px; }
+.rl-puntos i { width: 30px; height: 30px; border-radius: 50%; background: var(--mu); opacity: .35; animation: rlPunto 1s ease-in-out infinite; }
+.rl-puntos i:nth-child(2) { animation-delay: .15s; } .rl-puntos i:nth-child(3) { animation-delay: .3s; }
+@keyframes rlPunto { 50% { opacity: 1; transform: translateY(-10px); } }
+.rl-caja.ya .rl-puntos { animation: rlPop .7s cubic-bezier(.2,1.4,.4,1) both; }
+.rl-desc .rl-puntos { color: var(--ac); text-shadow: 0 0 40px rgba(255,61,139,.45); }
+@keyframes rlPop { 0% { opacity: 0; transform: scale(.5); } 100% { opacity: 1; transform: scale(1); } }
+.rl-total { font-size: 32px; color: var(--mu); }
+.rl-total b { color: var(--tx); font-family: var(--fd); font-weight: var(--fw); }
+.rl-caja.ya .rl-total { animation: rlSube .5s .25s both; }
+@keyframes rlSube { 0% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: none; } }

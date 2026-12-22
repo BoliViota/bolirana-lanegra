@@ -34,6 +34,8 @@
     trofeo: '<svg width="110" height="110" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M15 6h18v12c0 6-4 10-9 10s-9-4-9-10z"/><path d="M15 10H8c0 6 3 9 7 9M33 10h7c0 6-3 9-7 9M24 28v8M16 42h16l-2-6H18z"/></svg>'
   };
   function foto(j) { return '<img src="' + esc(B.fotoJugador(cfg, j).url) + '" alt="" decoding="async">'; }
+  /** Foto completa para recuadros anchos: la imagen entera (sin cortar la cara) sobre un fondo difuminado de ella misma */
+  function fotoEntera(j) { var u = esc(B.fotoJugador(cfg, j).url); return '<img class="fondo" src="' + u + '" alt="" aria-hidden="true" decoding="async"><img class="fig" src="' + u + '" alt="" decoding="async">'; }
   var avisoT = null;
   function aviso(t, ms) {
     var a = $('aviso'); a.textContent = t; a.classList.remove('oculto');
@@ -445,7 +447,7 @@
   }
   function tarjeta(c) {
     var m = c.miembros[c.mi % c.miembros.length];
-    return '<div class="tj card" data-id="' + esc(c.id) + '"><div class="foto">' + foto(m) + '<span class="tag badge">' + esc(T.lanzando) + '</span><span class="tag puesto" style="display:none"></span></div>' +
+    return '<div class="tj card" data-id="' + esc(c.id) + '"><div class="foto entera">' + fotoEntera(m) + '<span class="tag badge">' + esc(T.lanzando) + '</span><span class="tag puesto" style="display:none"></span></div>' +
       '<div class="cu"><div class="f jb" style="align-items:baseline"><span class="disp nom"></span><span class="faltan mu" style="font-size:22px"></span></div><span class="miembro"></span>' +
       '<span class="num pts">0</span><div class="bar"><i></i></div><div class="pie2"><span class="blq"></span><span class="tur"></span></div></div></div>';
   }
@@ -562,25 +564,31 @@
   function mostrarRuleta(d) {
     var vals = d.valores, n = vals.length, seg = 360 / n, R = 360, cx = 400, cy = 400;
     var tema = document.body.classList.contains('tema-tv');
-    var c1 = getComputedStyle(document.body).getPropertyValue('--ac').trim(), c2 = getComputedStyle(document.body).getPropertyValue('--s2').trim();
-    var oscuro = tema ? c1 : (d.tipo === 'descuento' ? '#3A1010' : '#3A1030');
+    var css = getComputedStyle(document.body);
+    var c1 = css.getPropertyValue('--ac').trim(), c2 = css.getPropertyValue('--s2').trim(), oro = css.getPropertyValue('--nu').trim() || '#FFD23F';
+    var descuento = d.tipo === 'descuento';
+    var oscuro = tema ? c1 : (descuento ? '#3A1010' : '#3A1030');
     var path = '', txt = '';
     vals.forEach(function (v, i) {
       var a0 = (i * seg - 90 - seg / 2) * Math.PI / 180, a1 = ((i + 1) * seg - 90 - seg / 2) * Math.PI / 180, am = (i * seg - 90) * Math.PI / 180;
       var x0 = cx + R * Math.cos(a0), y0 = cy + R * Math.sin(a0), x1 = cx + R * Math.cos(a1), y1 = cy + R * Math.sin(a1);
-      path += '<path d="M' + cx + ' ' + cy + ' L' + x0.toFixed(1) + ' ' + y0.toFixed(1) + ' A' + R + ' ' + R + ' 0 0 1 ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' Z" fill="' + (i % 2 ? c2 : oscuro) + '" stroke="#000" stroke-width="4"/>';
-      var tx = cx + 250 * Math.cos(am), ty = cy + 250 * Math.sin(am), rot = i * seg; if (rot > 90 && rot < 270) rot += 180;
-      txt += '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" transform="rotate(' + rot + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ')" text-anchor="middle" dominant-baseline="middle" fill="#fff" style="font-family:var(--fd);font-weight:var(--fw);font-style:var(--fi);font-size:' + (n > 8 ? 46 : 56) + 'px">' + (d.tipo === 'descuento' ? '−' : '') + v + '</text>';
+      path += '<path class="rl-seg" id="rlSeg' + i + '" d="M' + cx + ' ' + cy + ' L' + x0.toFixed(1) + ' ' + y0.toFixed(1) + ' A' + R + ' ' + R + ' 0 0 1 ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' Z" fill="' + (i % 2 ? c2 : oscuro) + '" stroke="#000" stroke-width="4"/>';
+      // Cada número mira hacia afuera de su casilla: el que gana queda derecho bajo la flecha
+      var tx = cx + 255 * Math.cos(am), ty = cy + 255 * Math.sin(am);
+      txt += '<text class="rl-num" id="rlNum' + i + '" x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" transform="rotate(' + (i * seg) + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ')" text-anchor="middle" dominant-baseline="middle" fill="#fff" style="font-family:var(--fd);font-weight:var(--fw);font-style:var(--fi);font-size:' + (n > 8 ? 46 : 58) + 'px">' + (descuento ? '−' : '') + v + '</text>';
     });
-    var titulo = d.tipo === 'descuento' ? T.ruletaDescuento : d.tipo === 'ranitas' ? T.ruletaRanitas : d.tipo === 'fondo' ? T.ruletaFondo : T.ruletaBonus;
+    var titulo = descuento ? T.ruletaDescuento : d.tipo === 'ranitas' ? T.ruletaRanitas : d.tipo === 'fondo' ? T.ruletaFondo : T.ruletaBonus;
+    var m = d.comp.miembros ? d.comp.miembros[(d.comp.mi || 0) % d.comp.miembros.length] : null;
     capa = { tipo: 'ruleta', d: d };
-    var el = $('capa'); el.className = 'capa velo'; el.style.background = 'var(--bg)';
-    el.innerHTML = '<div class="cuerpo" style="top:120px;bottom:60px;display:grid;grid-template-columns:900px 1fr;grid-gap:72px;align-items:center">' +
-      '<div class="rueda"><div class="gira" id="gira"><svg width="860" height="860" viewBox="0 0 800 800" role="img" aria-label="Ruleta"><circle cx="400" cy="400" r="392" fill="' + c2 + '" stroke="' + c1 + '" stroke-width="6"/>' + path + txt +
-      '<circle cx="400" cy="400" r="70" fill="#000" stroke="' + c1 + '" stroke-width="5"/></svg></div>' +
-      '<svg width="860" height="80" viewBox="0 0 800 80" style="position:absolute;left:0;top:-6px" aria-hidden="true"><path d="M372 0 L428 0 L400 64 Z" fill="var(--ac2)"/></svg></div>' +
-      '<div class="fc mb24"><span class="lb" style="font-size:20px">' + esc(titulo) + '</span><h1 class="h1" style="font-size:84px">' + esc(d.comp.nombre) + '</h1>' +
-      '<div class="card on f jb ac" style="padding:30px 36px"><span style="font-size:28px;font-weight:700">' + esc(T.resultado) + '</span><span class="num" id="rRes" style="font-size:110px;line-height:1">…</span></div></div></div>';
+    var el = $('capa'); el.className = 'capa velo rl' + (descuento ? ' rl-desc' : ''); el.style.background = 'var(--bg)';
+    el.innerHTML = '<div class="cuerpo rl-cuerpo">' +
+      '<div class="rueda" id="rlRueda"><div class="rl-halo"></div><div class="gira" id="gira"><svg width="860" height="860" viewBox="0 0 800 800" role="img" aria-label="Ruleta"><circle cx="400" cy="400" r="392" fill="' + c2 + '" stroke="' + c1 + '" stroke-width="6"/>' + path + txt +
+      '<circle cx="400" cy="400" r="74" fill="#000" stroke="' + c1 + '" stroke-width="5"/></svg></div>' +
+      '<div class="rl-centro">' + (m ? '<span class="av">' + foto(m) + '</span>' : '') + '</div>' +
+      '<svg class="rl-flecha" width="860" height="90" viewBox="0 0 800 90" aria-hidden="true"><path d="M368 0 L432 0 L400 72 Z" fill="var(--ac2)"/></svg></div>' +
+      '<div class="rl-pan"><span class="lb rl-tit">' + esc(titulo) + '</span><h1 class="h1 rl-nom corta">' + esc(d.comp.nombre) + '</h1>' +
+      '<div class="card on rl-caja" id="rlCaja"><span class="lb2 rl-est" id="rlEst">Girando</span><span class="rl-puntos" id="rRes"><i></i><i></i><i></i></span>' +
+      '<span class="rl-total" id="rlTot">Lleva ' + fmt(d.comp.puntos) + ' pts</span></div></div></div>';
     el.classList.remove('oculto');
     var idx = Math.floor(Math.random() * n), giro = 360 * 6 + (360 - idx * seg);
     Sonido.efecto('menu');
@@ -588,14 +596,26 @@
     var motorRuleta = motor;
     setTimeout(function () {
       if (motor !== motorRuleta || !motor) return;   // la partida se cerró mientras giraba
-      var v = vals[idx]; var r = $('rRes'); if (r) r.textContent = (d.tipo === 'descuento' ? '−' : '+') + fmt(v);
-      Sonido.premio(v, d.tipo === 'descuento');
-      if (d.tipo !== 'descuento') confeti(1400);
+      var v = vals[idx];
+      var aj = cfg.ajustes, meta = motor.meta ? motor.meta() : Infinity;
+      var nuevo = descuento ? Math.max(0, d.comp.puntos - v) : d.comp.puntos + v;
+      var perdido = !descuento && motor.st.tipo === 'profesional' && aj.exactoProfesional && nuevo > meta;
+      // Casilla ganadora resaltada, las demás se apagan
+      var svg = el.querySelector('#gira svg'); if (svg) svg.classList.add('listo');
+      var sg = $('rlSeg' + idx); if (sg) { sg.classList.add('gana'); sg.setAttribute('stroke', descuento ? c1 : oro); }
+      var nm = $('rlNum' + idx); if (nm) nm.classList.add('gana');
+      var rr = $('rlRueda'); if (rr) rr.classList.add('listo');
+      var caja = $('rlCaja'); if (caja) caja.classList.add('ya');
+      $('rlEst').textContent = descuento ? 'Descuento' : perdido ? 'Se pasa de la meta' : '¡Premio!';
+      $('rRes').innerHTML = (descuento ? '−' : '+') + fmt(v);
+      $('rlTot').innerHTML = perdido ? 'No suma: en profesional hay que llegar exacto' : d.comp.nombre.replace(/[<>&]/g, '') + ' queda con <b>' + fmt(nuevo) + '</b> pts';
+      Sonido.premio(v, descuento);
+      if (!descuento && !perdido) confeti(2200);
       setTimeout(function () {
         if (motor !== motorRuleta || !motor) return;
-        el.classList.add('oculto'); el.style.background = ''; capa = null;
+        el.classList.add('oculto'); el.className = 'capa oculto'; el.style.background = ''; capa = null;
         resultado(motor.resolverRuleta(v)); rPartida(); soltarEspera();
-      }, 2200);
+      }, 3000);
     }, 4500);
   }
 
