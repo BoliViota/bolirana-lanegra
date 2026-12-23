@@ -698,3 +698,34 @@ body:not(.en-inicio) #aviso { bottom: auto; top: 56px; transform: translate(-50%
 #c-turno { box-shadow: 0 0 0 400px rgba(12,5,2,.95); }
 .tema-taberna #cab { box-shadow: 0 -200px 0 200px rgba(20,10,3,.96); }
 body.tema-taberna #cab::after { left: -400px; right: -400px; width: auto; }
+
+/* ---- Campeón de la liga: entra 3°, 2° y de último el campeón con su corona */
+.capa.cl { display: flex; flex-direction: column; align-items: center; background: none; }
+.tema-taberna #capa.cl { box-shadow: none; }
+.capa.cl::before { content: ''; position: absolute; left: -400px; right: -400px; top: -400px; bottom: -400px; z-index: -1; background: radial-gradient(1500px 900px at 50% 810px, #5a2c0c 0, #1c0e05 60%, #0c0502 100%); }
+.capa.cl.oculto { display: none; }
+.cl-a { margin-top: 54px; max-width: 1760px; font-size: 40px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; color: #FF7A1F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: cAparece .5s ease-out both; }
+.cl-fil { display: flex; align-items: flex-end; justify-content: center; margin-top: 34px; }
+.cl-q { display: flex; flex-direction: column; align-items: center; width: 400px; }
+.cl-q.uno { width: 620px; }
+.cl-ps { font-family: var(--fd); font-size: 34px; color: #FFB627; margin-bottom: 12px; }
+.cl-av { display: block; width: 210px; height: 210px; border-radius: 50%; overflow: hidden; border: 6px solid #C98A3A; background: #1a0d05; }
+.uno .cl-av { width: 390px; height: 390px; border: 10px solid #FFD23F; box-shadow: 0 0 90px rgba(255,190,50,.6); }
+.cl-av img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
+.cl-nm { font-family: var(--fd); font-size: 40px; line-height: 1.05; margin-top: 18px; max-width: 100%; text-transform: uppercase; color: #FFF4E0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uno .cl-nm { height: 112px; line-height: 112px; margin-top: 12px; color: #FFD23F; text-shadow: 0 5px 0 #8A3A00; }
+.cl-pt { font-size: 28px; color: #D9BF98; margin-top: 4px; }
+.cl-cor { width: 190px; height: 96px; margin-bottom: -6px; position: relative; z-index: 2; }
+.cl-pz { margin-top: 34px; display: flex; align-items: center; padding: 14px 54px; border: 4px solid #FFD23F; border-radius: 30px; background: rgba(30,15,5,.9); }
+.cl-pz span { font-size: 32px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; margin-right: 34px; }
+.cl-pz b { font-family: Doto, monospace; font-weight: 900; font-size: 92px; line-height: 1; color: #FF9A2E; }
+.cl-pz i { font-style: normal; font-size: 30px; font-weight: 700; color: #FFF4E0; margin-left: 34px; }
+.cl-co { margin-top: 24px; font-size: 26px; color: #D9BF98; display: flex; align-items: center; }
+.cl-co .kc { margin-right: 14px; }
+.cl-q.tres { animation: cSube .5s .3s ease-out both; } .cl-q.dos { animation: cSube .5s .9s ease-out both; }
+.cl-q.uno { animation: clCae .5s 1.5s linear both; } .cl-q.uno .cl-cor { animation: clCor .45s 2.05s cubic-bezier(.2,1.6,.4,1) both; }
+.cl-fil > .uno:first-child { animation-delay: .5s; } .cl-fil > .uno:first-child .cl-cor { animation-delay: 1.05s; }
+.cl-q.par { animation-delay: .5s; } .cl-q.par .cl-cor { animation-delay: 1.05s; }
+.cl-pz { animation: cPop .45s 2.5s cubic-bezier(.2,1.4,.4,1) both; } .cl-co { animation: cAparece .5s 3s ease-out both; }
+@keyframes clCae { 0% { opacity: 0; transform: scale(1.9); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: scale(.96); animation-timing-function: ease-out; } 100% { opacity: 1; transform: none; } }
+@keyframes clCor { from { opacity: 0; transform: translateY(-140px) rotate(-14deg); } to { opacity: 1; transform: none; } }

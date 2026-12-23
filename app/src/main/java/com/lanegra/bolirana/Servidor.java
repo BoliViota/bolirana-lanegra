@@ -338,9 +338,27 @@ public class Servidor {
                     }
                     JSONArray rondas = liga.optJSONArray("rondas");
                     if (rondas == null) { rondas = new JSONArray(); liga.put("rondas", rondas); }
-                    n = rondas.length() + 1;
-                    ronda.put("n", n);
-                    rondas.put(ronda);
+                    String quitar = ronda.optString("quitar", ""), id = ronda.optString("id", "");
+                    n = 0;
+                    if (quitar.length() > 0) {
+                        // Se deshizo la última jugada de una ronda ya guardada
+                        JSONArray b = liga.optJSONArray("borradas"), quedan = new JSONArray();
+                        if (b == null) { b = new JSONArray(); liga.put("borradas", b); }
+                        b.put(quitar);
+                        for (int i = 0; i < rondas.length(); i++) {
+                            JSONObject ro = rondas.optJSONObject(i);
+                            if (ro == null || quitar.equals(ro.optString("id", ""))) continue;
+                            quedan.put(ro); ro.put("n", quedan.length());
+                        }
+                        liga.put("rondas", quedan);
+                    } else {
+                        // Si llega repetida (se reintentó porque se perdió la respuesta) no se suma dos veces
+                        for (int i = 0; i < rondas.length() && id.length() > 0; i++) {
+                            JSONObject ro = rondas.optJSONObject(i);
+                            if (ro != null && id.equals(ro.optString("id", ""))) n = ro.optInt("n", i + 1);
+                        }
+                        if (n == 0) { n = rondas.length() + 1; ronda.put("n", n); rondas.put(ronda); }
+                    }
                     guardarConfig(cfg);
                 }
                 encolar("{\"accion\":\"config\"}");
@@ -656,14 +674,33 @@ public class Servidor {
         }
         JSONObject la = actual.optJSONObject("liga"), ln = nuevo.optJSONObject("liga");
         if (la == null || ln == null) return;
+        // v sube al terminar, reabrir o borrar una liga: una copia de antes de eso no puede deshacerlo
+        if (ln.optInt("v", 0) < la.optInt("v", 0)) { nuevo.put("liga", la); return; }
         JSONArray ra = la.optJSONArray("rondas"), rn = ln.optJSONArray("rondas");
         if (ra == null) return;
         if (rn == null) { rn = new JSONArray(); ln.put("rondas", rn); }
-        JSONArray borradas = ln.optJSONArray("borradas");
-        java.util.Set<String> conocidas = new java.util.HashSet<>();
-        for (int i = 0; i < rn.length(); i++) { JSONObject r = rn.optJSONObject(i); if (r != null && r.optString("id", "").length() > 0) conocidas.add(r.optString("id")); }
-        if (borradas != null) for (int i = 0; i < borradas.length(); i++) conocidas.add(borradas.optString(i));
+        // Las borradas se recuerdan: un celular con una copia vieja no las devuelve
+        java.util.LinkedHashSet<String> quitadas = new java.util.LinkedHashSet<>();
+        for (JSONArray b : new JSONArray[]{la.optJSONArray("borradas"), ln.optJSONArray("borradas")}) {
+            if (b != null) for (int i = 0; i < b.length(); i++) quitadas.add(b.optString(i));
+        }
+        if (!quitadas.isEmpty()) ln.put("borradas", new JSONArray(quitadas));
         boolean agrego = false;
+        JSONArray limpias = new JSONArray();
+        for (int i = 0; i < rn.length(); i++) {
+            JSONObject r = rn.optJSONObject(i);
+            if (r != null && quitadas.contains(r.optString("id", " "))) { agrego = true; continue; }
+            limpias.put(rn.get(i));
+        }
+        rn = limpias; ln.put("rondas", rn);
+        java.util.Set<String> conocidas = new java.util.HashSet<>(quitadas);
+        // Las rondas de las ligas ya terminadas no vuelven a la liga en curso
+        JSONArray ter = ln.optJSONArray("terminadas");
+        for (int t = 0; ter != null && t < ter.length(); t++) {
+            JSONArray rt = ter.optJSONObject(t) == null ? null : ter.optJSONObject(t).optJSONArray("rondas");
+            for (int i = 0; rt != null && i < rt.length(); i++) if (rt.optJSONObject(i) != null) conocidas.add(rt.optJSONObject(i).optString("id", ""));
+        }
+        for (int i = 0; i < rn.length(); i++) { JSONObject r = rn.optJSONObject(i); if (r != null && r.optString("id", "").length() > 0) conocidas.add(r.optString("id")); }
         for (int i = 0; i < ra.length(); i++) {
             JSONObject r = ra.optJSONObject(i);
             if (r == null) continue;

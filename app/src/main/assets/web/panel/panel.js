@@ -6,6 +6,9 @@
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('es-CO');
   const IC = {
+    cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+    izq: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    der: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
     gira: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 00-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0014.3 4L20 15M20 20v-5h-5"/></svg>',
     mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg>',
     cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
@@ -564,7 +567,7 @@
       ${aj.desafio === 'reloj60' ? `<div class="fila"><span class="t">Tiempo por jugador</span><select data-a="sel" data-k="desafioSeg">${[30, 45, 60, 90, 120].map((v) => `<option value="${v}"${(Number(aj.desafioSeg) || 60) === v ? ' selected' : ''}>${v} segundos</option>`).join('')}</select></div>` : `<div class="fila"><span class="t">Tiros por jugador</span><select data-a="sel" data-k="desafioTiros">${[3, 5, 6, 7, 10].map((v) => `<option value="${v}"${(Number(aj.desafioTiros) || (aj.desafio === 'rana3' ? 3 : 5)) === v ? ' selected' : ''}>${v} tiros</option>`).join('')}</select></div>`}${vRecords()}` : ''}
       ${aj.tipoJuego === 'desafio' ? '<button class="btn grande" data-a="start" style="margin-top:14px">Start</button>' : `<h2>Reglas</h2>
       ${paso('puntosMeta', fmt(aj.puntosMeta), aj.tipoJuego === 'torneo' ? 'Puntos por partido' : 'Puntos para ganar')}`}
-      ${aj.tipoJuego === 'desafio' ? '' : `${aj.tipoJuego === 'torneo' ? '' : `${tog('equipos', 'Jugar por equipos')}${aj.equipos ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}`}
+      ${aj.tipoJuego === 'desafio' ? '' : `${aj.tipoJuego === 'torneo' ? '' : `${aj.tipoJuego === 'liga' ? '' : tog('equipos', 'Jugar por equipos')}${aj.equipos && aj.tipoJuego !== 'liga' ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}`}
       ${selk('monona', 'Bonus o moñona', [['sin', 'Sin moñona'], ['1rana', '1 rana y esferas'], ['2ranas', '2 ranas y esferas'], ['2ranas1bot', '2 ranas + 1 botella']])}
       ${selk('descuento', 'Tipo de descuento', [['ninguno', 'Ninguno'], ['ruleta', 'Ruleta'], ['puntos', 'Puntos fijos'], ['cero', 'Volver a cero']])}
       ${tog('sorteoSalida', 'Sorteo de salida')}${tog('foto', 'Foto con la cámara de la máquina<small>Solo a quien aún no tiene foto</small>')}${aj.foto ? tog('fotoSiempre', 'Foto nueva en cada partida<small>Reemplaza la del perfil</small>') : ''}${tog('cambioAutomatico', 'Cambio automático de jugador')}
@@ -1007,6 +1010,33 @@
   window.__archivoGuardado = (ok) => toast(ok ? 'Paquete guardado' : 'No se guardó el paquete', 2500);
 
   // ============================================================ LIGA
+  /** Quién puede ocupar un puesto: en las rondas jugadas en la máquina, los que jugaron; en las anotadas a mano, todos */
+  function opcionesRonda(r, todos) { return r.jugaron && r.jugaron.length ? Array.from(new Set(r.jugaron.concat(r.resultados))).filter(Boolean) : todos; }
+  const MESES_L = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  /** Calendario de la app para la fecha de una ronda: se toca el día y queda guardado */
+  function calendario(ri, anio, mes) {
+    const r = cfg.liga.rondas[ri]; if (!r) return;
+    const hoy = B.fechaISO(), sel = /^\d{4}-\d\d-\d\d$/.test(r.fecha || '') ? r.fecha : '';
+    if (anio == null) { const b = (sel || hoy).split('-'); anio = +b[0]; mes = +b[1] - 1; }
+    const primero = (new Date(anio, mes, 1).getDay() + 6) % 7, dias = new Date(anio, mes + 1, 0).getDate(), otras = {};
+    cfg.liga.rondas.forEach((x, i) => { if (i !== ri && x.fecha) (otras[x.fecha] = otras[x.fecha] || []).push(x.n); });
+    const h = hoy.split('-'), ultimo = anio === +h[0] && mes === +h[1] - 1;
+    let c = '';
+    for (let k = 0; k < 42; k++) {
+      const d = k - primero + 1; if (d < 1 || d > dias) { c += '<span></span>'; continue; }
+      const f = B.fechaISO(new Date(anio, mes, d)), o = otras[f];
+      c += `<button data-f="${f}" class="${f === sel ? 'sel' : ''}${f === hoy ? ' hoy' : ''}"${f > hoy ? ' disabled' : ''} aria-label="${d} de ${MESES_L[mes].toLowerCase()}">${d}${o ? `<i>R${o.length > 1 ? o[0] + '+' : o[0]}</i>` : ''}</button>`;
+    }
+    abrirModal(`<div class="cal"><h3>Fecha de la ronda ${r.n}</h3>
+      <div class="cal-mes"><button class="ic" id="calAnt" aria-label="Mes anterior">${IC.izq}</button><b>${MESES_L[mes]} ${anio}</b><button class="ic" id="calSig" aria-label="Mes siguiente"${ultimo ? ' disabled' : ''}>${IC.der}</button></div>
+      <div class="cal-sem">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div><div class="cal-dias">${c}</div>
+      <div class="grid2"><button class="btn2" id="calNo">Cancelar</button><button class="btn" id="calHoy">Hoy</button></div></div>`);
+    const poner = (f) => { r.fecha = f; cerrarModal(); guardar(); pintar(); };
+    $('calAnt').onclick = () => { const d = new Date(anio, mes - 1, 1); calendario(ri, d.getFullYear(), d.getMonth()); };
+    $('calSig').onclick = () => { const d = new Date(anio, mes + 1, 1); calendario(ri, d.getFullYear(), d.getMonth()); };
+    $('calNo').onclick = cerrarModal; $('calHoy').onclick = () => poner(hoy);
+    document.querySelectorAll('#modalCaja [data-f]').forEach((b) => { b.onclick = () => poner(b.dataset.f); });
+  }
   function vLiga() {
     const lg = cfg.liga, L = B.tablaLiga(lg), nombres = Array.from(new Set(cfg.jugadores.map((j) => j.nombre).concat(...lg.rondas.map((r) => r.resultados))));
     const pz = B.pozoLiga(lg);
@@ -1017,14 +1047,73 @@
       ${L.map((x, i) => `<div class="fila${i === 0 ? ' card on' : ''}" style="${i === 0 ? 'margin-bottom:8px;padding:6px 8px 6px 14px' : ''}"><b class="num" style="width:34px;font-size:18px">${x.lugar}°</b><span class="t">${esc(x.nombre)}<small>${x.rondas} ${x.rondas === 1 ? 'ronda' : 'rondas'} · ${x.pos[0]} ${x.pos[0] === 1 ? 'primer puesto' : 'primeros puestos'}${x.empate ? ' · empate' : ''}</small></span><b class="num" style="font-size:20px">${fmt(x.puntos)}</b></div>`).join('') || '<p class="ayuda">Aún no hay rondas.</p>'}
       <button class="btn" data-a="jugarLiga">Jugar ronda ${lg.rondas.length + 1}</button>
       <h2>Rondas</h2>
-      ${lg.rondas.map((r, ri) => `<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1">Ronda ${r.n}</b><input type="text" value="${esc(r.fecha || '')}" placeholder="Fecha" data-a="fecha" data-r="${ri}" style="width:120px"><button class="ic" data-a="borrarRonda" data-r="${ri}" aria-label="Borrar ronda">${IC.del}</button></div>
-        ${r.resultados.map((n, pi) => `<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><b style="width:30px" class="num">${pi + 1}°</b><select data-a="resultado" data-r="${ri}" data-p="${pi}" style="flex:1">${nombres.map((x) => `<option${x === n ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="ayuda" style="width:60px;text-align:right">+${fmt(lg.puntos[pi])}</span></div>`).join('')}
-        ${r.jugaron ? `<div class="pago" style="flex-wrap:wrap"><span style="width:100%">Pagaron ${B.pagaronRonda(r)} de ${r.jugaron.length} × ${B.pesos(r.aporte != null ? r.aporte : lg.aporte)} · toca a quien quedó debiendo</span>${r.jugaron.map((n) => { const debe = (r.deben || []).includes(n); return `<button class="chipliga${debe ? ' debe' : ''}" data-a="pagoDeuda" data-r="${ri}" data-n="${esc(n)}">${esc(n)} · ${debe ? 'Debe' : 'Pagó'}</button>`; }).join('')}<b class="num" style="margin-left:auto">${B.pesos(B.pagaronRonda(r) * (r.aporte != null ? Number(r.aporte) : Number(lg.aporte) || 0))}</b></div>` : `<div class="pago"><span>Pagaron</span><span class="paso"><button class="ic" data-a="pagaron" data-r="${ri}" data-s="-1" aria-label="Menos">−</button><b>${Number(r.pagaron) || 0}</b><button class="ic" data-a="pagaron" data-r="${ri}" data-s="1" aria-label="Más">+</button></span><span class="mu">× ${B.pesos(r.aporte != null ? r.aporte : lg.aporte)}</span><b class="num">${B.pesos((Number(r.pagaron) || 0) * (r.aporte != null ? Number(r.aporte) : Number(lg.aporte) || 0))}</b></div>`}</div></div>`).join('')}
+      ${lg.rondas.map((r, ri) => `<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1">Ronda ${r.n}</b><button class="btn-fecha${r.fecha ? '' : ' sin'}" data-a="fecha" data-r="${ri}" aria-label="Fecha de la ronda ${r.n}">${IC.cal}<span>${r.fecha ? esc(B.fechaCorta(r.fecha)) : 'Poner fecha'}</span></button><button class="ic" data-a="borrarRonda" data-r="${ri}" aria-label="Borrar ronda">${IC.del}</button></div>
+        ${r.resultados.map((n, pi) => `<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><b style="width:30px" class="num">${pi + 1}°</b><select data-a="resultado" data-r="${ri}" data-p="${pi}" style="flex:1;min-width:0">${opcionesRonda(r, nombres).map((x) => `<option value="${esc(x)}"${x === n ? ' selected' : ''}>${esc(x)}</option>`).join('')}<option value=""${n ? '' : ' selected'}>Nadie</option></select><span class="ayuda" style="width:60px;text-align:right">${n ? '+' + fmt(lg.puntos[pi] || 0) : '—'}</span></div>`).join('')}
+        ${r.jugaron ? `<div class="pago" style="flex-wrap:wrap"><span style="width:100%">Pagaron ${B.pagaronRonda(r)} de ${r.jugaron.length} × ${B.pesos(r.aporte != null ? r.aporte : lg.aporte)}</span>${r.jugaron.map((n) => { const debe = (r.deben || []).includes(n); return `<button class="chipliga${debe ? ' debe' : ''}" data-a="pagoDeuda" data-r="${ri}" data-n="${esc(n)}">${esc(n)} · ${debe ? 'Debe' : 'Pagó'}</button>`; }).join('')}<b class="num" style="margin-left:auto">${B.pesos(B.pagaronRonda(r) * (r.aporte != null ? Number(r.aporte) : Number(lg.aporte) || 0))}</b></div>` : `<div class="pago mano"><span>Pagaron</span><span class="paso"><button class="ic" data-a="pagaron" data-r="${ri}" data-s="-1" aria-label="Menos">−</button><b>${Number(r.pagaron) || 0}</b><button class="ic" data-a="pagaron" data-r="${ri}" data-s="1" aria-label="Más">+</button></span><span class="mu">× ${B.pesos(r.aporte != null ? r.aporte : lg.aporte)}</span><b class="num">${B.pesos((Number(r.pagaron) || 0) * (r.aporte != null ? Number(r.aporte) : Number(lg.aporte) || 0))}</b></div>`}</div></div>`).join('')}
       <button class="btn2" data-a="nuevaRonda">+ Anotar una ronda a mano</button>
+      ${L.some((x) => x.puntos > 0) ? '<button class="btn2" data-a="terminarLiga">Terminar liga</button>' : ''}
+      ${(lg.terminadas || []).length ? `<h2>Ligas terminadas</h2>${lg.terminadas.slice().reverse().map((t) => { const C = B.cierreLiga(t), c = C.campeones; return `<button class="card hl" data-a="verLiga" data-id="${esc(t.id)}"><span class="av">${avNombre(c[0] && c[0].nombre)}</span><span class="t">${esc(t.nombre)}<small>${c.length > 1 ? 'Campeones: ' : 'Campeón: '}${esc(c.map((x) => x.nombre).join(' y '))}</small><small>${rangoLiga(C)}</small></span><b>${B.pesos(C.pozo)}</b></button>`; }).join('')}` : ''}
       <h2>Puntos por puesto</h2>
       <div class="card" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${lg.puntos.map((p, i) => `<label style="font-size:12px;color:var(--mu);text-align:center">${i + 1}°<input type="number" value="${p}" data-a="ptsLiga" data-i="${i}" style="width:100%;margin-top:4px;text-align:center;padding:8px 2px"></label>`).join('')}</div>
       <div class="fila"><span class="t">Aporte por jugador<small>Lo pone cada jugador de la liga en cada ronda; el invitado no pone</small></span><input type="number" inputmode="numeric" step="500" min="0" value="${Number(lg.aporte) || 0}" data-a="aporteLiga" style="width:120px"></div>
       <div class="fila"><span class="t">Nombre de la liga</span><input type="text" value="${esc(lg.nombre)}" data-a="nombreLiga" style="width:55%"></div>`;
+  }
+  function avNombre(n) { return img(cfg.jugadores.find((j) => j.nombre === n) || { id: 'x', av: 1 }); }
+  function rangoLiga(C) { const a = B.fechaCorta(C.desde), z = B.fechaCorta(C.hasta); return (a ? (a === z ? a : a + ' al ' + z) + ' · ' : '') + C.rondas + (C.rondas === 1 ? ' ronda' : ' rondas'); }
+  function maquinaOcupada() { const st = estado || {}; return (st.pantalla === 'partida' && st.fase === 'jugando') || ['desafio', 'torneo', 'sorteo', 'foto'].includes(st.pantalla); }
+  /** Guarda un cambio grande de la liga; si la máquina no lo recibe, todo queda como estaba */
+  async function guardarLiga(antes) {
+    clearTimeout(guardarT); guardarT = null;
+    try { await api.guardar(cfg); return true; } catch (e) { cfg.liga = antes; toast('No se pudo guardar. Revisa la conexión con la máquina', 3000); pintar(); return false; }
+  }
+  function filasCierre(C) {
+    const c = C.campeones, f = (x) => `<div class="tl-c"><span class="av">${avNombre(x.nombre)}</span><div><span class="lb2">Campeón</span><div class="n">${esc(x.nombre)}</div><span class="mu">${fmt(x.puntos)} puntos</span></div></div>`;
+    const o = c.length > 1 ? [] : C.tabla.slice(1, 3);
+    return c.map(f).join('') + `<div class="tl-p"><span>Pozo${c.length > 1 && C.pozo ? '<small>' + B.pesos(C.cada) + ' cada uno</small>' : ''}</span><b>${B.pesos(C.pozo)}</b></div>` +
+      (o.length ? `<div class="tl-o">${o.map((x) => `<div><span class="av">${avNombre(x.nombre)}</span><span><b>${x.lugar}° ${esc(x.nombre)}</b><small>${fmt(x.puntos)} puntos</small></span></div>`).join('')}</div>` : '');
+  }
+  function modalTerminarLiga() {
+    const lg = cfg.liga, C = B.cierreLiga(lg); if (!C.campeones.length) return;
+    if (maquinaOcupada()) { toast('Hay una partida en juego. Termínala primero', 2600); return; }
+    const dd = B.deudasLiga(lg), nom = lg.nombre || 'Liga', m = /^(.*?)(\d+)\s*$/.exec(nom), sig = m ? m[1] + (Number(m[2]) + 1) : nom + ' 2';
+    abrirModal(`<h3>Terminar ${esc(nom)}</h3>${filasCierre(C)}
+      ${dd.length ? `<div class="tl-d"><b>Falta cobrar ${B.pesos(C.pendiente)}</b>${dd.map((x) => `<span>${esc(x.nombre)} · ${B.pesos(x.total)}</span>`).join('')}</div>` : ''}
+      <label class="tl-lb">Nombre de la liga que empieza<input id="tlNom" class="tl-nm" type="text" maxlength="24" value="${esc(sig)}"></label>
+      <button class="btn" id="tlSi">${C.campeones.length > 1 ? 'Anunciar campeones' : 'Anunciar campeón'}</button><button class="btn2" id="tlNo">Volver</button>`);
+    cargarImgs();
+    $('tlNo').onclick = cerrarModal;
+    $('tlSi').onclick = async () => {
+      const b = $('tlSi'); if (b.disabled) return;
+      if (maquinaOcupada()) { toast('Hay una partida en juego. Termínala primero', 2600); return; }
+      b.disabled = true; const antes = B.clonar(cfg.liga), id = 'l' + Date.now().toString(36);
+      const t = { id, nombre: nom, fin: B.fechaISO(), puntos: lg.puntos.slice(), aporte: lg.aporte, rondas: lg.rondas };
+      lg.terminadas = (lg.terminadas || []).concat(t); lg.rondas = []; lg.nombre = $('tlNom').value.trim() || sig; lg.v = (Number(lg.v) || 0) + 1;
+      const ok = await guardarLiga(antes); cerrarModal(); if (!ok) return;
+      cmd('campeonLiga', { id }); pintar(); scrollTo(0, 0); toast(C.campeones.length > 1 ? 'Campeones en la pantalla' : 'Campeón en la pantalla', 2200);
+    };
+  }
+  function modalVerLiga(id) {
+    const lg = cfg.liga, t = (lg.terminadas || []).find((x) => x.id === id); if (!t) return;
+    const C = B.cierreLiga(t), dd = B.deudasLiga(t), L = B.tablaLiga(t), ultima = lg.terminadas[lg.terminadas.length - 1] === t, reabre = ultima && !lg.rondas.length;
+    abrirModal(`<div class="tl-ver"><h3>${esc(t.nombre)}</h3><div class="sub">${rangoLiga(C)}</div>${filasCierre(C)}
+      ${dd.map((x) => `<div class="tl-p"><span>${esc(x.nombre)}<small>Debe ${B.pesos(x.total)}</small></span><button class="btn2 mini" data-pago="${esc(x.nombre)}">Pagó</button></div>`).join('')}
+      <div class="tl-t">${L.map((x) => `<div><b>${x.lugar}°</b><span>${esc(x.nombre)}</span><i>${fmt(x.puntos)}</i></div>`).join('')}</div>
+      ${t.rondas.map((r) => `<div class="tl-r"><b>Ronda ${r.n}${r.fecha ? ' · ' + esc(B.fechaCorta(r.fecha)) : ''}</b><span>${r.resultados.map((n, i) => (n ? (i + 1) + '° ' + esc(n) : '')).filter(Boolean).join(' · ')}</span></div>`).join('')}
+      <button class="btn" id="tvMos">Mostrar en la máquina</button>${reabre ? '<button class="btn2" id="tvRea">Reabrir esta liga</button>' : ''}<button class="btn2 peligro" id="tvBor">Borrar</button><button class="btn2" id="tvNo">Cerrar</button></div>`);
+    cargarImgs();
+    $('tvNo').onclick = cerrarModal;
+    $('tvMos').onclick = () => { if (maquinaOcupada()) { toast('Hay una partida en juego. Termínala primero', 2600); return; } cerrarModal(); cmd('campeonLiga', { id }); toast('En la pantalla', 1500); };
+    document.querySelectorAll('#modalCaja [data-pago]').forEach((b) => { b.onclick = async () => { const antes = B.clonar(lg), n = b.dataset.pago; t.rondas.forEach((r) => { if (r.deben) r.deben = r.deben.filter((x) => x !== n); }); if (await guardarLiga(antes)) { pintar(); modalVerLiga(id); } else cerrarModal(); }; });
+    if (reabre) $('tvRea').onclick = async () => {
+      if (!(await confirmar('¿Reabrir ' + t.nombre + '? Vuelve a ser la liga en curso, con sus rondas y su pozo.', { peligro: false, si: 'Sí, reabrir', volver: () => modalVerLiga(id) }))) return;
+      const antes = B.clonar(lg); lg.terminadas = lg.terminadas.filter((x) => x !== t); lg.nombre = t.nombre; lg.puntos = t.puntos; lg.aporte = t.aporte; lg.rondas = t.rondas; lg.v = (Number(lg.v) || 0) + 1;
+      if (await guardarLiga(antes)) { pintar(); scrollTo(0, 0); toast(t.nombre + ' sigue en curso', 2200); }
+    };
+    $('tvBor').onclick = async () => {
+      if (!(await confirmar('¿Borrar ' + t.nombre + '? Se pierden su tabla y sus rondas para siempre.', { si: 'Sí, borrar', volver: () => modalVerLiga(id) }))) return;
+      const antes = B.clonar(lg); lg.terminadas = lg.terminadas.filter((x) => x !== t); lg.v = (Number(lg.v) || 0) + 1;
+      if (await guardarLiga(antes)) { pintar(); toast('Liga borrada', 1500); }
+    };
   }
 
   // ============================================================ MÁS (operador, tablero, máquina)
@@ -1335,7 +1424,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'liga': { const j = cfg.jugadores[d.i]; j.invitado = !j.invitado; guardar(); pintar(); break; }
       case 'sube': case 'baja': { const i = Number(d.i), k = a === 'sube' ? i - 1 : i + 1, L = cfg.jugadores; if (k < 0 || k >= L.length) break; [L[i], L[k]] = [L[k], L[i]]; guardar(); pintar(); break; }
       case 'borrarJ': { const L = cfg.jugadores; if (L.length <= 1) break; if (!await confirmar('¿Quitar a ' + L[d.i].nombre + '?')) break; L.splice(d.i, 1); seleccion = null; guardar(); pintar(); break; }
-      case 'nuevoJ': { const n = cfg.jugadores.length + 1; cfg.jugadores.push({ id: 'j' + Date.now().toString(36), nombre: 'Jugador ' + n, av: (n % B.N_RANAS) + 1 }); seleccion = null; guardar(); pintar(); break; }
+      case 'nuevoJ': { let n = cfg.jugadores.length + 1; while (cfg.jugadores.some((x) => x.nombre === 'Jugador ' + n)) n++; cfg.jugadores.push({ id: 'j' + Date.now().toString(36), nombre: 'Jugador ' + n, av: (n % B.N_RANAS) + 1 }); seleccion = null; guardar(); pintar(); break; }
       // sonidos
       case 'fuente': aj.fuenteSonido = d.v; if (d.v === 'paquete' && !aj.paqueteSonidos && paqs && paqs[0]) aj.paqueteSonidos = paqs[0].id; guardar(true); pintar(); break;
       case 'usarPaq': aj.fuenteSonido = 'paquete'; aj.paqueteSonidos = d.id; guardar(true); toast('Paquete en uso'); pintar(); break;
@@ -1363,7 +1452,10 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'volPaso': { const v = Math.max(0, Math.min(1, Math.round(((Number(aj[d.k]) || 0) + Number(d.s) * 0.05) * 100) / 100)); aj[d.k] = v; const r = document.querySelector(`input[data-a="rango"][data-k="${d.k}"]`); if (r) { r.value = v; r.style.setProperty('--p', Math.round(v * 100) + '%'); } const lb = $('v-' + d.k); if (lb) lb.textContent = Math.round(v * 100) + '%'; guardar(); break; }
       case 'pagaron': { const r = cfg.liga.rondas[d.r]; r.pagaron = Math.max(0, (Number(r.pagaron) || 0) + Number(d.s)); if (r.aporte == null) r.aporte = Number(cfg.liga.aporte) || 0; guardar(); pintar(); break; }
       case 'borrarRonda': if (await confirmar('¿Borrar esta ronda?')) { const br = cfg.liga.rondas[d.r]; if (br && br.id) { cfg.liga.borradas = (cfg.liga.borradas || []).concat(br.id).slice(-50); } cfg.liga.rondas.splice(d.r, 1); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; }); guardar(); pintar(); } break;
-      case 'nuevaRonda': cfg.liga.rondas.push({ n: cfg.liga.rondas.length + 1, fecha: '', resultados: cfg.jugadores.slice(0, cfg.liga.puntos.length).map((j) => j.nombre), pagaron: cfg.jugadores.filter((j) => !j.invitado).length, aporte: Number(cfg.liga.aporte) || 0 }); guardar(); pintar(); break;
+      case 'fecha': calendario(Number(d.r)); break;
+      case 'terminarLiga': modalTerminarLiga(); break;
+      case 'verLiga': modalVerLiga(d.id); break;
+      case 'nuevaRonda': cfg.liga.rondas.push({ id: 'm' + Date.now().toString(36), n: cfg.liga.rondas.length + 1, fecha: B.fechaISO(), resultados: cfg.jugadores.filter((j) => !j.invitado).slice(0, cfg.liga.puntos.length).map((j) => j.nombre), pagaron: cfg.jugadores.filter((j) => !j.invitado).length, aporte: Number(cfg.liga.aporte) || 0 }); guardar(); pintar(); break;
       // más
       case 'cred': api.contador(Number(d.s), false).then((c) => { cfg.contador = c; pintar(); }); break;
       case 'pant': cmd('pantalla', { nombre: d.v }); toast('En la pantalla: ' + t.textContent.trim(), 1200); break;
@@ -1384,6 +1476,23 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'salirMaq': if (await confirmar('¿Cerrar el juego en la máquina?')) cmd('salir'); break;
     }
   });
+  /** La liga guarda los puntos por nombre: al cambiar el nombre de un perfil, sus rondas, pagos y deudas se van con él */
+  const nombreAntes = {};
+  document.addEventListener('focusin', (e) => { const d = e.target.dataset; if (d && d.a === 'nombre' && cfg.jugadores[d.i]) nombreAntes[cfg.jugadores[d.i].id] = cfg.jugadores[d.i].nombre; });
+  function renombrar(j, campo) {
+    if (!j) return;
+    const antes = nombreAntes[j.id] != null ? nombreAntes[j.id] : j.nombre, nuevo = campo.value.trim();
+    const igual = (x) => x.trim().toLowerCase() === nuevo.toLowerCase();
+    if (!nuevo || cfg.jugadores.some((x) => x !== j && igual(x.nombre))) {
+      j.nombre = antes; campo.value = antes; guardar(); toast(nuevo ? 'Ya hay un jugador llamado ' + nuevo : 'El nombre no puede quedar vacío', 2600); return;
+    }
+    j.nombre = nuevo; campo.value = nuevo; nombreAntes[j.id] = nuevo;
+    if (antes !== nuevo) {
+      const cambia = (L) => (L ? L.map((x) => (x === antes ? nuevo : x)) : L);
+      cfg.liga.rondas.concat(...(cfg.liga.terminadas || []).map((t) => t.rondas || [])).forEach((r) => { r.resultados = cambia(r.resultados); if (r.jugaron) r.jugaron = cambia(r.jugaron); if (r.deben) r.deben = cambia(r.deben); });
+    }
+    guardar();
+  }
   document.addEventListener('input', (e) => {
     const t = e.target, d = t.dataset, aj = cfg.ajustes; if (!d.a) return;
     if (d.a === 'nombre') cfg.jugadores[d.i].nombre = t.value;
@@ -1392,7 +1501,6 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     else if (d.a === 'rango') { aj[d.k] = Number(t.value); const pc = Math.round(aj[d.k] * 100); t.style.setProperty('--p', pc + '%'); const lb = $('v-' + d.k); if (lb) lb.textContent = pc + '%'; }
     else if (d.a === 'lista') aj[d.k] = t.value.split(/[,\s]+/).map(Number).filter((x) => x > 0);
     else if (d.a === 'sala') cfg.nombreSala = t.value;
-    else if (d.a === 'fecha') cfg.liga.rondas[d.r].fecha = t.value;
     else if (d.a === 'ptsLiga') cfg.liga.puntos[d.i] = Number(t.value) || 0;
     else if (d.a === 'nombreLiga') cfg.liga.nombre = t.value;
     else if (d.a === 'aporteLiga') cfg.liga.aporte = Math.max(0, Number(t.value) || 0);
@@ -1408,7 +1516,12 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       aj[d.k] = /^desafio(Tiros|Seg)$/.test(d.k) ? Number(t.value) : t.value;
       if (d.k === 'tablero') { const v = {}; cfg.tablero.forEach((h) => { v[h.id] = h.tecla; }); cfg.tablero = B.clonar(B.TABLEROS[t.value]); cfg.tablero.forEach((h) => { h.tecla = v[h.id] || h.tecla || ''; }); }
       guardar(); pintar();
-    } else if (d.a === 'resultado') { cfg.liga.rondas[d.r].resultados[d.p] = t.value; guardar(); pintar(); }
+    } else if (d.a === 'resultado') {
+      // Nadie puede quedar en dos puestos: si el elegido ya estaba en otro, se intercambian
+      const R = cfg.liga.rondas[d.r].resultados, p = Number(d.p), ya = t.value ? R.indexOf(t.value) : -1;
+      if (ya >= 0 && ya !== p) R[ya] = R[p];
+      R[p] = t.value; guardar(); pintar();
+    } else if (d.a === 'nombre') renombrar(cfg.jugadores[d.i], t);
     else if (d.a === 'hTipo') { cfg.tablero[d.i].tipo = t.value; guardar(); }
   });
   const normT = (k) => String(k || '').split('+').filter(Boolean).sort().join('+');
@@ -1430,6 +1543,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
     $('njCancel').onclick = cerrarModal;
     $('njOk').onclick = () => {
       const nombre = n.value.trim(); if (!nombre) { toast('Escribe el nombre'); return; }
+      if (cfg.jugadores.some((x) => x.nombre.trim().toLowerCase() === nombre.toLowerCase())) { toast('Ya hay un jugador llamado ' + nombre, 2600); return; }
       const k = cfg.jugadores.length + 1, id = 'j' + Date.now().toString(36);
       cfg.jugadores.push({ id, nombre, av: (k % B.N_RANAS) + 1, invitado });
       if (seleccion) seleccion.push(id);

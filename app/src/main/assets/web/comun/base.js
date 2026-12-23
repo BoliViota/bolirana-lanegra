@@ -151,6 +151,12 @@
       }
     });
     if (r.liga.aporte == null) r.liga.aporte = 2000;
+    // Fechas antiguas ("17 dic") pasan al formato con año; si una ronda no tiene fecha pero sí su hora de guardado, sale de ahí
+    (r.liga.rondas || []).forEach(function (ro) {
+      if (!ro.id) ro.id = 'f' + ro.n;   // las primeras no tenían identificación
+      if (ro.fecha && !/^\d{4}-\d\d-\d\d$/.test(ro.fecha)) ro.fecha = fechaVieja(ro.fecha) || ro.fecha;
+      if (!ro.fecha && /^r[a-z0-9]{8}$/.test(ro.id || '')) { var q = new Date(parseInt(ro.id.slice(1), 36)); if (q.getFullYear() >= 2025 && q <= new Date()) ro.fecha = fechaISO(q); }
+    });
     if (c.contador) r.contador = c.contador;
     if (c.media) r.media = c.media;
     r.tablero.forEach(function (h) { h.valor = Number(h.valor) || 0; });
@@ -346,16 +352,39 @@
   }
 
   // ------------------------------------------------------------------ liga
+  var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'], DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  /** Fecha del aparato (no la de Londres): 2026-12-22 */
+  function fechaISO(d) { d = d || new Date(); return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); }
+  function fechaVieja(t) {
+    var m = /^\s*(\d{1,2})\s+(?:de\s+)?([a-zé]{3})/i.exec(t); if (!m) return '';
+    var k = MESES.indexOf(m[2].toLowerCase()); if (k < 0 || +m[1] < 1 || +m[1] > 31) return '';
+    var h = new Date(), d = new Date(h.getFullYear(), k, +m[1]); if (d > h) d.setFullYear(d.getFullYear() - 1);
+    return fechaISO(d);
+  }
+  /** "mar 22 dic" (con año si no es el actual) */
+  function fechaCorta(f) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(f || ''); if (!m) return f || '';
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+  }
   /** Tabla general: suma puntos por puesto, desempata por más 1°, luego más 2°… */
   function tablaLiga(liga) {
     var P = liga.puntos || [1000, 800, 600, 400, 400];
     var t = {};
     (liga.rondas || []).forEach(function (r) {
-      (r.resultados || []).forEach(function (n, i) {
-        if (i >= P.length) return;
+      var jugo = {};
+      var de = function (n) {
         if (!t[n]) t[n] = { nombre: n, puntos: 0, pos: P.map(function () { return 0; }), rondas: 0 };
-        t[n].puntos += P[i]; t[n].pos[i]++; t[n].rondas++;
+        if (!jugo[n]) { jugo[n] = 1; t[n].rondas++; }
+        return t[n];
+      };
+      (r.resultados || []).forEach(function (n, i) {
+        if (!n || i >= P.length) return;
+        var x = de(n); x.puntos += Number(P[i]) || 0; x.pos[i]++;
       });
+      // Quien jugó y no quedó entre los que suman también aparece, con sus rondas jugadas
+      (r.jugaron || []).forEach(function (n) { if (n) de(n); });
     });
     function cmp(a, b) {
       if (b.puntos !== a.puntos) return b.puntos - a.puntos;
@@ -393,6 +422,12 @@
       });
     });
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.total - a.total; });
+  }
+  /** Resumen para cerrar una liga (o ver una terminada): campeón o campeones empatados, pozo y fechas */
+  function cierreLiga(liga) {
+    var L = tablaLiga(liga).filter(function (x) { return x.puntos > 0; }), pz = pozoLiga(liga), camp = L.filter(function (x) { return x.lugar === 1; });
+    var f = (liga.rondas || []).map(function (r) { return r.fecha; }).filter(function (x) { return /^\d{4}-/.test(x || ''); }).sort();
+    return { tabla: L, campeones: camp, pozo: pz.total, pendiente: pz.pendiente, cada: camp.length ? Math.floor(pz.total / camp.length) : 0, rondas: (liga.rondas || []).length, desde: f[0] || '', hasta: f[f.length - 1] || '' };
   }
   /** Código QR como SVG (usa comun/qrcode.js). Fondo blanco con margen, para que la cámara lo lea siempre. */
   function qrSvg(texto, px) {
@@ -509,6 +544,7 @@
     importarPaquete: function (blob) { return this.post('/api/paquetes/importar', blob, 'application/zip'); },
     contador: function (delta, jugada) { return this.post('/api/contador', { delta: delta || 0, jugada: !!jugada }); },
     ronda: function (r) { return this.post('/api/liga/ronda', r); },
+    quitarRonda: function (id) { return this.post('/api/liga/ronda', { quitar: id }); },
     /** URL lista para <img>/<audio>. En el celular nativo descarga por el puente y devuelve una URL blob. */
     _cache: {},
     medio: function (ruta) {
@@ -538,7 +574,7 @@
     qrSvg: qrSvg, urlPanelMaquina: urlPanelMaquina,
     // Grabadora segura (HTTPS) en GitHub Pages: el iPhone no deja usar el micrófono en http://IP-de-la-máquina
     GRABADORA: 'https://boliviota.github.io/bolirana-lanegra/grabar.html', ORIGEN_GRABADORA: 'https://boliviota.github.io',
-    pozoLiga: pozoLiga, deudasLiga: deudasLiga, pagaronRonda: pagaronRonda, pesos: pesos,
+    cierreLiga: cierreLiga, fechaISO: fechaISO, fechaCorta: fechaCorta, pozoLiga: pozoLiga, deudasLiga: deudasLiga, pagaronRonda: pagaronRonda, pesos: pesos,
     BIBLIOTECA: BIBLIOTECA, CATEGORIAS: CATEGORIAS, clipBiblioteca: clipBiblioteca, urlBiblioteca: urlBiblioteca,
     asignacion: asignacion, asignacionFabrica: asignacionFabrica, urlPaquete: urlPaquete,
     b64aBytes: b64aBytes, bytesAb64: bytesAb64

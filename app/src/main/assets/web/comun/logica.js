@@ -276,7 +276,8 @@
       var ganados = deLiga.filter(function (x) { return x.puesto != null; }).length;
       var objetivo = Math.min((this.cfg.liga.puntos || [1, 1, 1, 1, 1]).length, deLiga.length);
       var vivosLiga = vivos.filter(function (x) { return !x.invitado; }).length;
-      return ganados >= objetivo || vivosLiga === 0;
+      // Con un solo jugador de la liga sin puesto ya se sabe en cuál queda: no tiene que seguir lanzando solo
+      return ganados >= objetivo || vivosLiga === 0 || (vivosLiga === 1 && deLiga.length > 1);
     }
     return aj.terminar !== 'todos' || vivos.length <= 1;
   };
@@ -326,7 +327,8 @@
       roster = cfg.jugadores.slice(0, n);
       for (var i = roster.length; i < n; i++) roster.push({ id: 'auto' + (i + 1), nombre: 'Jugador ' + (i + 1), av: (i % 19) + 1 });
     }
-    if (!aj.equipos) {
+    // En la liga los puntos son de cada persona: nunca se arma por equipos
+    if (!aj.equipos || aj.tipoJuego === 'liga') {
       return roster.map(function (j) { return { id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }; });
     }
     var ne = Math.max(2, Number(aj.nEquipos) || 2), eqs = [];

@@ -14,9 +14,17 @@ function conservar(act, n) {
   // La clave y la voz natural: una copia vieja que no las traía no las borra
   if (act.ajustes && n.ajustes) ['vozClave', 'vozId', 'vozNombre'].forEach((k) => { if (!(k in n.ajustes) && k in act.ajustes) n.ajustes[k] = act.ajustes[k]; });
   if (!act.liga || !n.liga || !Array.isArray(act.liga.rondas)) return;
+  // v sube al terminar, reabrir o borrar una liga: una copia de antes de eso no puede deshacerlo
+  if ((Number(n.liga.v) || 0) < (Number(act.liga.v) || 0)) { n.liga = act.liga; return; }
   n.liga.rondas = n.liga.rondas || [];
-  const conocidas = new Set(n.liga.rondas.map((r) => r && r.id).filter(Boolean).concat(n.liga.borradas || []));
-  let agrego = false;
+  // Las borradas se recuerdan: un celular con una copia vieja no las devuelve
+  const borradas = Array.from(new Set((act.liga.borradas || []).concat(n.liga.borradas || []))).slice(-100);
+  if (borradas.length) n.liga.borradas = borradas;
+  const antes = n.liga.rondas.length;
+  n.liga.rondas = n.liga.rondas.filter((r) => !(r && r.id && borradas.includes(r.id)));
+  const conocidas = new Set(n.liga.rondas.map((r) => r && r.id).filter(Boolean).concat(borradas));
+  (n.liga.terminadas || []).forEach((t) => (t.rondas || []).forEach((r) => { if (r && r.id) conocidas.add(r.id); }));
+  let agrego = n.liga.rondas.length !== antes;
   act.liga.rondas.forEach((r) => { if (r && r.id && !conocidas.has(r.id)) { n.liga.rondas.push(r); agrego = true; } });
   if (agrego) n.liga.rondas.forEach((r, i) => { r.n = i + 1; });
 }
@@ -151,7 +159,15 @@ async function api(req, u, a) {
       return enOrden(async () => {
         const d = JSON.parse(texto()), cfg = await leer('config', {});
         cfg.liga = cfg.liga || JSON.parse(JSON.stringify(LIGA)); cfg.liga.rondas = cfg.liga.rondas || [];
-        d.n = cfg.liga.rondas.length + 1; cfg.liga.rondas.push(d);
+        const R = cfg.liga.rondas;
+        if (d.quitar) {
+          cfg.liga.borradas = (cfg.liga.borradas || []).concat(d.quitar).slice(-100);
+          cfg.liga.rondas = R.filter((r) => r.id !== d.quitar); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; });
+        } else {
+          // Si llega repetida (se reintentó porque se perdió la respuesta) no se suma dos veces
+          const ya = R.find((r) => d.id && r.id === d.id); if (ya) return json({ ok: true, n: ya.n });
+          d.n = R.length + 1; R.push(d);
+        }
         await guardar('config', cfg); await avisar(); return json({ ok: true, n: d.n });
       });
     case 'subir':
