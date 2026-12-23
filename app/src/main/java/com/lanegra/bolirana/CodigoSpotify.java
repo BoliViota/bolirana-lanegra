@@ -42,6 +42,13 @@ public class CodigoSpotify {
 
     private static String clave(JSONObject c) { return Rocola.simple(c.optString("t")) + "|" + Rocola.simple(c.optString("a")); }
 
+    /** Los que ya están guardados en la máquina, sin internet: al instante */
+    public synchronized List<String> guardados(JSONObject c) {
+        List<String> l = new ArrayList<>();
+        if (valido(c.optString("u"))) l.add(c.optString("u")); else leer(mapa.optJSONArray(clave(c)), l);
+        return l;
+    }
+
     /** Los códigos de esa canción, el mejor primero. Puede tardar unos segundos: no se llama desde la pantalla */
     public List<String> de(JSONObject c) {
         List<String> l = new ArrayList<>();

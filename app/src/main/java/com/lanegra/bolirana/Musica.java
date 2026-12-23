@@ -268,30 +268,33 @@ public class Musica {
         if (!escuchando) { pedida = null; fallo = "Primero activa la música de Spotify"; avisar(); return; }
         porCodigo = false;
         reintento = false;
-        buscada = false;
+        buscada = tocada = false;
         lista = null;
         turno = 0;
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
         ui.removeCallbacks(comprueba);
         reg("permiso=" + permiso() + " escuchando=" + escuchando + " búsqueda directa: " + (noAtiende() ? "no ha respondido" : "se prueba"));
+        // Las que ya sonaron alguna vez van directo, sin buscar nada
+        List<String> ya = codigos.guardados(c);
+        if (!ya.isEmpty() && noAtiende()) { lista = ya; porCodigo = true; reg("código ya conocido"); abrirCodigo(); return; }
         // El código se busca de una vez, mientras tanto se prueba la orden directa (si este Spotify la atiende, no hay que abrirlo)
         new Thread(() -> { List<String> l = codigos.de(c); ui.post(() -> { if (pedida != c || lista != null) return; lista = l; reg("códigos: " + l); if (porCodigo) abrirCodigo(); }); }, "codigo").start();
-        // La orden directa va siempre, y con tiempo: Spotify puede demorar varios segundos en cambiar
-        if (pedirASpotify(c, false)) { ui.postDelayed(comprueba, noAtiende() ? 3500 : 6000); return; }
+        // La orden directa va siempre. Las dos primeras veces se le da tiempo; si este Spotify nunca responde, no se espera más
+        if (pedirASpotify(c, false) && !noAtiende()) { ui.postDelayed(comprueba, 4000); return; }
         porCodigo = true;
         sinDemora(c);
     }
 
     /** El código es más rápido, pero no todas las canciones lo tienen a la mano: si demora, se va por el buscador de Spotify */
     private void sinDemora(JSONObject c) {
-        ui.postDelayed(() -> { if (pedida == c && lista == null && porCodigo) { lista = new java.util.ArrayList<>(); reg("el código demora: por el buscador"); abrirCodigo(); } }, 1800);
+        ui.postDelayed(() -> { if (pedida == c && lista == null && porCodigo) { lista = new java.util.ArrayList<>(); reg("el código demora: por el buscador"); abrirCodigo(); } }, 700);
     }
 
     // Tras dos veces sin respuesta se espera menos antes de abrir Spotify, pero la orden directa se manda siempre
     private boolean noAtiende() { return ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("sinRespuesta", 0) >= 2; }
     private void anotar(boolean atendio) { android.content.SharedPreferences p = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE); p.edit().putInt("sinRespuesta", atendio ? 0 : Math.min(9, p.getInt("sinRespuesta", 0) + 1)).apply(); }
 
-    private boolean porCodigo, reintento, abierta, buscada;
+    private boolean porCodigo, reintento, abierta, buscada, tocada;
     private JSONObject sinPermiso;   // la que se pidió antes de activar el permiso: suena apenas lo activen
     private List<String> lista;    // códigos de la canción pedida; null mientras se buscan
     private int turno;
@@ -338,11 +341,11 @@ public class Musica {
             abierta = true;
             reg("buscador de Spotify abierto" + (otraForma ? " (pon esta canción)" : " (solo buscar)"));
             ui.removeCallbacks(volver);
-            ui.postDelayed(volver, 25000);
-            ay.tocar(esta.optString("t"), esta.optString("a"), consulta(esta), 15000, this::quitarTelon, (toco, que) -> {
+            ui.postDelayed(volver, 28000);
+            ay.tocar(esta.optString("t"), esta.optString("a"), consulta(esta), 20000, this::destapar, (toco, que) -> {
                 if (pedida != esta || conTitulo.length() > 0) return;
                 reg((toco ? "tocada: " : "sin tocar: ") + que);
-                if (toco) { ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 4000); }
+                if (toco) { tocada = true; ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 4000); }
                 else noSono("No pude poner " + corto(esta.optString("t"), 40));
             });
         });
@@ -385,6 +388,7 @@ public class Musica {
         abierta = false;
         volverAlJuego();
         ui.postDelayed(this::quitarTelon, 600);
+        if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.teclasAlJuego(null);
         // Si Android no dejó pasar al juego adelante, con el botón Atrás
         ui.postDelayed(this::asegurarVuelta, 1600);
     };
@@ -441,7 +445,7 @@ public class Musica {
                     v.setFocusable(true);
                     v.setSystemUiVisibility(raiz.getSystemUiVisibility() | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
                     android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(-1, -1, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.OPAQUE);
+                            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT);   // así Android no da a Spotify por tapado y lo sigue pintando
                     if (android.os.Build.VERSION.SDK_INT >= 28) p.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                     telonW = (android.view.WindowManager) AyudaSpotify.vivo.getSystemService(Context.WINDOW_SERVICE);
                     telonW.addView(v, p);
@@ -451,6 +455,13 @@ public class Musica {
                 luego.run();
             }, ui);
         } catch (Exception e) { luego.run(); }
+    }
+
+    /** Spotify queda a la vista un momento; el juego sigue recibiendo los botones y las bolas */
+    private void destapar() {
+        AyudaSpotify ay = AyudaSpotify.vivo;
+        if (ay != null && ctx instanceof android.app.Activity) ay.teclasAlJuego(e -> abierta && telon == null && ((android.app.Activity) ctx).dispatchKeyEvent(e));
+        quitarTelon();
     }
 
     private void quitarTelon() {
@@ -506,7 +517,7 @@ public class Musica {
         if (t.isEmpty()) return;
         long desde = SystemClock.elapsedRealtime() - pedidaT;
         if (pedida != null && conTitulo.isEmpty()) {
-            if (!t.equals(antesDe) || Rocola.mismoTitulo(t, pedida.optString("t"))) { if (suena(actual) && esLaPedida(t)) llego(t); }   // otra distinta puede ser la que Spotify pone por su cuenta: eso lo decide comprobar()
+            if (!t.equals(antesDe) || Rocola.mismoTitulo(t, pedida.optString("t"))) { if (suena(actual) && (esLaPedida(t) || tocada)) llego(t); }   // otra distinta puede ser la que Spotify pone por su cuenta: eso lo decide comprobar()
             vigilarFin();
             return;
         }

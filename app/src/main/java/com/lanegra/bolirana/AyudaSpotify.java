@@ -1,6 +1,7 @@
 package com.lanegra.bolirana;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
 import android.graphics.Path;
 import android.graphics.Rect;
@@ -8,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -39,6 +41,29 @@ public class AyudaSpotify extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
     @Override public void onInterrupt() { }
 
+    interface Teclas { boolean tecla(KeyEvent e); }
+    private Teclas teclas;
+
+    /** Mientras Spotify se ve sin la foto encima, los botones y las bolas se le siguen dando al juego. null: todo como siempre */
+    void teclasAlJuego(Teclas t) { if (teclas == t) return; teclas = t; alDia(); }
+
+    @Override protected boolean onKeyEvent(KeyEvent e) {
+        int c = e.getKeyCode();
+        if (teclas == null || c == KeyEvent.KEYCODE_VOLUME_UP || c == KeyEvent.KEYCODE_VOLUME_DOWN || c == KeyEvent.KEYCODE_VOLUME_MUTE || c == KeyEvent.KEYCODE_HOME || c == KeyEvent.KEYCODE_BACK || c == KeyEvent.KEYCODE_POWER) return false;
+        return teclas.tecla(e);
+    }
+
+    /** Android guarda una copia de la pantalla y a veces no la renueva: así la próxima mirada es la de verdad */
+    private void alDia() {
+        try {
+            AccessibilityServiceInfo i = getServiceInfo();
+            if (i == null) return;
+            if (teclas != null) i.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS; else i.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+            setServiceInfo(i);
+            if (android.os.Build.VERSION.SDK_INT >= 33) clearCache();
+        } catch (Exception ignored) { }
+    }
+
     void parar() { if (tarea != null) ui.removeCallbacks(tarea); tarea = null; }
 
     private AccessibilityNodeInfo mejor;
@@ -52,24 +77,27 @@ public class AyudaSpotify extends AccessibilityService {
         final long desde = SystemClock.elapsedRealtime();
         final String[] antes = {null};
         final boolean[] sinFoto = {false};
-        final int[] pasos = {0, 0};            // cuántas veces se escribió, cuántos toques para llegar al buscador
-        final long[] ultima = {desde + 1200};  // cuándo se hizo lo último (Spotify necesita un momento para responder)
+        final int[] pasos = {0, 0};     // cuántas veces se insistió en el buscador, cuántos toques para llegar a él
+        final long[] ultima = {desde};  // cuándo se hizo lo último: buscar toma su tiempo, y volver a escribir lo hace empezar de cero
         tarea = new Runnable() {
             @Override public void run() {
                 long ahora = SystemClock.elapsedRealtime(), van = ahora - desde;
                 mejor = null; mejorP = 0; mejorT = "";
+                alDia();
                 AccessibilityNodeInfo raiz = raiz();
-                if (raiz != null) try { raiz.refresh(); recorrer(raiz, titulo, artista, 0); } catch (Exception ignored) { }
-                else if (van > 2500 && !sinFoto[0]) { sinFoto[0] = true; quitarFoto.run(); }
+                if (raiz != null) try { recorrer(raiz, titulo, artista, 0); } catch (Exception ignored) { }
+                
+                // Tapado del todo, Spotify puede quedarse sin pintar los resultados: si demora, se destapa
+                if (mejorP < 4 && van > (raiz == null ? 2500 : 4500) && !sinFoto[0]) { sinFoto[0] = true; Musica.reg("todavía sin resultados: se destapa Spotify"); quitarFoto.run(); }
                 // La misma fila en dos miradas seguidas: la lista ya no se está moviendo
                 if (mejor != null && mejorT.equals(antes[0]) && (mejorP >= 6 || van > 4000 && mejorP >= 4)) { dar(quitarFoto, fin); return; }
                 antes[0] = mejor == null ? null : mejorT;
                 if (van > maximo) { tarea = null; fin.listo(false, raiz == null ? "no se ve Spotify · ventanas: " + ventanas() : "no reconocí la canción · en pantalla: " + loQueSeVe(raiz)); return; }
-                if (raiz != null && mejorP < 4 && ahora - ultima[0] > 2200) try { if (destrabar(raiz, titulo, artista, consulta, pasos)) ultima[0] = ahora; } catch (Exception ignored) { }
-                ui.postDelayed(this, 300);
+                if (raiz != null && mejorP < 4 && ahora - ultima[0] > (hayCampo(raiz) ? pasos[0] == 0 ? 6000 : 4500 : 1500)) try { if (destrabar(raiz, titulo, artista, consulta, pasos)) ultima[0] = ahora; } catch (Exception ignored) { }
+                ui.postDelayed(this, 250);
             }
         };
-        ui.postDelayed(tarea, 400);
+        ui.postDelayed(tarea, 300);
     }
 
     private void dar(Runnable quitarFoto, Fin fin) {
@@ -99,7 +127,8 @@ public class AyudaSpotify extends AccessibilityService {
         AccessibilityNodeInfo campo = buscarNodo(raiz, 0, n -> n.isEditable());
         if (campo != null) {
             if (pasos[0] >= 3) return false;
-            // La primera vez igual; después cambia un poco, para que Spotify vuelva a preguntar
+            // Si ya está escrita, primero el botón "buscar" del teclado; después se escribe un poco distinta, para que Spotify vuelva a preguntar
+            if (pasos[0] == 0 && android.os.Build.VERSION.SDK_INT >= 30 && llano(propio(campo)).equals(llano(consulta)) && campo.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) { pasos[0]++; Musica.reg("ya estaba escrita: buscar"); return true; }
             String q = pasos[0] == 0 ? consulta : pasos[0] == 1 ? (artista + " " + Musica.corto(titulo, 60)).trim() : Musica.corto(titulo, 60);
             pasos[0]++;
             Bundle b = new Bundle();
@@ -118,6 +147,8 @@ public class AyudaSpotify extends AccessibilityService {
         return false;
     }
 
+    private static boolean hayCampo(AccessibilityNodeInfo raiz) { try { return buscarNodo(raiz, 0, n -> n.isEditable()) != null; } catch (Exception e) { return false; } }
+
     private interface Es { boolean este(AccessibilityNodeInfo n); }
 
     private static AccessibilityNodeInfo buscarNodo(AccessibilityNodeInfo n, int hondo, Es e) {
@@ -132,8 +163,9 @@ public class AyudaSpotify extends AccessibilityService {
     /** Para el registro: los textos de la pantalla de Spotify, y así saber por qué no la reconoció */
     private static String loQueSeVe(AccessibilityNodeInfo raiz) {
         StringBuilder b = new StringBuilder();
-        buscarNodo(raiz, 0, n -> { String t = propio(n).trim(); if (!t.isEmpty()) b.append(t.length() > 45 ? t.substring(0, 45) : t).append(n.isEditable() ? " [campo]" : "").append(" | "); return b.length() > 900; });
-        return b.length() == 0 ? "nada con texto" : b.toString();
+        int[] c = {0};
+        buscarNodo(raiz, 0, n -> { c[0]++; String t = propio(n).trim(); if (!t.isEmpty()) b.append(t.length() > 45 ? t.substring(0, 45) : t).append(n.isEditable() ? " [campo]" : "").append(" | "); return b.length() > 900; });
+        return (b.length() == 0 ? "nada con texto" : b.toString()) + " (" + c[0] + " piezas)";
     }
 
     private String ventanas() {
