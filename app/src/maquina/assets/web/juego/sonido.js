@@ -20,19 +20,20 @@
   // Una sola salida de audio para los efectos y la música generada, con búfer amplio ('playback'): en cajitas lentas el modo
   // de baja demora se entrecorta y ensucia también las voces. Si pasa un rato sin usarse se apaga, para no gastar procesador.
   var ctx = null, dormida = false, duermeT = null;
-  function audioCtx() {
+  /** solo: true = se necesita para preparar un audio, sin despertar la salida */
+  function audioCtx(solo) {
     if (!ctx) {
       var C = window.AudioContext || window.webkitAudioContext;
       if (C) { try { ctx = new C({ latencyHint: 'playback' }); } catch (e) { try { ctx = new C(); } catch (e2) { return null; } } }
     }
-    if (!ctx) return null;
+    if (!ctx || solo) return ctx;
     if (ctx.state !== 'running') { try { var p = ctx.resume(); if (p && p.then) p.then(function () { dormida = false; }, function () { }); } catch (e) { } }
     clearTimeout(duermeT); duermeT = setTimeout(dormir, 25000);
     return ctx;
   }
   function dormir() {
     if (!ctx || ctx.state !== 'running') return;
-    if (musicas.length) { duermeT = setTimeout(dormir, 10000); return; }
+    if (musicas.length || clipsActivos.length) { duermeT = setTimeout(dormir, 10000); return; }
     dormida = true; try { ctx.suspend(); } catch (e) { }
   }
 
@@ -98,16 +99,20 @@
 
   // ------------------------------------------------------------ archivos de audio
   var clipsActivos = [];
-  // Cada audio se trae COMPLETO a la memoria antes de necesitarlo. Al sonar no se lee nada del servidor ni del disco: aunque
-  // la pantalla esté ocupada o haya varios celulares conectados, no se queda esperando datos.
-  var datos = {};       // url -> dirección del audio en memoria
+  // Cada audio se trae COMPLETO a la memoria antes de necesitarlo. Al sonar no se lee nada del servidor ni del disco.
+  //
+  // En Android suena por la misma salida de los efectos (no con un reproductor): los reproductores de más de 5 segundos le piden
+  // a Android el sonido para ellos solos y eso apagaba Spotify u otra música que estuviera sonando detrás.
+  // En iPhone y computador se usa el reproductor normal (en el iPhone la otra salida se calla con el botón de silencio).
+  var MEZCLADO = !!android || /Android/i.test(navigator.userAgent);
+  var crudos = {};      // url -> archivo completo en memoria
+  var datos = {};       // url -> dirección del archivo en memoria (solo para el reproductor normal)
   var duraciones = {};  // url -> segundos
-  var listos = {};      // url -> reproductor ya abierto (solo los que deben sonar en el instante: puntos, bola perdida)
   var porTraer = [], trayendo = false, pedidas = {};
   function cargar(url, alInstante) {
     if (!url) return;
-    if (alInstante && datos[url] && !listos[url]) abrir(url, true);
-    if (datos[url] || pedidas[url]) return;
+    if (alInstante && crudos[url]) { if (MEZCLADO) adelantar(url); else abrir(url, true); }
+    if (crudos[url] || pedidas[url]) return;
     pedidas[url] = alInstante ? 2 : 1; porTraer.push(url); traer();
   }
   // De a uno, para no ahogar la máquina al encender
@@ -115,12 +120,58 @@
     if (trayendo) return; var url = porTraer.shift(); if (!url) return;
     trayendo = true;
     var sigue = function () { trayendo = false; traer(); };
-    fetch(url).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
-      datos[url] = URL.createObjectURL(b); abrir(url, pedidas[url] === 2);
+    leerArchivo(url).then(function () {
+      if (!MEZCLADO) { abrir(url, pedidas[url] === 2); return; }
+      // Ya listos para sonar: los puntajes (deben salir en el instante) y las grabaciones propias (de esas no se sabe cuánto duran)
+      if (pedidas[url] === 2 || url.indexOf('biblioteca/') < 0) adelantar(url);
     }).catch(function () { delete pedidas[url]; }).then(sigue, sigue);
   }
+  function leerArchivo(url) {
+    if (crudos[url]) return Promise.resolve(crudos[url]);
+    return fetch(url).then(function (r) { if (!r.ok) throw 0; var t = r.headers.get('Content-Type') || ''; return r.arrayBuffer().then(function (b) { crudos[url] = b; tipos[url] = t; return b; }); });
+  }
+  var tipos = {};
+  /** Dirección para el reproductor normal */
+  function direccion(url) {
+    if (!datos[url] && crudos[url]) datos[url] = URL.createObjectURL(new Blob([crudos[url]], { type: tipos[url] || 'audio/mp4' }));
+    return datos[url] || url;
+  }
+
+  // ---- salida mezclada (Android)
+  var pcm = {}, PCM_MAX = 40e6, porAbrir = [], abriendo = false, falla = {};
+  /** Audio listo para sonar. Los que llevan más tiempo sin usarse se sueltan al pasar el tope de memoria */
+  function decodificar(url) {
+    var x = pcm[url]; if (x) { x.t = Date.now(); return x.p; }
+    if (falla[url]) return Promise.reject(0);
+    x = pcm[url] = { t: Date.now(), bytes: 0 };
+    x.p = leerArchivo(url).then(function (b) {
+      return new Promise(function (si, no) {
+        var c = audioCtx(true); if (!c) { no(0); return; }
+        var q = c.decodeAudioData(b.slice(0), si, function () { falla[url] = 1; no(0); }); if (q && q.catch) q.catch(function () { });
+      });
+    }).then(function (a) {
+      duraciones[url] = a.duration; x.bytes = a.length * a.numberOfChannels * 4;
+      var total = 0, L = Object.keys(pcm); L.forEach(function (u) { total += pcm[u].bytes; });
+      L.sort(function (p, q) { return pcm[p].t - pcm[q].t; }).forEach(function (u) { if (total > PCM_MAX && u !== url && pcm[u].bytes) { total -= pcm[u].bytes; delete pcm[u]; } });
+      return a;
+    });
+    x.p.catch(function () { if (pcm[url] === x) delete pcm[url]; });
+    return x.p;
+  }
+  /** Lo deja listo sin afán: de a uno y nunca mientras corre el video de bienvenida */
+  function adelantar(url) { if (!MEZCLADO || !url || pcm[url] || porAbrir.indexOf(url) >= 0) return; porAbrir.push(url); abrirSiguiente(); }
+  function abrirSiguiente() {
+    if (abriendo || !porAbrir.length) return; abriendo = true;
+    var sigue = function () { abriendo = false; abrirSiguiente(); };
+    if (document.querySelector('#vidCapa:not(.oculto)')) { setTimeout(sigue, 700); return; }
+    decodificar(porAbrir.shift()).then(sigue, sigue);
+  }
+
+  // ---- reproductor normal (iPhone, computador)
+  var listos = {};      // url -> reproductor ya abierto (solo los que deben sonar en el instante: puntos, bola perdida)
   function abrir(url, dejar) {
-    var a = new Audio(); a.preload = 'auto'; a.src = datos[url];
+    if (dejar && listos[url]) return;
+    var a = new Audio(); a.preload = 'auto'; a.src = direccion(url);
     if (dejar) listos[url] = a;
     a.onloadedmetadata = function () {
       if (isFinite(a.duration) && a.duration > 0) duraciones[url] = a.duration;
@@ -131,20 +182,44 @@
   }
   /** Suelta los audios que ya no usa nadie (por ejemplo, grabaciones reemplazadas) */
   function soltarViejos(sirven) {
-    Object.keys(datos).forEach(function (u) {
+    Object.keys(crudos).forEach(function (u) {
       if (sirven[u] || clipsActivos.some(function (a) { return a._url === u; })) return;
-      URL.revokeObjectURL(datos[u]); delete datos[u]; delete listos[u]; delete pedidas[u]; delete duraciones[u];
+      if (datos[u]) URL.revokeObjectURL(datos[u]);
+      [crudos, tipos, datos, listos, pedidas, duraciones, pcm, falla].forEach(function (o) { delete o[u]; });
     });
   }
   function clip(url, volumen, maxMs) {
+    var vol = Math.max(0, Math.min(1, volumen == null ? 1 : volumen));
+    if (!MEZCLADO || falla[url]) return clipNormal(url, vol, maxMs);
+    cargar(url);
+    return new Promise(function (resolver) {
+      var listo = false, s = null, g = null, tope = null;
+      var h = { _url: url, _fin: fin, pause: callar };
+      function fin() { if (listo) return; listo = true; clearTimeout(tope); clipsActivos = clipsActivos.filter(function (x) { return x !== h; }); resolver(); }
+      function callar() {
+        listo = listo || !s;   // todavía no había arrancado: ya no suena
+        if (!s) { clearTimeout(tope); clipsActivos = clipsActivos.filter(function (x) { return x !== h; }); resolver(); return; }
+        try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.012); s.stop(ctx.currentTime + 0.07); } catch (e) { }   // baja en un suspiro: sin chasquido
+      }
+      clipsActivos.push(h);
+      tope = setTimeout(function () { callar(); fin(); }, maxMs || 20000);
+      decodificar(url).then(function (b) {
+        if (listo) return;
+        var c = audioCtx(); if (!c) throw 0;
+        s = c.createBufferSource(); g = c.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(c.destination);
+        s.onended = fin; s.start();
+      }).catch(function () { if (!listo) clipNormal(url, vol, maxMs).then(fin); });
+    });
+  }
+  function clipNormal(url, vol, maxMs) {
     var pre = listos[url];
     cargar(url);   // para la próxima vez
     return new Promise(function (resolver) {
-      // El ya cargado si está libre; si está sonando (dos bolas seguidas), uno nuevo (sale de la caché del navegador)
-      var a = pre && pre.paused && clipsActivos.indexOf(pre) < 0 ? pre : new Audio(datos[url] || url);
+      // El ya cargado si está libre; si está sonando (dos bolas seguidas), uno nuevo
+      var a = pre && pre.paused && clipsActivos.indexOf(pre) < 0 ? pre : new Audio(direccion(url));
       a._url = url;
       if (a === pre) { try { a.currentTime = 0; } catch (e) { } }
-      a.volume = Math.max(0, Math.min(1, volumen == null ? 1 : volumen));
+      a.volume = vol;
       var listo = false, uso = a._uso = (a._uso || 0) + 1;
       function fin() {
         if (listo) return; listo = true;
@@ -304,10 +379,29 @@
     return h;
   }
 
+  /** La misma, por la salida mezclada (Android) */
+  function musicaMezclada(url, volumen) {
+    var c = audioCtx(), g = c.createGain(), s = null, activo = true; g.gain.value = volumen; g.connect(c.destination);
+    var a = function (v, ms) { g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(v, c.currentTime, ms / 3000); };
+    decodificar(url).then(function (b) { if (!activo) return; s = c.createBufferSource(); s.buffer = b; s.connect(g); s.start(); }).catch(function () { });
+    var h = {
+      bajar: function () { a(volumen * 0.35, 150); },
+      subir: function () { a(volumen, 300); },
+      parar: function (ms) {
+        if (!activo) return; activo = false; ms = ms == null ? 700 : ms; a(0, ms);
+        setTimeout(function () { try { if (s) s.stop(); g.disconnect(); } catch (e) { } }, ms + 100);
+        musicas = musicas.filter(function (x) { return x !== h; });
+      }
+    };
+    musicas.push(h);
+    return h;
+  }
+
   /** Música desde archivo subido (modo personalizado). */
   function musicaArchivo(url, volumen) {
     cargar(url);
-    var a = new Audio(datos[url] || url);
+    if (MEZCLADO && !falla[url]) return musicaMezclada(url, volumen);
+    var a = new Audio(direccion(url));
     a.volume = volumen;
     var p = a.play(); if (p && p.catch) p.catch(function () { });
     var fade = null;
@@ -364,9 +458,9 @@
   }
   var generacion = 0;
   /** Calla todo lo que suena o espera turno (una bola nueva no espera a que termine el sonido anterior) */
-  var diciendoTurno = 0;   // hasta cuándo suena el anuncio de un turno
+  var turnoSerie = 0, turnoEspera = false;   // el último turno pedido, y si aún no ha empezado a sonar
   function cortar() {
-    generacion++; diciendoTurno = 0;
+    generacion++; turnoEspera = false; sonandoInicio = false;
     cola.length = 0;
     clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
     if (pendientesVozHay()) callarTts();
@@ -434,7 +528,8 @@
     });
   }
   /** Lo importante (moñona, se pasó, blanqueo, lotería) suena en el momento: corta lo que venía sonando */
-  function ahora(tarea) { cortar(); var g = generacion; encolar(function (n) { if (g === generacion) return tarea(n); }); }
+  var ahoraT = 0, sonandoInicio = false;
+  function ahora(tarea) { cortar(); ahoraT = Date.now(); var g = generacion; encolar(function (n) { if (g === generacion) return tarea(n); }); }
 
   /** "Wah wah": tres notas que bajan (se oye al instante, sin archivos) */
   function trompetaTriste() {
@@ -505,25 +600,29 @@
     /** Cambio de turno. n = número del jugador en la partida (1…16), para la biblioteca. */
     /** empieza(ms): se llama en el momento en que arranca la voz, para que el anuncio en pantalla salga con ella */
     turno: function (jugador, n, empieza) {
+      // El audio va con la acción: al cambiar de jugador se calla lo que venga sonando. Solo se deja terminar lo que nació en
+      // esta misma jugada (blanqueo, moñona) y el audio de inicio; y si es largo, a los 2,8 s también se corta.
+      var junto = !turnoEspera && (corriendo || cola.length > 0) && (sonandoInicio || Date.now() - ahoraT < 250), largo = junto && !sonandoInicio;
+      if (!junto) cortar();
       if (!cfg.ajustes.decirTurno) { if (empieza) encolar(function () { empieza(0); }); return; }
-      // Si todavía se está anunciando el turno anterior, se corta: el nuevo sale de una
-      if (diciendoTurno && Date.now() < diciendoTurno) Sonido.saltar();
-      diciendoTurno = 0;
-      var g = generacion;
+      turnoEspera = true;
+      var g = generacion, serie = ++turnoSerie, vale = function () { return g === generacion && serie === turnoSerie; };
+      // Se deja listo mientras termina lo que suena
+      if (fuente() !== 'sintetica') { var ya = B.urlMedia(cfg, 'nombre_' + jugador.id); if (!ya) { var rt = resolver('turno', { n: n }); ya = rt && rt.url; } adelantar(ya); }
       encolar(function () {
-        if (g !== generacion) return;
-        diciendoTurno = Date.now() + 7000;
-        var fin = function () { if (g === generacion) diciendoTurno = 0; };
+        if (!vale()) return;
+        turnoEspera = false;
         var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id);
         if (empieza) empieza(1000 * durAudio(nombre ? null : resolver('turno', { n: n }), txt('turno', { nombre: jugador.nombre })));
         if (nombre && fuente() !== 'sintetica') {
           // Nombre grabado: "Turno de" (del paquete o voz) + el nombre
           var r = fuente() === 'paquete' ? resolver('turno', {}, 'paquete') : null;
           var antes = r ? clip(r.url, volVoz()) : tts(txt('turno', { nombre: '' }).replace(/\s+$/, ''), 1, 0.95, volVoz());
-          return antes.then(function () { if (g === generacion) return clip(nombre, volVoz()); }).then(fin);
+          return antes.then(function () { if (vale()) return clip(nombre, volVoz()); });
         }
-        return voz('turno', { nombre: jugador.nombre, n: n }, 'base').then(fin);
+        return voz('turno', { nombre: jugador.nombre, n: n }, 'base');
       });
+      if (largo) setTimeout(function () { if (turnoEspera && vale()) { musicas.slice().forEach(function (m) { m.parar(250); }); Sonido.saltar(); } }, 2800);
     },
 
     /**
@@ -576,8 +675,11 @@
         if (!r) return voz('inicio', {}, 'base');
         return Promise.race([clip(r.url, volVoz(), 16000), util < s * 1000 ? esperar(util) : new Promise(function () { })]);
       });
+      sonandoInicio = true; encolar(function () { sonandoInicio = false; });
       return util;
     },
+    /** Calla las voces y la música que venían, sin tocar la ruleta */
+    callarAntes: cortar,
     /** Corta lo que suena ahora y sigue con lo que viene en la cola */
     saltar: function () {
       clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
@@ -698,10 +800,7 @@
 
     detenerTodo: function () {
       Sonido.ruletaPara();
-      cola.length = 0;
-      callarTts();
-      clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
-      musicas.slice().forEach(function (m) { m.parar(200); });
+      callarTts(); cortar();
     }
   };
 

@@ -82,6 +82,8 @@ input[type=range] { accent-color: var(--ac); }
 .reloj { font-family: var(--fd); font-weight: var(--fw); font-size: 34px; }
 .modal audio { width: 100%; margin: 10px 0; }
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 20; background: var(--s2); border: 1px solid var(--ac); padding: 10px 18px; border-radius: 999px; font-size: 14px; max-width: 90%; text-align: center; }
+/* Con una ventana abierta el aviso sale arriba: no tapa sus botones */
+body:has(#modal:not(.oculto)) .toast { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); }
 .tecla { font-family: monospace; font-size: 13px; color: #3DDC84; }
 .tecla.vacia { color: #ff8a9a; }
 @keyframes pulso { 0%,100% { box-shadow: 0 0 0 0 rgba(228,0,43,.7); } 50% { box-shadow: 0 0 0 18px rgba(228,0,43,0); } }

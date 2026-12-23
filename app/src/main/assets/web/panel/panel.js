@@ -458,9 +458,11 @@
     return vNueva();
   }
   function vEnVivo(st) {
-    const act = st.comps[st.actual] || {}, t = st.turno || { bolas: 0, puntos: 0 }, lz = st.lanzador || {};
+    const t = st.turno || { bolas: 0, puntos: 0 }, lz = st.lanzador || {};
+    // Recién ganó alguien: se muestra quién ganó, no a quién le "toca"
+    const gano = lz.id ? null : st.comps.filter((c) => c.puesto).sort((a, b) => b.puesto - a.puesto)[0], act = gano || st.comps[st.actual] || {};
     return `<h2>En juego · ronda ${st.ronda}${st.loteria ? ' · lotería ' + st.loteria.numero : ''}</h2>
-      <div class="card on lanza"><span class="av" style="width:60px;height:60px">${lz.id ? img(lz) : ''}</span><span><span class="ayuda" style="margin:0">Lanzando</span><br><b style="font-size:22px">${esc(act.nombre)}</b><br><span class="ayuda" style="margin:0">Turno +${fmt(t.puntos)} · bolas ${t.bolas}/${st.bolasPorTurno}</span></span><span class="num grande">${fmt(act.puntos)}</span></div>
+      <div class="card on lanza"><span class="av" style="width:60px;height:60px">${lz.id ? img(lz) : ''}</span><span><span class="ayuda" style="margin:0">${gano ? gano.puesto + '° puesto' : 'Lanzando'}</span><br><b style="font-size:22px">${esc(act.nombre)}</b><br><span class="ayuda" style="margin:0">Turno +${fmt(t.puntos)} · bolas ${t.bolas}/${st.bolasPorTurno}</span></span><span class="num grande">${fmt(act.puntos)}</span></div>
       ${st.comps.map((c, i) => `<div class="fila junta"><span class="t">${c.puesto ? c.puesto + '° ' : ''}${esc(c.nombre)}${c.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="-1" aria-label="Restar">−</button><b class="num" style="min-width:64px;text-align:right;font-size:20px">${fmt(c.puntos)}</b><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="1" aria-label="Sumar">+</button></div>`).join('')}
       <div class="grid3" style="margin:8px 0 12px">
         <button class="acc" data-a="c" data-c="finTurno">${IC.skip}Fin de turno</button>
@@ -489,7 +491,7 @@
     let b = $('barraJuego');
     const st = estado || {}, jugando = conectado && ((st.pantalla === 'partida' && st.fase === 'jugando') || st.pantalla === 'desafio' || st.pantalla === 'torneo' || st.pantalla === 'sorteo' || st.pantalla === 'foto');
     if (!b) { b = document.createElement('button'); b.id = 'barraJuego'; b.dataset.a = 'irJuego'; document.body.appendChild(b); }
-    const lz = st.lanzador || (st.comps || [])[st.actual] || {};
+    const lz = st.lanzador || {};
     b.innerHTML = `<i></i><span>${st.pantalla === 'desafio' ? 'Desafío en juego' : st.pantalla === 'torneo' ? 'Torneo en curso' : 'Partida en juego'}${lz.nombre && st.pantalla === 'partida' ? ' · lanza ' + esc(lz.nombre) : ''}</span><b>Ver</b>`;
     b.classList.toggle('oculto', !(jugando && tab !== 'juego'));
     document.body.classList.toggle('con-barra', jugando && tab !== 'juego');
@@ -583,7 +585,7 @@
         <input type="text" value="${esc(j.nombre)}" data-a="nombre" data-i="${i}" maxlength="16" style="flex:1;min-width:0">
         <button class="ic" data-a="sube" data-i="${i}" aria-label="Subir">${IC.up}</button><button class="ic" data-a="baja" data-i="${i}" aria-label="Bajar">${IC.down}</button></div>
         <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
-        <button class="ic${cfg.media['nombre_' + j.id] ? ' on' : ''}" data-a="grabNombre" data-i="${i}" aria-label="Grabar nombre">${IC.mic}</button>
+        <button class="ic${cfg.media['nombre_' + j.id] ? ' on' : ''}" data-a="grabNombre" data-i="${i}" aria-label="Voz del nombre de ${esc(j.nombre)}">${IC.mic}</button>
         <span style="flex:1"></span><span class="ayuda">${j.invitado ? 'Invitado' : 'Liga'}</span>${sw(!j.invitado, 'liga', `data-i="${i}"`)}
         <button class="ic" data-a="borrarJ" data-i="${i}" aria-label="Quitar">${IC.del}</button></div></div>`).join('')}
       <button class="btn2" data-a="nuevoJ">+ Nuevo perfil</button>`;
@@ -629,6 +631,30 @@
       $('perBorrar').onclick = async () => { try { await api.borrarDePaquete(cfg.ajustes.paquetePropio, slot); await cargarPaquetes(); guardar(true); toast('Vuelve a sonar el original'); } catch (e) { toast('No se pudo borrar'); } cerrarModal(); pintar(); };
     }
     $('perCancel').onclick = cerrarModal;
+  }
+  /** El nombre de un perfil: grabarlo, subirlo o generarlo escribiendo (con la misma voz de los demás sonidos) */
+  function vozNombre(i) {
+    const j = cfg.jugadores[i]; if (!j) return cerrarModal();
+    const slot = 'nombre_' + j.id, titulo = 'Nombre de ' + j.nombre, tiene = !!cfg.media[slot];
+    const dest = { subir: (b, x) => api.subir(slot, b, x), refrescar: recargar, probar: () => cmd('probar', { slot, origen: 'media' }), };
+    abrirModal(`<h3>${esc(titulo)}</h3>
+      <button class="btn" id="vnTexto">${IC.voz} Voz por texto</button>
+      <button class="btn2" id="vnGrabar">${IC.mic} Grabar mi voz</button>
+      <button class="btn2" id="vnSubir">${IC.file} Subir un archivo de audio</button>
+      ${tiene ? `<button class="btn2" id="vnOir">${IC.cel} Escuchar</button><button class="btn2 peligro" id="vnBorrar">Quitar el audio</button>` : ''}
+      <button class="btn2" id="vnCancel">Cancelar</button>`);
+    const escribir = () => vozPorTexto(slot, titulo, j.nombre, 'normal', dest);
+    $('vnTexto').onclick = () => { if (elClave()) escribir(); else elConectar(() => { if (elClave()) escribir(); else vozNombre(i); }); };
+    $('vnGrabar').onclick = () => { cerrarModal(); grabar(slot, titulo); };
+    $('vnSubir').onclick = () => { cerrarModal(); elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subir(slot, f, ext(f)); await recargar(); toast('Guardado'); } catch (e) { toast('No se pudo subir (máx. 30 MB)'); } }); };
+    if ($('vnOir')) $('vnOir').onclick = () => sonarUrl(B.urlMedia(cfg, slot));
+    if ($('vnBorrar')) $('vnBorrar').onclick = async () => {
+      const bq = $('vnBorrar');
+      if (!bq.dataset.seguro) { bq.dataset.seguro = '1'; bq.textContent = 'Toca otra vez para quitarlo'; setTimeout(() => { if (bq.isConnected) { delete bq.dataset.seguro; bq.textContent = 'Quitar el audio'; } }, 3500); return; }
+      bq.disabled = true;
+      try { await api.borrar(slot); await recargar(); cerrarModal(); toast('Audio quitado'); } catch (e) { bq.disabled = false; toast('No se pudo quitar'); }
+    };
+    $('vnCancel').onclick = cerrarModal;
   }
   // ------------------------------------------------------------ VOZ POR TEXTO (voz colombiana)
   // Se escribe lo que debe decir y el celular genera la voz con el modelo colombiano MMS (Meta MMS afinado
@@ -783,8 +809,9 @@
       });
     }
   }
-  function vozPorTexto(slot, titulo, textoInicial, tonoInicial) {
-    const reabrir = (t) => vozPorTexto(slot, titulo, t !== undefined ? t : ($('vtTexto') ? $('vtTexto').value : textoInicial), tono);
+  /** dest: a dónde se guarda (el nombre de un perfil). Sin él, va a las grabaciones de los sonidos */
+  function vozPorTexto(slot, titulo, textoInicial, tonoInicial, dest) {
+    const reabrir = (t) => vozPorTexto(slot, titulo, t !== undefined ? t : ($('vtTexto') ? $('vtTexto').value : textoInicial), tono, dest);
     let tono = tonoInicial || 'normal';
     const nomVoz = elGet('blElVozNombre');
     if (!elClave()) { cerrarModal(); toast('Falta la clave de voz natural en Más'); return; }
@@ -807,7 +834,7 @@
         est.innerHTML = '<span>Generando…</span>';
         const blob = await elGenerar(textoParaVoz(texto), tono), ext = 'mp3'; elLeido = 0;
         if (!$('vtEstado')) return;
-        vozVistaPrevia(slot, titulo, texto, tono, blob, ext);
+        vozVistaPrevia(slot, titulo, texto, tono, blob, ext, dest);
       } catch (e) {
         console.warn(e);
         if ($('vtEstado')) {
@@ -818,7 +845,7 @@
     };
     setTimeout(() => { try { $('vtTexto').focus(); } catch (e) { } }, 60);
   }
-  function vozVistaPrevia(slot, titulo, texto, tono, blob, ext) {
+  function vozVistaPrevia(slot, titulo, texto, tono, blob, ext, dest) {
     const u = URL.createObjectURL(blob);
     abrirModal(`<h3>${esc(titulo)}</h3><div class="sub">«${esc(texto)}»</div>
       <audio controls src="${u}" class="vt-audio"></audio>
@@ -828,13 +855,14 @@
     const guardarVoz = async (probar) => {
       try {
         toast('Guardando…', 6000);
-        const p = await asegurarPropio(); await api.subirAPaquete(p.id, slot, blob, ext); await cargarPaquetes(); await guardar(true);
+        if (dest) { await dest.subir(blob, ext); await dest.refrescar(); }
+        else { const p = await asegurarPropio(); await api.subirAPaquete(p.id, slot, blob, ext); await cargarPaquetes(); await guardar(true); }
         cerrarModal(); toast('Guardado: ya suena en la máquina'); pintar();
-        if (probar && enBolirana()) cmd('probar', { slot, origen: 'biblioteca' });
+        if (probar && enBolirana()) dest ? dest.probar() : cmd('probar', { slot, origen: 'biblioteca' });
       } catch (e) { toast('No se pudo guardar en la máquina'); }
     };
     $('vtOk').onclick = () => guardarVoz(false); $('vtProbar').onclick = () => guardarVoz(true);
-    $('vtOtra').onclick = () => vozPorTexto(slot, titulo, texto, tono); $('vtNo').onclick = cerrarModal;
+    $('vtOtra').onclick = () => vozPorTexto(slot, titulo, texto, tono, dest); $('vtNo').onclick = cerrarModal;
   }
   function subirPropio(slot) {
     elegirArchivo('audio/*', async (f) => {
@@ -1420,7 +1448,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       // jugadores
       case 'foto': menuFoto(Number(d.i)); break;
       case 'irPerfiles': e.preventDefault(); tab = 'jugadores'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'jugadores')); window.scrollTo(0, 0); pintar(); break;
-      case 'grabNombre': { const j = cfg.jugadores[d.i]; grabar('nombre_' + j.id, 'Nombre de ' + j.nombre); break; }
+      case 'grabNombre': vozNombre(Number(d.i)); break;
       case 'rana': { const j = cfg.jugadores[d.i]; j.av = (Number(j.av) % B.N_RANAS) + 1; guardar(); pintar(); break; }
       case 'liga': { const j = cfg.jugadores[d.i]; j.invitado = !j.invitado; guardar(); pintar(); break; }
       case 'sube': case 'baja': { const i = Number(d.i), k = a === 'sube' ? i - 1 : i + 1, L = cfg.jugadores; if (k < 0 || k >= L.length) break; [L[i], L[k]] = [L[k], L[i]]; guardar(); pintar(); break; }

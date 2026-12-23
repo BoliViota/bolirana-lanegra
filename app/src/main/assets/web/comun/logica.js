@@ -18,7 +18,17 @@
     this.historial = [];
   }
 
-  Motor.prototype.aj = function () { return this.cfg.ajustes; };
+  /**
+   * Las reglas son las que había al empezar: si alguien mueve la meta o las opciones en el celular con la partida en curso,
+   * valen desde la siguiente. Solo el pasador automático se puede cambiar jugando.
+   */
+  Motor.prototype.aj = function () {
+    if (!this.reglas) return this.cfg.ajustes;
+    this.reglas.cambioAutomatico = this.cfg.ajustes.cambioAutomatico;
+    return this.reglas;
+  };
+  /** En la liga solo se gana completando la meta: la moñona y la lotería suman su bono, pero no dan el puesto */
+  Motor.prototype.ganaDirecto = function (k) { return this.aj()[k] === 'gana' && !(this.st && this.st.tipo === 'liga'); };
   Motor.prototype.meta = function () { return Math.max(1, Number(this.aj().puntosMeta) || 1500); };
   Motor.prototype.bolasTurno = function () { return Math.max(1, Number(this.aj().bolasPorTurno) || 6); };
   Motor.prototype.actual = function () { return this.st ? this.st.comps[this.st.actual] : null; };
@@ -27,6 +37,8 @@
 
   /** comps: [{id, nombre, miembros:[{id,nombre,av}], invitado}] ya en orden de salida */
   Motor.prototype.nueva = function (comps) {
+    this.reglas = JSON.parse(JSON.stringify(this.cfg.ajustes));
+    this.puestosLiga = ((this.cfg.liga && this.cfg.liga.puntos) || [1, 1, 1, 1, 1]).length;
     var aj = this.aj();
     this.historial = [];
     this.st = {
@@ -149,17 +161,21 @@
       else if (m === '2ranas1bot') hay = t.ranas >= 2 && t.botellas >= 1;
     }
     if (hay) {
-      this.emitir('monona', { comp: c });
-      if (aj.efectoMonona === 'gana') return this.gana(c, 'monona');
+      var mg = this.ganaDirecto('efectoMonona');
+      this.emitir('monona', { comp: c, gana: mg });
+      if (mg) return this.gana(c, 'monona');
       c.puntos += Number(aj.bonusMonona) || 0;
       if (c.puntos >= this.meta()) return this.gana(c, 'meta');
     }
     if (st.tipo === 'loteria' && st.loteria && t.puntos === st.loteria.numero && t.puntos > 0) {
-      this.emitir('loteriaGanada', { comp: c, numero: st.loteria.numero });
-      if (aj.premioLoteria === 'gana') return this.gana(c, 'loteria');
+      var lg = this.ganaDirecto('premioLoteria');
+      this.emitir('loteriaGanada', { comp: c, numero: st.loteria.numero, gana: lg });
+      if (lg) return this.gana(c, 'loteria');
       c.puntos += Number(aj.bonusLoteria) || 0;
       if (c.puntos >= this.meta()) return this.gana(c, 'meta');
     }
+    // Completó la meta sin lanzar (le sumaron puntos desde el celular): también llegó
+    if (c.puntos >= this.meta()) return this.gana(c, 'meta');
     // Blanqueo: lanzó y no sumó nada (pasar el turno sin lanzar ninguna bola no cuenta como blanqueo)
     if (t.puntos === 0 && !t.sePaso && t.bolas > 0) {
       c.blanqueos++;
@@ -182,7 +198,7 @@
     if (!vivos.length) return this.terminar();
     var c0 = this.actual(); if (c0) c0.mi = (c0.mi + 1) % c0.miembros.length;
     var n = st.comps.length, i = st.actual;
-    for (var k = 0; k < n; k++) {
+    for (var k = 0; k <= 2 * n; k++) {
       i = (i + 1) % n;
       if (i === 0) {
         // Terminó la ronda: si alguien esperaba para ganar, ahora sí gana
@@ -190,7 +206,12 @@
         if (cierre) return cierre;
         st.ronda++;
       }
-      if (st.comps[i].puesto == null && !st.comps[i].esperaGanar) break;
+      var x = st.comps[i];
+      if (x.puesto != null || x.esperaGanar) continue;
+      if (x.puntos < this.meta()) break;
+      // Ya tiene la meta completa (puntos ajustados desde el celular): no vuelve a lanzar, toma su puesto
+      if (!this.igualaRonda()) { st.actual = i; return { ganador: this.ganar(x, 'meta') }; }
+      x.esperaGanar = 'meta';
     }
     st.actual = i;
     var c = this.actual();
@@ -274,7 +295,7 @@
     if (st.tipo === 'liga') {
       var deLiga = st.comps.filter(function (x) { return !x.invitado; });
       var ganados = deLiga.filter(function (x) { return x.puesto != null; }).length;
-      var objetivo = Math.min((this.cfg.liga.puntos || [1, 1, 1, 1, 1]).length, deLiga.length);
+      var objetivo = Math.min(this.puestosLiga || 5, deLiga.length);
       var vivosLiga = vivos.filter(function (x) { return !x.invitado; }).length;
       // Con un solo jugador de la liga sin puesto ya se sabe en cuál queda: no tiene que seguir lanzando solo
       return ganados >= objetivo || vivosLiga === 0 || (vivosLiga === 1 && deLiga.length > 1);
@@ -305,7 +326,13 @@
   Motor.prototype.ajustar = function (id, delta) {
     if (!this.st) return;
     this.guardar();
-    this.st.comps.forEach(function (c) { if (c.id === id) c.puntos = Math.max(0, c.puntos + (Number(delta) || 0)); });
+    var meta = this.meta();
+    this.st.comps.forEach(function (c) {
+      if (c.id !== id) return;
+      c.puntos = Math.max(0, c.puntos + (Number(delta) || 0));
+      // Se le corrigió el puntaje y ya no alcanza la meta: sigue jugando
+      if (c.esperaGanar === 'meta' && c.puntos < meta) delete c.esperaGanar;
+    });
   };
 
   Motor.prototype.agregar = function (comp) {

@@ -64,6 +64,7 @@
     if (p !== 'inicio') terminarVideo(true);   // la bienvenida nunca tapa otra pantalla (configuración, sorteo…)
     if (p !== 'partida' && p !== 'desafio') { terminarConstruccion(); turnoN++; var ctu = $('c-turno'); if (ctu) ctu.className = ''; }
     if (p !== 'inicio') { Sonido.cortarEntrada(); entraHasta = 0; }
+    else if (pant !== 'inicio' && (pant === 'partida' || pant === 'desafio' || pant === 'torneo')) Sonido.detenerTodo();   // al salir no se queda sonando la celebración
     pant = p; document.body.classList.toggle('en-inicio', p === 'inicio'); sel = 0; capa = null; $('capa').classList.add('oculto');
     detenerAtraccion();
     if (p !== 'foto') apagarCamara();
@@ -788,7 +789,7 @@
   var firma = '', puestosAntes = '';
   function rPartida() {
     if (!motor || !motor.st) { ir('inicio'); return; }
-    var st = motor.st, aj = cfg.ajustes, n = st.comps.length, dos = n <= 2, act = motor.actual();
+    var st = motor.st, aj = motor.aj(), n = st.comps.length, dos = n <= 2, act = motor.actual();
     var ch = [[nombreTipo(st.tipo), T.meta + ' ' + fmt(motor.meta())], [T.ronda, st.ronda]];
     if (st.loteria) ch.push([T.loteriaNum, st.loteria.numero]);
     ch.push(['Pasador', aj.cambioAutomatico ? 'Auto' : 'Manual']);
@@ -812,7 +813,7 @@
     var M = motor.meta();
     Array.prototype.forEach.call(cont.querySelectorAll('.tj'), function (el) {
       var c = st.comps.filter(function (x) { return x.id === el.getAttribute('data-id'); })[0]; if (!c) return;
-      var es = c === act && st.fase === 'jugando';
+      var es = c === act && st.fase === 'jugando' && !st.esperaContinuar && c.puesto == null;
       el.className = 'tj card' + (es ? ' on' : '') + (dos && !es && c.puesto == null && st.fase === 'jugando' ? ' inactivo' : '') + (c.puesto != null ? ' gano' : '');
       el.querySelector('.badge').style.display = es ? '' : 'none';
       el.querySelector('.nom').textContent = c.nombre;
@@ -843,7 +844,7 @@
     Array.prototype.forEach.call(cont.querySelectorAll('.fj'), function (el) {
       var c = st.comps.filter(function (x) { return x.id === el.getAttribute('data-id'); })[0]; if (!c) return;
       // Quien ya ganó su puesto lleva aro dorado y medalla; quien llegó a la meta y espera que cierre la ronda, estrella
-      el.className = 'fj row' + (c === act && st.fase === 'jugando' ? ' on' : '') + (c.puesto != null ? ' gano' : c.esperaGanar ? ' enmeta' : '');
+      el.className = 'fj row' + (c === act && st.fase === 'jugando' && !st.esperaContinuar && c.puesto == null ? ' on' : '') + (c.puesto != null ? ' gano' : c.esperaGanar ? ' enmeta' : '');
       el.querySelector('.pos').textContent = orden.indexOf(c) + 1;
       el.querySelector('.nm').textContent = c.nombre + (c.invitado ? ' · ' + T.invitado : '');
       var pzf = el.querySelector('.pzf');
@@ -958,7 +959,7 @@
       darTurno(d.comp, d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
     } else if (tipo === 'igualar') {
       // Llegó a la meta pero faltan jugadores en la ronda: se le celebra y los demás igualan
-      setTimeout(function () { mostrarLlegoMeta(d); }, 700);
+      setTimeout(function () { if (motor && motor.st.comps.some(function (x) { return x.id === d.comp.id && (x.esperaGanar || x.puesto != null); })) mostrarLlegoMeta(d); }, 700);
     } else if (tipo === 'perdida') {
       turnoN++; terminarConstruccion();
       var ct2 = $('c-turno'); if (ct2) ct2.className = '';
@@ -969,7 +970,7 @@
       etiqueta(T.blanqueo, '×' + d.n, d.comp.nombre); Sonido.evento('blanqueo', { nombre: d.comp.nombre });
     } else if (tipo === 'descuento') {
       etiqueta(T.descuento, '−' + fmt(d.valor), d.comp.nombre);
-    } else if (tipo === 'monona' && aj.efectoMonona !== 'gana') {
+    } else if (tipo === 'monona' && !d.gana) {
       // La moñona da bono: cartel EXTRA BONUS con lo que suma
       etiqueta('¡Extra bonus!', '+' + fmt(Number(aj.bonusMonona) || 0), d.comp.nombre, { estilo: 'a', bonus: true }); confeti(4000); Sonido.monona(d.comp);
     } else if (tipo === 'monona') {
@@ -978,7 +979,7 @@
       etiqueta(d.tipo === 'ranitas' ? T.ruletaRanitas : d.tipo === 'fondo' ? T.ruletaFondo : T.ruletaBonus, '+' + fmt(d.valor), d.comp.nombre);
     } else if (tipo === 'loteria') {
       setTimeout(function () { etiqueta(T.loteriaNum, String(d.numero), ''); }, 600);
-    } else if (tipo === 'loteriaGanada' && aj.premioLoteria !== 'gana') {
+    } else if (tipo === 'loteriaGanada' && !d.gana) {
       etiqueta('¡Extra bonus!', '+' + fmt(Number(aj.bonusLoteria) || 0), d.comp.nombre, { estilo: 'a', bonus: true }); confeti(3000); Sonido.evento('loteria', { nombre: d.comp.nombre }, true);
     } else if (tipo === 'loteriaGanada') {
       etiqueta(T.ganaLoteria, String(d.numero), d.comp.nombre); confeti(3000); Sonido.evento('loteria', { nombre: d.comp.nombre }, true);
@@ -986,7 +987,7 @@
       setTimeout(function () { mostrarRuleta(d); }, 900);
     } else if (tipo === 'ganador') {
       quitarCartel();
-      if (!d.fin) setTimeout(function () { mostrarGanador(d.comp, false); }, 700);
+      if (!d.fin) setTimeout(function () { if (motor && motor.st.esperaContinuar) mostrarGanador(d.comp, false); }, 700);
       // Llegaron varios en la misma ronda: los demás quedan en los puestos siguientes
       if (d.otros && d.otros.length) setTimeout(function () { aviso('También llegaron: ' + d.otros.map(function (x) { return x.nombre + ' ' + x.puesto + '°'; }).join(' · '), 5000); }, 1400);
     } else if (tipo === 'fin') {
@@ -1148,6 +1149,7 @@
     // Si otra ventana tapó la ruleta mientras giraba (menú, comando del celular), el premio igual se aplica
     var miCapa = capa, mia = function () { return capa === miCapa; };
     var vigila = setInterval(function () { if (!mia()) Sonido.ruletaPara(); }, 150); setTimeout(function () { clearInterval(vigila); }, 4500);
+    setTimeout(function () { if (mia()) Sonido.callarAntes(); }, 800);   // lo que quedaba de la bola no tapa la ruleta
     var poner = function (id, prop, val) { var e = mia() ? $(id) : null; if (e) e[prop] = val; };
     setTimeout(function () {
       if (!sigue()) return;   // la partida se cerró mientras giraba
@@ -1198,8 +1200,19 @@
   }
   function cerrarLlegoMeta() {
     if (!(capa && capa.tipo === 'meta')) return false;
-    cerrarCapa(); rPartida(); soltarEspera();
+    cerrarCapa(); rPartida();
+    // La celebración tapó el anuncio: ahora sí se anuncia a quien le toca (y se calla la celebración)
+    var c = motor && motor.st.fase === 'jugando' && !motor.st.esperaContinuar && !motor.st.pendiente && !motor.st.turno.bolas && !bolasEnEspera.length ? motor.actual() : null;
+    if (c) darTurno(c, motor.lanzador(), numJugador(c));
+    soltarEspera();
     return true;
+  }
+  /** "Siguiente" con alguien que acaba de ganar en pantalla: pasa al que sigue (nunca se queda en quien ya ganó) */
+  function siguienteTrasGanador() {
+    if (!motor || !motor.st.esperaContinuar) return false;
+    if (capa && capa.tipo === 'ganador') return seguirTrasGanador();
+    if (capa) return false;
+    resultado(motor.continuar()); rPartida(); soltarEspera(); return true;
   }
   /** Ganó uno pero la partida sigue (se juegan todos los puestos): vuelve a la partida */
   function seguirTrasGanador() {
@@ -1433,15 +1446,15 @@
   function rLiga() {
     var L = B.tablaLiga(cfg.liga), P = cfg.liga.puntos || [], rs = cfg.liga.rondas || [], ult = rs[rs.length - 1];
     chips([[T.modo, T.liga], [T.rondas, rs.length]]);
-    var n = Math.max(1, L.length), alto = Math.min(92, Math.floor(744 / Math.min(n, 12)) - 10), chica = alto < 78;
+    var n = Math.max(1, L.length), alto = Math.min(92, Math.floor(716 / Math.min(n, 12)) - 10), chica = alto < 78;
     $('pant').innerHTML = '<div class="cuerpo" style="bottom:48px;display:grid;grid-template-columns:1180px 1fr;grid-gap:48px">' +
-      '<div class="fc"><div class="f jb" style="align-items:flex-end;margin-bottom:8px"><h1 class="h1" style="font-size:58px">' + esc(cfg.liga.nombre || T.ligaT) + '</h1><span class="mu" style="font-size:22px">' + rs.length + ' ' + esc(T.rondas.toLowerCase()) + '</span></div>' +
+      '<div class="fc"><div class="f jb" style="align-items:flex-end;margin-bottom:8px"><h1 class="h1 lg-nom" style="font-size:58px">' + esc(cfg.liga.nombre || T.ligaT) + '</h1><span class="lg-ron"><b>' + rs.length + '</b>' + esc(rs.length === 1 ? T.ronda : T.rondas) + '</span></div>' +
       '<div class="f mu" style="padding:0 28px;font-size:16px;letter-spacing:.12em;text-transform:uppercase"><span style="width:90px">' + esc(T.lugar) + '</span><span class="fl">' + esc(T.jugadores) + '</span><span style="width:140px;text-align:center">' + esc(T.rondas) + '</span><span style="width:140px;text-align:center">' + esc(T.primeros) + '</span><span style="width:200px;text-align:right">Puntos</span></div>' +
       L.slice(0, 12).map(function (x, i) {
         var j = cfg.jugadores.filter(function (y) { return y.nombre === x.nombre; })[0] || { id: x.nombre, av: (i % 19) + 1 };
         return '<div class="row' + (i === 0 ? ' on' : '') + ' f ac" style="height:' + alto + 'px;padding:0 28px;margin-top:10px"><span class="disp acc" style="width:90px;font-size:' + (chica ? 30 : 40) + 'px">' + x.lugar + '°</span>' +
           '<span class="fl f ac"><span class="av" style="width:' + (alto - (chica ? 14 : 28)) + 'px;height:' + (alto - (chica ? 14 : 28)) + 'px;margin-right:18px">' + foto(j) + '</span><b style="font-size:' + (chica ? 26 : 32) + 'px">' + esc(x.nombre) + '</b>' + (x.empate ? '<span class="mu" style="font-size:16px;margin-left:12px">Empate</span>' : '') + '</span>' +
-          '<span style="width:140px;text-align:center;font-size:28px">' + x.rondas + '</span><span style="width:140px;text-align:center;font-size:28px">' + x.pos[0] + '</span><span class="num" style="width:200px;text-align:right;font-size:' + (chica ? 38 : 52) + 'px">' + fmt(x.puntos) + '</span></div>';
+          '<b style="width:140px;text-align:center;font-size:' + (chica ? 32 : 40) + 'px">' + x.rondas + '</b><b style="width:140px;text-align:center;font-size:' + (chica ? 32 : 40) + 'px">' + x.pos[0] + '</b><span class="num" style="width:200px;text-align:right;font-size:' + (chica ? 38 : 52) + 'px">' + fmt(x.puntos) + '</span></div>';
       }).join('') + '</div>' +
       '<div class="fc">' + (function () { var pz = B.pozoLiga(cfg.liga); return pz.total ? '<div class="card on fc" style="padding:20px 30px;margin-bottom:18px"><span class="lb">Pozo de la liga</span><span class="num" style="font-size:64px;line-height:1.05">' + B.pesos(pz.total) + '</span><span class="mu" style="font-size:19px">' + (function () { var rv = pz.rondas.filter(function (r) { return r.valor; }); return (rv.length > 3 ? rv.length + ' rondas · ' : '') + rv.slice(-3).map(function (r) { return 'R' + r.n + ': ' + r.pagaron + ' × ' + B.pesos(r.aporte); }).join(' · '); })() + '</span></div>' : ''; })() +
       '<div class="card fc" style="padding:20px 30px"><span class="lb">Puntos por puesto</span>' + P.map(function (p, i) {
@@ -1704,7 +1717,7 @@
   }
   /** ACEPTAR hace lo que corresponde en cada pantalla; CAMBIAR mueve o alterna */
   function pasarTurnoBoton() {
-    if (!motor || motor.st.pendiente || motor.st.esperaContinuar) return;
+    if (!motor || motor.st.pendiente || motor.st.esperaContinuar) { siguienteTrasGanador(); return; }
     clearTimeout(turnoT);
     var r = motor.finTurno(); if (!r) return;
     Sonido.efecto('menu');
@@ -2128,7 +2141,7 @@
       case 'config': cargarConfig(); break;
       case 'iniciar': cerrarCapa(); cargarConfig().then(function () { empezar(true, { orden: c.orden, sinFoto: c.sinFoto }); }); break;
       case 'campeonLiga': cargarConfig().then(function () { mostrarCampeon(c.id); }); break;
-      case 'finTurno': if (pant === 'desafio' && des && !capa) { if (!desAceptar()) desTerminarJugador(); } else if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
+      case 'finTurno': if (pant === 'desafio' && des && !capa) { if (!desAceptar()) desTerminarJugador(); } else if (siguienteTrasGanador() || cerrarLlegoMeta()) { } else if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
       case 'torneoJugar': if (pant === 'torneo' || (pant === 'inicio' && torneo && !torneo.campeon)) jugarPartidoTorneo(); break;
       case 'torneoVer': if (torneo && (!motor || motor.st.fase !== 'jugando')) { cerrarCapa(); motor = null; ir('torneo'); } break;
       case 'torneoTerminar': borrarTorneo(); if (!motor || motor.st.fase !== 'jugando') { cerrarCapa(); motor = null; ir('inicio'); } else publicar(); break;
@@ -2212,9 +2225,9 @@
       var st = motor && motor.st;
       api.post('/api/estado', {
         pantalla: pant, capa: capa ? capa.tipo : null, fase: st ? st.fase : 'espera', tipo: st ? st.tipo : cfg.ajustes.tipoJuego,
-        actual: st ? st.actual : 0, ronda: st ? st.ronda : 0, meta: motor ? motor.meta() : cfg.ajustes.puntosMeta, bolasPorTurno: cfg.ajustes.bolasPorTurno,
+        actual: st ? st.actual : 0, ronda: st ? st.ronda : 0, meta: motor ? motor.meta() : cfg.ajustes.puntosMeta, bolasPorTurno: motor ? motor.bolasTurno() : cfg.ajustes.bolasPorTurno,
         turno: st ? st.turno : null, ultimo: st ? st.ultimo : null, loteria: st ? st.loteria : null, puedeDeshacer: motor ? motor.historial.length > 0 : false,
-        lanzador: motor && st && st.fase === 'jugando' ? motor.lanzador() : null,
+        lanzador: motor && st && st.fase === 'jugando' && !st.esperaContinuar ? motor.lanzador() : null,
         comps: st ? st.comps.map(function (c) { return { id: c.id, nombre: c.nombre, puntos: c.puntos, puesto: c.puesto, invitado: c.invitado, blanqueos: c.blanqueos }; }) : [],
         actualizacion: actu,
         torneo: resumenTorneo(),

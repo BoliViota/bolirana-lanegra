@@ -779,3 +779,7 @@ body.tema-taberna #cab::after { left: -400px; right: -400px; width: auto; }
 .rg-lista.dos .rg-f { margin-bottom: 0; padding: 0 18px; } .rg-lista.dos .rg-f > .av { margin-right: 14px; } .rg-lista.dos .rg-f > .num { margin-left: 10px; }
 .rg-f.gris { opacity: .72; }
 .rg-n small .pz { display: inline-block; font-size: inherit; padding: 3px 12px; margin-top: 4px; }
+/* Tabla de la liga: cuántas rondas van, bien visible */
+.lg-nom { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 28px; }
+.lg-ron { flex: none; display: flex; align-items: center; height: 84px; padding: 0 32px 0 26px; border-radius: 20px; background: var(--nu); color: #2a1200; font-family: Bungee, 'Chakra Petch', sans-serif; font-size: 34px; text-transform: uppercase; }
+.lg-ron b { font-size: 70px; line-height: 1; margin-right: 18px; font-weight: 400; }
