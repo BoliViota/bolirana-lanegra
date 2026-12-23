@@ -62,9 +62,42 @@
     s.start(); return { s: s, g: g };
   }
   setTimeout(cargarFx, 0);
+  // El sonido del video de bienvenida va aparte, por la salida de las voces: con el propio, el video le quitaba el sonido a Spotify
+  var intro = null, introFalla = false, introSuena = null;
+  setTimeout(function () {
+    if (!MEZCLADO) return;
+    var mal = function () { introFalla = true; };
+    fetch('../video/intro.m4a').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); })
+      .then(function (b) { var c = audioCtx(true); if (!c) { mal(); return; } c.decodeAudioData(b, function (a) { intro = a; }, mal); }).catch(mal);
+  }, 0);
 
   function txt(slot, vars) { return B.textoVoz(slot, vars, cfg.ajustes.idioma); }
   function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // ------------------------------------------------------------ música de otra app (Spotify) sonando detrás
+  // Mientras habla la bolirana se le pide a Android que baje la otra música (no que la pause); al terminar vuelve a subir.
+  var bajada = false, bajadaHasta = 0, bajadaT = null;
+  function bajarOtra(ms) {
+    if (!android || !android.bajarMusica) return;
+    bajadaHasta = Math.max(bajadaHasta, Date.now() + (ms || 900));
+    if (!bajada) { bajada = true; document.body.classList.add('voz-suena'); try { android.bajarMusica(true); } catch (e) { } }
+    if (!bajadaT) bajadaT = setInterval(function () {
+      // Un respiro al final: entre una voz y la siguiente la música no sube y baja a cada rato
+      if (clipsActivos.length || musicas.length || pendientesVozHay()) { bajadaHasta = Math.max(bajadaHasta, Date.now() + 900); return; }
+      if (Date.now() < bajadaHasta) return;
+      clearInterval(bajadaT); bajadaT = null; bajada = false; bajadaHasta = 0; document.body.classList.remove('voz-suena'); try { android.bajarMusica(false); } catch (e) { }
+    }, 200);
+  }
+  /** Salida de las voces: empareja el volumen (sube lo suave sin que lo fuerte se distorsione) para que se entiendan sobre la música */
+  var busVoz = null;
+  function salidaVoz(c) {
+    if (busVoz) return busVoz;
+    try {
+      var k = c.createDynamicsCompressor(), g = c.createGain(); k.threshold.value = -30; k.knee.value = 8; k.ratio.value = 12; k.attack.value = 0.002; k.release.value = 0.15; g.gain.value = 2.4;
+      k.connect(g); g.connect(c.destination); busVoz = k;
+    } catch (e) { busVoz = c.destination; }
+    return busVoz;
+  }
 
   // ------------------------------------------------------------ voz sintetizada (TTS)
   var vozId = 0;
@@ -72,6 +105,7 @@
   function tts(texto, tono, velocidad, volumen) {
     return new Promise(function (resolver) {
       if (!texto) { resolver(); return; }
+      bajarOtra();
       var id = 'v' + (++vozId);
       var listo = false;
       function fin() { if (!listo) { listo = true; delete pendientesVoz[id]; resolver(); } }
@@ -201,12 +235,12 @@
         if (!s) { clearTimeout(tope); clipsActivos = clipsActivos.filter(function (x) { return x !== h; }); resolver(); return; }
         try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.012); s.stop(ctx.currentTime + 0.07); } catch (e) { }   // baja en un suspiro: sin chasquido
       }
-      clipsActivos.push(h);
+      clipsActivos.push(h); if (maxMs !== 3000) bajarOtra();   // los toques de botón no bajan la música
       tope = setTimeout(function () { callar(); fin(); }, maxMs || 20000);
       decodificar(url).then(function (b) {
         if (listo) return;
         var c = audioCtx(); if (!c) throw 0;
-        s = c.createBufferSource(); g = c.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(c.destination);
+        s = c.createBufferSource(); g = c.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(salidaVoz(c));
         s.onended = fin; s.start();
       }).catch(function () { if (!listo) clipNormal(url, vol, maxMs).then(fin); });
     });
@@ -427,6 +461,7 @@
 
   /** Música de celebración: la del paquete si la trae; si no, la generada. */
   function musica(slot, tipo, origen, paqId) {
+    bajarOtra();
     var f = origen || fuente();
     var u = f === 'paquete' ? B.urlPaquete(paquetes[paqId || cfg.ajustes.paqueteSonidos], slot) : null;
     return u ? musicaArchivo(u, volMus()) : musicaSintetica(tipo, volMus());
@@ -460,7 +495,7 @@
   /** Calla todo lo que suena o espera turno (una bola nueva no espera a que termine el sonido anterior) */
   var turnoSerie = 0, turnoEspera = false;   // el último turno pedido, y si aún no ha empezado a sonar
   function cortar() {
-    generacion++; turnoEspera = false; sonandoInicio = false;
+    generacion++; turnoEspera = false; sonandoInicio = false; celebracion = false;
     cola.length = 0;
     clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
     if (pendientesVozHay()) callarTts();
@@ -528,12 +563,13 @@
     });
   }
   /** Lo importante (moñona, se pasó, blanqueo, lotería) suena en el momento: corta lo que venía sonando */
-  var ahoraT = 0, sonandoInicio = false;
+  var ahoraT = 0, sonandoInicio = false, celebracion = false;
   function ahora(tarea) { cortar(); ahoraT = Date.now(); var g = generacion; encolar(function (n) { if (g === generacion) return tarea(n); }); }
 
   /** "Wah wah": tres notas que bajan (se oye al instante, sin archivos) */
   function trompetaTriste() {
     var c = audioCtx(); if (!c) return Promise.resolve();
+    bajarOtra(1800);
     var t = c.currentTime + 0.02, vol = Math.max(0.05, volVoz()) * 0.35;
     [[392, 0.22], [370, 0.22], [349, 0.55]].forEach(function (n, i) {
       var o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
@@ -601,8 +637,8 @@
     /** empieza(ms): se llama en el momento en que arranca la voz, para que el anuncio en pantalla salga con ella */
     turno: function (jugador, n, empieza) {
       // El audio va con la acción: al cambiar de jugador se calla lo que venga sonando. Solo se deja terminar lo que nació en
-      // esta misma jugada (blanqueo, moñona) y el audio de inicio; y si es largo, a los 2,8 s también se corta.
-      var junto = !turnoEspera && (corriendo || cola.length > 0) && (sonandoInicio || Date.now() - ahoraT < 250), largo = junto && !sonandoInicio;
+      // esta misma jugada: la moñona y la lotería completas (son celebración) y el blanqueo hasta 2,8 s.
+      var junto = !turnoEspera && (corriendo || cola.length > 0) && (sonandoInicio || Date.now() - ahoraT < 250), largo = junto && !sonandoInicio && !celebracion;
       if (!junto) cortar();
       if (!cfg.ajustes.decirTurno) { if (empieza) encolar(function () { empieza(0); }); return; }
       turnoEspera = true;
@@ -629,13 +665,13 @@
      * La ruleta girando: un golpe por cada división que pasa bajo la flecha, con la misma curva de frenado de la imagen.
      * Todos se programan de una en la salida de audio: aunque la pantalla se ocupe, no se atrasan ni se cortan.
      */
-    ruletaGira: function (giro, seg, dur, curva) {
-      Sonido.ruletaPara();
+    ruletaGira: function (giro, seg, dur, curva, ini) {
+      Sonido.ruletaPara(); bajarOtra(dur * 1000 + 900);
       var c = audioCtx(); if (!c || !fx.tic || (c.state !== 'running' && !dormida) || !(volMus() > 0)) return;
       var sale = c.createGain(); sale.gain.value = 1; sale.connect(c.destination); giraSuena = sale;
       var t0 = c.currentTime + 0.03 - Math.min(0.12, c.outputLatency || c.baseLatency || 0), antes = -1, vol = 0.3 + 0.6 * volMus();
-      // La división está a media casilla del número: se cruza en seg/2, seg*3/2…
-      for (var a = seg / 2; a < giro; a += seg) {
+      // La división está a media casilla del número: se cruza en seg/2, seg*3/2… (contando desde donde arrancó)
+      for (var a = ((seg / 2 - (ini || 0)) % seg + seg) % seg; a < giro; a += seg) {
         var t = tiempoCurva(a / giro, curva) * dur; if (t - antes < 0.05) continue;   // muy rápido no se distinguen: suena parejo
         var hueco = antes < 0 ? 0.05 : t - antes; antes = t;
         var b = c.createBufferSource(), g = c.createGain(); b.buffer = fx.tic;
@@ -678,6 +714,25 @@
       sonandoInicio = true; encolar(function () { sonandoInicio = false; });
       return util;
     },
+    /** ¿Ya se sabe si el sonido del video está listo? */
+    introLista: function () { return !MEZCLADO || !!intro || introFalla; },
+    /** true si el video va en silencio y su sonido lo pone la salida mezclada */
+    introAparte: function () { return !!intro; },
+    /** Mantiene el sonido pegado a la imagen: arranca, se detiene y se corrige con ella */
+    introSigue: function (v, vol) {
+      var c = audioCtx(); if (!c || !intro) return;
+      var x = introSuena, va = v.currentTime + 0.03;
+      if (x && (v.paused || v.ended)) { Sonido.introPara(); return; }
+      if (v.paused || v.ended || va < 0.04 || va >= intro.duration || c.state !== 'running') return;
+      if (x && Math.abs(c.currentTime - x.t0 - va) < 0.22) return;
+      Sonido.introPara(); bajarOtra((intro.duration - va) * 1000);
+      var s = c.createBufferSource(), g = c.createGain(); s.buffer = intro; g.gain.value = vol; s.connect(g); g.connect(c.destination);
+      s.start(0, va); introSuena = { s: s, g: g, t0: c.currentTime - va };
+    },
+    introPara: function (suave) {
+      var x = introSuena; introSuena = null; if (!x) return; bajadaHasta = Date.now() + 900;
+      try { x.g.gain.setTargetAtTime(0, ctx.currentTime, suave ? 0.12 : 0.02); x.s.stop(ctx.currentTime + (suave ? 0.7 : 0.12)); } catch (e) { }
+    },
     /** Calla las voces y la música que venían, sin tocar la ruleta */
     callarAntes: cortar,
     /** Corta lo que suena ahora y sigue con lo que viene en la cola */
@@ -688,6 +743,7 @@
 
     monona: function (jugador) {
       ahora(function () { return celebrar('cel_monona', { nombre: jugador.nombre }, 'mus_cel', 'cel', 2500); });
+      celebracion = true;
     },
 
     /**
@@ -750,6 +806,7 @@
         if (musicaExtra) return celebrar(slot, vars, 'mus_cel', 'cel', 2200);
         return voz(slot, vars, slot === 'blanqueo' ? 'cel' : 'base');
       });
+      celebracion = !!musicaExtra;
     },
     /**
      * Bola perdida (no le atinó a nada): la grabación o voz asignada a "Bola perdida";

@@ -47,10 +47,27 @@
   function claseFoto(j) { return 'foto entera' + (horizontales[B.fotoJugador(cfg, j).url] ? ' llena' : ''); }
   var avisoT = null;
   function aviso(t, ms) {
-    var a = $('aviso'); a.textContent = t; a.classList.remove('oculto');
-    clearTimeout(avisoT); avisoT = setTimeout(function () { a.classList.add('oculto'); }, ms || 2600);
+    var a = $('aviso'); a.textContent = t; a.classList.remove('oculto'); document.body.classList.add('con-aviso');
+    // Se acomoda en el espacio libre entre el logo y los datos: nunca queda encima de ellos
+    var ma = document.querySelector('#cab .marca'), ch = $('cabChips'), i0 = ma ? ma.offsetLeft + ma.offsetWidth : 0, i1 = ch ? ch.offsetLeft : 0, cabe = i1 - i0 > 260;
+    a.style.left = cabe ? (i0 + i1) / 2 + 'px' : ''; a.style.maxWidth = cabe ? Math.min(600, i1 - i0 - 44) + 'px' : '';
+    clearTimeout(avisoT); avisoT = setTimeout(function () { a.classList.add('oculto'); document.body.classList.remove('con-aviso'); }, ms || 2600);
   }
-  function chips(lista) { $('cabChips').innerHTML = lista.map(function (c) { return '<span class="chip">' + esc(c[0]) + (c[1] != null ? '<b>' + esc(c[1]) + '</b>' : '') + '</span>'; }).join(''); }
+  // ------------------------------------------------------------ la canción que suena detrás (Spotify u otra app)
+  var cancion = null, NOTA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 18V5l12-2v13"/></svg>';
+  function ponerMusica(m) { cancion = m && m.titulo && m.suena ? m : null; pintarMusica(); }
+  function pintarMusica() {
+    var el = $('mus'); if (!el) return;
+    if (!cancion) { el.className = 'oculto'; el.innerHTML = ''; return; }
+    el.innerHTML = '<span class="mu-c">' + (/^data:image\//.test(cancion.cara || '') ? '<img src="' + esc(cancion.cara) + '" alt="">' : NOTA) + '</span><span class="mu-t"><b>' + esc(cancion.titulo) + '</b>' + (cancion.artista ? '<span>' + esc(cancion.artista) + '</span>' : '') + '</span><span class="mu-b"><i></i><i></i><i></i><i></i></span>';
+    cabeMusica();
+  }
+  /** Si los datos de la partida casi no dejan espacio, la canción no se muestra (nunca queda apretada) */
+  function cabeMusica() {
+    var el = $('mus'); if (!el || !cancion) return;
+    el.className = ''; if (el.offsetWidth && el.offsetWidth < 300) el.className = 'oculto';
+  }
+  function chips(lista) { $('cabChips').innerHTML = lista.map(function (c) { return '<span class="chip">' + esc(c[0]) + (c[1] != null ? '<b>' + esc(c[1]) + '</b>' : '') + '</span>'; }).join(''); if (cancion) cabeMusica(); }
   function pie(keys) {
     $('pie').innerHTML = (keys || []).map(function (k) { return '<span class="k"><span class="kc">' + k[0] + '</span><span class="mu">' + esc(k[1]) + '</span></span>'; }).join('') +
       (keys && keys.length ? '<span class="cel">' + ICO.cel + esc(T.tambienCel) + (info.ip ? ' · ' + esc(info.ip) : '') + '</span>' : '');
@@ -65,6 +82,7 @@
     if (p !== 'partida' && p !== 'desafio') { terminarConstruccion(); turnoN++; var ctu = $('c-turno'); if (ctu) ctu.className = ''; }
     if (p !== 'inicio') { Sonido.cortarEntrada(); entraHasta = 0; }
     else if (pant !== 'inicio' && (pant === 'partida' || pant === 'desafio' || pant === 'torneo')) Sonido.detenerTodo();   // al salir no se queda sonando la celebración
+    if (p === 'inicio' && torneo && torneo.jugando && !(motor && motor.st && motor.st.fase === 'jugando')) { torneo.jugando = null; guardarTorneo(); }   // salió del partido: queda por jugar
     pant = p; document.body.classList.toggle('en-inicio', p === 'inicio'); sel = 0; capa = null; $('capa').classList.add('oculto');
     detenerAtraccion();
     if (p !== 'foto') apagarCamara();
@@ -213,7 +231,7 @@
     }
     if (a === 'A' || a === 'ABAJO') { ir('liga'); return; }
     if (a === 'START') {
-      if (torneo && !torneo.campeon) { ir('torneo'); return; }
+      if (torneo && !torneo.campeon && cfg.ajustes.tipoJuego === 'torneo') { ir('torneo'); return; }
       ir('config');
     }
   }
@@ -233,6 +251,7 @@
       if (aj.desafio === 'reloj60') L.push({ k: 'desafioSeg', t: 'Tiempo por jugador', vals: [30, 45, 60, 90, 120], lb: function (v) { return v + ' segundos'; } });
       else L.push({ k: 'desafioTiros', t: 'Tiros por jugador', vals: [3, 5, 6, 7, 10], lb: function (v) { return v + ' tiros'; } });
       L.push({ k: 'nJugadores', t: T.nJugadores, vals: nj });
+      L.push({ k: 'sorteoSalida', t: T.sorteo, vals: BOOL, lb: siNo });
       L.push({ k: 'foto', t: T.foto, vals: BOOL, lb: siNo });
       return L;
     }
@@ -380,6 +399,8 @@
   function empezar(desdePanel, opc) {
     opc = opc || {};
     var aj = cfg.ajustes;
+    // Desde la máquina no se borra un torneo a medias: se sigue (ahí mismo se puede abandonar)
+    if (!desdePanel && !opc.comps && aj.tipoJuego === 'torneo' && torneo && !torneo.campeon) { ir('torneo'); return; }
     origenPanel = !!desdePanel;
     api.contador(0, true).then(function (c) { cfg.contador = c; }).catch(function () { });
     Sonido.detenerTodo();
@@ -398,11 +419,15 @@
   function despuesDeFotos() {
     apagarCamara();
     var aj = cfg.ajustes;
-    if (aj.tipoJuego === 'torneo') { iniciarTorneo(flujo.comps); return; }
-    if (aj.tipoJuego === 'desafio') { iniciarDesafio(flujo.comps); return; }
-    if (porEquipos()) { flujo.sorteo = 'equipos'; ir('sorteo'); }
+    var solos = aj.tipoJuego === 'torneo' || aj.tipoJuego === 'desafio';
+    if (!solos && porEquipos()) { flujo.sorteo = 'equipos'; ir('sorteo'); }
     else if (aj.sorteoSalida && flujo.comps.length > 1) { flujo.sorteo = 'salida'; ir('sorteo'); }
-    else arrancar(flujo.comps);
+    else empezarCon(flujo.comps);
+  }
+  /** Ya se sabe el orden (sorteado o el escogido): empieza lo que toque */
+  function empezarCon(comps) {
+    var t = cfg.ajustes.tipoJuego;
+    if (t === 'torneo') iniciarTorneo(comps); else if (t === 'desafio') iniciarDesafio(comps); else arrancar(comps);
   }
   // ============================================================ VIDEOS (bienvenida al abrir y transición al empezar partida)
   // Pantalla completa encima de todo. ACEPTAR o CAMBIAR lo saltan. Si el video no carga, se sigue sin esperar.
@@ -446,7 +471,8 @@
     };
     // Android puede pausarlo solo (otro sonido del sistema, un aviso al encender): sigue donde iba
     v.onpause = function () { if (VID.activo && !v.ended) setTimeout(function () { if (VID.activo && v.paused && !v.ended && !document.hidden) arrancar1(); }, 150); };
-    v.muted = false; v.volume = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8));
+    var volV = Math.max(0, Math.min(1, Number(cfg.ajustes.volMusica) || 0.8)), aparte = Sonido.introAparte();
+    v.muted = aparte; v.volume = volV; v.ontimeupdate = aparte ? function () { if (VID.activo) Sonido.introSigue(v, volV); } : null;
     var dir = VID.datos && VID.datos.archivo === archivo ? VID.datos.url : '../video/' + archivo;
     if (VID.abierto !== dir || v.error) v.src = dir;   // si ya se dejó abierto, no se vuelve a cargar
     VID.abierto = null;
@@ -477,7 +503,7 @@
   }
   function terminarVideo(sinSeguir) {
     if (!VID.activo) return false;
-    VID.activo = false; clearInterval(VID.t);
+    VID.activo = false; clearInterval(VID.t); Sonido.introPara(true);
     var cont = $('vidCapa'), fin = VID.fin; VID.fin = null;
     var seVeia = !!cont && cont.classList.contains('listo'), conFin = !!fin && !sinSeguir, n = VID.n = (VID.n || 0) + 1;
     var quitar = function (deUna) {
@@ -602,16 +628,16 @@
   }
   function construyendo() { return document.body.classList.contains('construye'); }
   function terminarConstruccion() { clearTimeout(construyeT); document.body.classList.remove('construye'); }
-  function arrancar(comps) {
-    conTransicion(function () { arrancarYa(comps); });
+  function arrancar(comps, reglas) {
+    conTransicion(function () { arrancarYa(comps, reglas); });
   }
   var partidaDesde = null;
-  function arrancarYa(comps) {
+  function arrancarYa(comps, reglas) {
     ultimosComps = comps; detenerAtraccion(); partidaDesde = new Date(); rondaHecha = null;
     motor = new Motor(cfg, alEvento);
     pant = 'partida'; capa = null; $('capa').classList.add('oculto'); firma = '';
     construirPartida(Sonido.inicio());
-    motor.nueva(comps);
+    motor.nueva(comps, reglas);
     render(); publicar();
   }
 
@@ -669,18 +695,18 @@
     if (!sorteo || sorteo.flujo !== flujo) iniciarSorteo();
     if (flujo.sorteo === 'equipos') return rSorteoEq();
     chips([[T.jugadores, flujo.comps.length], [T.modo, nombreTipo(cfg.ajustes.tipoJuego)]]);
-    var n = sorteo.res.length, listo = !!sorteo.fin;
+    var n = sorteo.res.length, listo = !!sorteo.fin, esTorneo = cfg.ajustes.tipoJuego === 'torneo';
     // A la izquierda: el jugador que acaba de sacar su balota y el puesto que le salió
     var prev = sorteo.paso > 0 ? sorteo.orden[sorteo.paso - 1] : null, act = !listo ? prev : null;
     var izq;
     if (!listo && act) {
       izq = '<div class="card on fc ac jc sr-act"><span class="av" style="width:220px;height:220px;border:6px solid var(--ac)">' + foto(act.miembros[0]) + '</span>' +
-        '<b class="sr-nom corta">' + esc(act.nombre) + '</b><span class="lb" style="font-size:20px">' + esc(T.salePuesto) + '</span>' +
+        '<b class="sr-nom corta">' + esc(act.nombre) + '</b><span class="lb" style="font-size:20px">' + esc(esTorneo ? 'Entra a las llaves en el puesto' : T.salePuesto) + '</span>' +
         '<span class="num sr-num" id="srNum">?</span></div>';
     } else {
-      izq = '<div class="card on fc ac jc sr-act"><span class="lb" style="font-size:24px">Orden listo</span><b class="sr-nom">Empieza ' + esc(sorteo.res[0].nombre) + '</b>' +
+      izq = '<div class="card on fc ac jc sr-act"><span class="lb" style="font-size:24px">' + (esTorneo ? 'Llaves listas' : 'Orden listo') + '</span><b class="sr-nom">' + (esTorneo ? 'Primero en las llaves: ' : 'Empieza ') + esc(sorteo.res[0].nombre) + '</b>' +
         '<span class="av" style="width:220px;height:220px;border:6px solid var(--ac);margin-top:10px">' + foto(sorteo.res[0].miembros[0]) + '</span>' +
-        '<span class="mu" style="font-size:24px;margin-top:18px" id="srCuenta">La partida empieza en unos segundos</span></div>';
+        '<span class="mu" style="font-size:24px;margin-top:18px" id="srCuenta">' + (esTorneo ? 'El torneo' : 'La partida') + ' empieza en unos segundos</span></div>';
     }
     // A la derecha: los puestos, que se van llenando
     var dosCol = n > 8, porCol = dosCol ? Math.ceil(n / 2) : n;
@@ -698,8 +724,8 @@
       ? '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:12px 24px;grid-auto-flow:column;grid-template-rows:repeat(' + porCol + ',auto)">' + filas.join('') + '</div>'
       : '<div class="fc" style="gap:12px">' + filas.join('') + '</div>';
     $('pant').innerHTML = '<div class="cuerpo" style="display:grid;grid-template-columns:600px minmax(0,1fr);grid-gap:56px">' +
-      '<div class="fc"><h1 class="h1" style="font-size:60px;margin-bottom:24px">' + esc(T.sorteoSalida) + '</h1>' + izq + '</div>' +
-      '<div class="fc"><div class="f jb mu" style="padding:0 22px 14px;font-size:16px;letter-spacing:.12em;text-transform:uppercase"><span>Orden de salida</span><span>' + Object.keys(sorteo.vistos).length + ' de ' + n + '</span></div>' + der + '</div></div>';
+      '<div class="fc"><h1 class="h1" style="font-size:60px;margin-bottom:24px">' + esc(esTorneo ? 'Sorteo de llaves' : T.sorteoSalida) + '</h1>' + izq + '</div>' +
+      '<div class="fc"><div class="f jb mu" style="padding:0 22px 14px;font-size:16px;letter-spacing:.12em;text-transform:uppercase"><span>' + (esTorneo ? 'Puesto en las llaves' : 'Orden de salida') + '</span><span>' + Object.keys(sorteo.vistos).length + ' de ' + n + '</span></div>' + der + '</div></div>';
     pie(listo ? [['ACEPTAR', T.empezar]] : [['ACEPTAR', 'Ver todo el sorteo']]);
     if (!listo && act) girarNumero(n, sorteo.res.indexOf(act) + 1);
   }
@@ -749,7 +775,7 @@
     clearTimeout(sorteo.t);
     var comps = flujo.sorteo === 'equipos' ? sorteo.eqs.filter(function (q) { return q.miembros.length; }) : sorteo.res;
     if (flujo.sorteo === 'equipos' && cfg.ajustes.sorteoSalida) mezclar(comps);
-    sorteo = null; arrancar(comps);
+    sorteo = null; if (flujo.sorteo === 'equipos') arrancar(comps); else empezarCon(comps);
   }
   function rSorteoEq() {
     chips([[T.equipos, sorteo.eqs.length]]);
@@ -790,7 +816,8 @@
   function rPartida() {
     if (!motor || !motor.st) { ir('inicio'); return; }
     var st = motor.st, aj = motor.aj(), n = st.comps.length, dos = n <= 2, act = motor.actual();
-    var ch = [[nombreTipo(st.tipo), T.meta + ' ' + fmt(motor.meta())], [T.ronda, st.ronda]];
+    var ch = [[st.tipo === 'torneo' && torneo && torneo.jugando ? nombreRondaTorneo(torneo.jugando.r, torneo.rondas.length) : nombreTipo(st.tipo), T.meta + ' ' + fmt(motor.meta())], [T.ronda, st.ronda]];
+    if (st.desempate) ch[1] = ['Desempate'];
     if (st.loteria) ch.push([T.loteriaNum, st.loteria.numero]);
     ch.push(['Pasador', aj.cambioAutomatico ? 'Auto' : 'Manual']);
     chips(ch); pie([['CAMBIAR', 'Menú'], ['ACEPTAR', 'Pasar turno']]);
@@ -820,7 +847,7 @@
       el.querySelector('.miembro').textContent = c.miembros.length > 1 ? T.lanzando + ': ' + c.miembros[c.mi % c.miembros.length].nombre : (c.invitado ? T.invitado : '');
       var p = el.querySelector('.pts'); if (p.textContent !== fmt(c.puntos)) { p.textContent = fmt(c.puntos); p.classList.remove('salto'); void p.offsetWidth; p.classList.add('salto'); }
       el.querySelector('.bar i').style.width = Math.min(100, c.puntos / M * 100) + '%';
-      el.querySelector('.faltan').innerHTML = c.puesto != null ? '' : T.faltan + ' <b style="color:var(--tx)">' + fmt(Math.max(0, M - c.puntos)) + '</b>';
+      el.querySelector('.faltan').innerHTML = c.puesto != null ? '' : st.desempate ? '<b style="color:var(--tx)">Desempate</b>' : (es && st.loteria ? '<b class="lot">' + (st.turno.loto || st.turno.puntos > st.loteria.numero ? 'Lotería ' + fmt(st.loteria.numero) : 'Lotería ' + fmt(st.loteria.numero) + ' · faltan ' + fmt(st.loteria.numero - st.turno.puntos)) + '</b>' : '') + T.faltan + ' <b style="color:var(--tx)">' + fmt(Math.max(0, M - c.puntos)) + '</b>';
       var lim = Math.max(1, Number(aj.limiteBlanqueos) || 3), bl = '';
       for (var i = 0; i < lim; i++) bl += '<i class="' + (i < c.blanqueos ? 'si' : '') + '"></i>';
       el.querySelector('.blq').innerHTML = '<span class="mu">' + esc(T.blanqueos) + '</span>' + bl;
@@ -902,6 +929,9 @@
   function deshacerJugada() {
     var fin = motor.st.fase === 'fin';
     if (!motor.deshacer()) return false;
+    if (fin && motor.st.fase !== 'fin') anularGanadorTorneo();
+    // Nunca se vuelve a la mitad de una ruleta (quedaría esperando un giro que ya no está): se deshace hasta la bola
+    while ((motor.st.pendiente || motor.st.esperaContinuar) && motor.deshacer()) { }
     if (fin && rondaHecha && motor.st.fase !== 'fin') {
       var ro = rondaHecha; rondaHecha = null; ro.anulada = true;
       cfg.liga.rondas = (cfg.liga.rondas || []).filter(function (x) { return x.id !== ro.id; });
@@ -980,11 +1010,16 @@
     } else if (tipo === 'loteria') {
       setTimeout(function () { etiqueta(T.loteriaNum, String(d.numero), ''); }, 600);
     } else if (tipo === 'loteriaGanada' && !d.gana) {
-      etiqueta('¡Extra bonus!', '+' + fmt(Number(aj.bonusLoteria) || 0), d.comp.nombre, { estilo: 'a', bonus: true }); confeti(3000); Sonido.evento('loteria', { nombre: d.comp.nombre }, true);
+      // Sale un momento después de la bola con la que lo completó
+      var ml = motor; setTimeout(function () { if (motor !== ml) return; etiqueta('¡Extra bonus!', '+' + fmt(Number(aj.bonusLoteria) || 0), d.comp.nombre, { estilo: 'a', bonus: true }); confeti(3000); Sonido.evento('loteria', { nombre: d.comp.nombre }, true); }, 1300);
     } else if (tipo === 'loteriaGanada') {
-      etiqueta(T.ganaLoteria, String(d.numero), d.comp.nombre); confeti(3000); Sonido.evento('loteria', { nombre: d.comp.nombre }, true);
+      etiqueta(T.ganaLoteria, String(d.numero), d.comp.nombre, { estilo: 'a' }); confeti(3000);
+    } else if (tipo === 'desempate') {
+      quitarCartel(); etiqueta('¡Empate!', fmt(d.puntos), 'Una ronda más: gana quien sume más', { estilo: 'a' }); Sonido.evento('empate', {});
     } else if (tipo === 'ruleta') {
-      setTimeout(function () { mostrarRuleta(d); }, 900);
+      // Primero la celebración de la rana y luego la ruleta (ACEPTAR la adelanta)
+      var mio = motor, pend = motor && motor.st.pendiente;
+      alCallar(900, 9000, function () { if (motor === mio && mio && mio.st.pendiente && mio.st.pendiente === pend) mostrarRuleta(d); });
     } else if (tipo === 'ganador') {
       quitarCartel();
       if (!d.fin) setTimeout(function () { if (motor && motor.st.esperaContinuar) mostrarGanador(d.comp, false); }, 700);
@@ -1004,7 +1039,7 @@
         guardarRonda(ronda, 0);
       }
       var g = d.orden[0];
-      if (torneo && torneo.jugando) registrarGanadorTorneo(g);
+      registrarGanadorTorneo(g);
       setTimeout(function () { mostrarGanador(g, true); }, 900);
     }
     if (pant === 'partida') setTimeout(rPartida, 0);
@@ -1013,11 +1048,14 @@
     if (!r) return;
     if (r.finTurno) programarFinTurno();
   }
+  /** Hace f cuando termina la celebración que suena (mínimo y máximo en ms). Un botón o una bola nueva no esperan: la cortan */
+  function alCallar(min, max, f) { setTimeout(function () { Sonido.esperarLibre(max - min).then(f); }, min); }
   function programarFinTurno() {
     clearTimeout(turnoT);
     var st = motor && motor.st; if (!st) return;
     var ronda = st.ronda, act = st.actual, bolas = st.turno.bolas;
-    Sonido.esperarLibre(2500).then(function () {
+    // Las celebraciones largas se oyen completas antes de pasar solo al siguiente
+    Sonido.esperarLibre(16000).then(function () {
       turnoT = setTimeout(function () {
         if (!motor || motor.st !== st || st.actual !== act || st.ronda !== ronda || st.turno.bolas !== bolas) return;
         resultado(motor.finTurno()); render();
@@ -1111,8 +1149,15 @@
   }
 
   // ------------------------------------------------------------ ruleta
+  /** Azar del aparato (no el de la página): cada número con la misma suerte */
+  function suerte(n) {
+    try { var u = new Uint32Array(1), tope = Math.floor(4294967296 / n) * n; do { crypto.getRandomValues(u); } while (u[0] >= tope); return u[0] % n; } catch (e) { return Math.floor(Math.random() * n); }
+  }
+  var salieron = {};   // los dos últimos premios de cada ruleta
   function mostrarRuleta(d) {
-    var vals = d.valores, n = vals.length, seg = 360 / n, R = 360, cx = 400, cy = 400;
+    // En cada giro los números cambian de lugar: no se puede adivinar mirando la rueda
+    var vals = d.valores.slice(); for (var z = vals.length - 1; z > 0; z--) { var z2 = suerte(z + 1), zt = vals[z]; vals[z] = vals[z2]; vals[z2] = zt; }
+    var n = vals.length, seg = 360 / n, R = 360, cx = 400, cy = 400;
     var tema = document.body.classList.contains('tema-tv');
     var css = getComputedStyle(document.body);
     var c1 = css.getPropertyValue('--ac').trim(), c2 = css.getPropertyValue('--s2').trim(), oro = css.getPropertyValue('--nu').trim() || '#FFD23F';
@@ -1141,14 +1186,21 @@
       '<div class="card on rl-caja" id="rlCaja"><span class="lb2 rl-est" id="rlEst">Girando</span><span class="rl-puntos" id="rRes"><i></i><i></i><i></i></span>' +
       '<span class="rl-total" id="rlTot">Lleva ' + fmt(d.comp.puntos) + ' pts</span></div></div></div>';
     el.classList.remove('oculto');
-    var idx = Math.floor(Math.random() * n), giro = 360 * 6 + (360 - idx * seg);
-    // Los tiempos son los mismos de .gira en juego.css
-    setTimeout(function () { var g = $('gira'); if (g) { g.style.transform = 'rotate(' + giro + 'deg)'; Sonido.ruletaGira(giro, seg, 4.2, [.12,.6,.1,1]); } }, 120);
+    // Sale cualquiera, pero no se repiten los dos últimos (si hay de dónde escoger)
+    var antes = salieron[d.tipo] || [], idx, vueltas = 0;
+    do idx = suerte(n); while (n >= 5 && antes.indexOf(vals[idx]) >= 0 && ++vueltas < 60);
+    salieron[d.tipo] = [vals[idx]].concat(antes).slice(0, 2);
+    // Cada giro es distinto: arranca en otra posición, con otra fuerza, y para en cualquier punto de la casilla (a veces al borde)
+    var ini = suerte(360), dentro = (suerte(1001) / 1000 - .5) * .86 * seg, dur = 4.4 + suerte(23) / 10;
+    var curva = [[.12, .6, .1, 1], [.1, .5, .08, 1], [.16, .62, .16, 1]][suerte(3)];
+    var giro = 360 * (Math.round(dur * 1.15) + suerte(2)) + ((dentro - idx * seg - ini) % 360 + 360) % 360, MS = 120 + dur * 1000 + 180;
+    var g0 = $('gira'); g0.style.transition = 'none'; g0.style.transform = 'rotate(' + ini + 'deg)'; void g0.offsetWidth;
+    setTimeout(function () { var g = $('gira'); if (g && g === g0) { g.style.transition = 'transform ' + dur + 's cubic-bezier(' + curva.join(',') + ')'; g.style.transform = 'rotate(' + (ini + giro) + 'deg)'; Sonido.ruletaGira(giro, seg, dur, curva, ini); } }, 120);
     var motorRuleta = motor, desRuleta = des, conMotor = !d.alResolver;
     var sigue = function () { return conMotor ? (motor === motorRuleta && !!motor) : (des === desRuleta && !!des); };
     // Si otra ventana tapó la ruleta mientras giraba (menú, comando del celular), el premio igual se aplica
     var miCapa = capa, mia = function () { return capa === miCapa; };
-    var vigila = setInterval(function () { if (!mia()) Sonido.ruletaPara(); }, 150); setTimeout(function () { clearInterval(vigila); }, 4500);
+    var vigila = setInterval(function () { if (!mia()) Sonido.ruletaPara(); }, 150); setTimeout(function () { clearInterval(vigila); }, MS);
     setTimeout(function () { if (mia()) Sonido.callarAntes(); }, 800);   // lo que quedaba de la bola no tapa la ruleta
     var poner = function (id, prop, val) { var e = mia() ? $(id) : null; if (e) e[prop] = val; };
     setTimeout(function () {
@@ -1175,7 +1227,7 @@
         if (!conMotor) { d.alResolver(v); return; }
         resultado(motor.resolverRuleta(v)); if (!tapada) rPartida(); soltarEspera();
       }, descuento || perdido ? 3000 : 3600);   // el premio deja oír la celebración
-    }, 4500);
+    }, MS);
   }
 
   // ------------------------------------------------------------ ganador / revancha
@@ -1196,7 +1248,7 @@
     confeti(4000); Sonido.ganador(m, { n: numJugador(c), frase: 'meta' });
     pie([['ACEPTAR', 'Seguir jugando']]);
     // Se cierra solo a los 6 s (solo este aviso: si ya se abrió el de otro jugador, ese tiene su propio reloj)
-    var esta = capa; setTimeout(function () { if (capa === esta) cerrarLlegoMeta(); }, 6000);
+    var esta = capa; alCallar(6000, 20000, function () { if (capa === esta) cerrarLlegoMeta(); });
   }
   function cerrarLlegoMeta() {
     if (!(capa && capa.tipo === 'meta')) return false;
@@ -1262,7 +1314,7 @@
     } else {
       cuerpo = cuerpo.replace('top:46px', 'top:200px') + '<div class="f jc" style="position:absolute;left:0;right:0;top:640px"><span class="av" style="width:220px;height:220px;border:6px solid var(--ac)">' + foto(m) + '</span></div>' +
         '<div class="f jc" style="position:absolute;left:0;right:0;top:900px"><span class="card" style="padding:16px 34px;font-size:28px;font-weight:700">Los demás siguen jugando para definir los puestos</span></div>';
-      var esta = capa; setTimeout(function () { if (capa === esta) seguirTrasGanador(); }, 6500);
+      var esta = capa; alCallar(6500, 20000, function () { if (capa === esta) seguirTrasGanador(); });
     }
     el.innerHTML = cuerpo; el.classList.remove('oculto');
     confeti(fin ? 9000 : 4000);
@@ -1285,12 +1337,18 @@
   }
 
   // ------------------------------------------------------------ menú en juego
+  /** Terminar antes de tiempo: gana quien va arriba. En el torneo, si van iguales, no se puede saber quién avanza */
+  function terminarYa() {
+    var c = motor.st.comps;
+    if (motor.st.tipo === 'torneo' && c[0].puntos === c[1].puntos) { aviso('Van empatados: falta saber quién avanza', 3500); return; }
+    motor.terminar();
+  }
   function abrirMenuJuego() {
     terminarConstruccion();
     var ct = $('c-turno'); if (ct) ct.className = '';   // el anuncio del turno no queda encima del menú
     capa = { tipo: 'menu', sel: 0, t0: Date.now() }; dibujarMenuJuego();
   }
-  var OPS_MENU = function () { return [['continuar', T.continuar], ['agregar', T.agregar], ['pasar', T.pasarTurno], ['pasador', 'Pasador automático: ' + (cfg.ajustes.cambioAutomatico ? 'Encendido' : 'Apagado')], ['deshacer', T.deshacer], ['ruleta', T.ruletaBonus], ['terminar', T.terminarJuego]]; };
+  var OPS_MENU = function () { return [['continuar', T.continuar], ['agregar', T.agregar], ['pasar', T.pasarTurno], ['pasador', 'Pasador automático: ' + (cfg.ajustes.cambioAutomatico ? 'Encendido' : 'Apagado')], ['deshacer', T.deshacer], ['ruleta', T.ruletaBonus], ['terminar', T.terminarJuego]].filter(function (o) { return o[0] !== 'agregar' || !motor || motor.st.tipo !== 'torneo'; }); };
   /** Prende o apaga el pasador automático en plena partida (desde el menú de la máquina o el celular) */
   function ponerPasador(v) {
     cfg.ajustes.cambioAutomatico = !!v; guardarCfg();
@@ -1320,7 +1378,7 @@
     } else if (op === 'pasar') resultado(motor.finTurno());
     else if (op === 'deshacer') { if (deshacerJugada()) { firma = ''; aviso(T.deshacer); } }
     else if (op === 'ruleta') { resultado(motor.pedirRuleta('bonus', motor.actual())); }
-    else if (op === 'terminar') { motor.terminar(); }
+    else if (op === 'terminar') terminarYa();
     rPartida();
   }
 
@@ -1717,6 +1775,7 @@
   }
   /** ACEPTAR hace lo que corresponde en cada pantalla; CAMBIAR mueve o alterna */
   function pasarTurnoBoton() {
+    if (motor && motor.st.pendiente && !capa) { Sonido.callarAntes(); return; }   // que gire ya la ruleta
     if (!motor || motor.st.pendiente || motor.st.esperaContinuar) { siguienteTrasGanador(); return; }
     clearTimeout(turnoT);
     var r = motor.finTurno(); if (!r) return;
@@ -1754,7 +1813,7 @@
         return;
       }
       if (capa.tipo === 'torneoFin') {
-        if (a === 'START' || a === 'B') { cerrarCapa(); motor = null; if (torneo && torneo.campeon) { borrarTorneo(); ir('inicio'); } else ir('torneo'); }
+        if ((a === 'START' || a === 'B') && Date.now() - capa.t0 > 900) { cerrarCapa(); Sonido.detenerTodo(); motor = null; if (torneo && torneo.campeon) { borrarTorneo(); ir('inicio'); } else ir('torneo'); }
         return;
       }
       if (capa.tipo === 'desafioFin') {
@@ -1793,6 +1852,8 @@
   // ============================================================ TORNEO POR LLAVES (eliminación directa)
   var torneo = null; // { jugadores, rondas: [[{a, b, g}]], jugando: {r, i}, ultimo, campeon }
   try { torneo = JSON.parse(localStorage.getItem('blTorneo') || 'null'); } catch (e) { torneo = null; }
+  if (torneo && !(torneo.rondas && torneo.rondas.length)) torneo = null;
+  if (torneo) torneo.jugando = null;   // se apagó en pleno partido: ese partido se juega otra vez
   function guardarTorneo() { try { localStorage.setItem('blTorneo', JSON.stringify(torneo)); } catch (e) { } }
   function borrarTorneo() { torneo = null; try { localStorage.removeItem('blTorneo'); } catch (e) { } }
   function nombreRondaTorneo(r, total) {
@@ -1800,18 +1861,21 @@
     return faltan === 1 ? 'Final' : faltan === 2 ? 'Semifinal' : faltan === 3 ? 'Cuartos de final' : faltan === 4 ? 'Octavos de final' : 'Ronda ' + (r + 1);
   }
   function iniciarTorneo(comps) {
-    var lista = mezclar(comps.map(function (c) { return { id: c.id, nombre: c.nombre, av: c.miembros[0].av, jid: c.miembros[0].id }; }));
+    // El orden ya viene sorteado (o el escogido, si el sorteo está apagado)
+    var lista = comps.map(function (c) { return { id: c.id, nombre: c.nombre, av: c.miembros[0].av, jid: c.miembros[0].id }; });
     var tam = 2; while (tam < lista.length) tam *= 2;
-    var byes = tam - lista.length, k = 0, rondas = [], primera = [];
+    var byes = tam - lista.length, k = 0, rondas = [], primera = [], pasa = {};
+    // Los que pasan directo quedan repartidos por el cuadro (no todos del mismo lado)
+    for (var w = 0, bits = Math.round(Math.log(tam / 2) / Math.LN2); w < byes; w++) { var pos = 0; for (var bt = 0; bt < bits; bt++) if (w & (1 << bt)) pos |= 1 << (bits - 1 - bt); pasa[pos] = 1; }
     for (var i = 0; i < tam / 2; i++) {
-      var a = lista[k++], b = i < byes ? null : lista[k++];
+      var a = lista[k++], b = pasa[i] ? null : lista[k++];
       primera.push({ a: a, b: b, g: b ? null : a, bye: !b });
     }
     rondas.push(primera);
     for (var n = tam / 4; n >= 1; n /= 2) { var r = []; for (var j = 0; j < n; j++) r.push({ a: null, b: null, g: null }); rondas.push(r); }
     torneo = { rondas: rondas, jugando: null, ultimo: null, campeon: null, creado: Date.now() };
     primera.forEach(function (m, i) { if (m.g) avanzarTorneo(0, i); });
-    guardarTorneo(); Sonido.inicio(); ir('torneo');
+    selT = 0; guardarTorneo(); Sonido.inicio(); ir('torneo');
   }
   function avanzarTorneo(r, i) {
     var m = torneo.rondas[r][i];
@@ -1832,64 +1896,104 @@
   function jugarPartidoTorneo() {
     var s = siguientePartido(); if (!s) return;
     torneo.jugando = { r: s.r, i: s.i }; torneo.ultimo = null; guardarTorneo();
-    arrancar([jugadorTorneo(s.m.a), jugadorTorneo(s.m.b)]);
+    // Quién lanza primero también es por suerte en cada partido
+    var dos = [jugadorTorneo(s.m.a), jugadorTorneo(s.m.b)]; if (cfg.ajustes.sorteoSalida && suerte(2)) dos.reverse();
+    // Siempre con las reglas del torneo, aunque en el celular hayan dejado escogido otro modo
+    arrancar(dos, { tipoJuego: 'torneo', equipos: false, terminar: 'primero', igualarRonda: true });
   }
   function registrarGanadorTorneo(c) {
-    var J = torneo.jugando, m = torneo.rondas[J.r][J.i];
+    var J = torneo && torneo.jugando; if (!J || !motor || motor.st.tipo !== 'torneo') return;
+    var m = torneo.rondas[J.r][J.i], pts = {}; motor.st.comps.forEach(function (x) { pts[x.id] = x.puntos; });
+    if (!m || !m.a || !m.b || pts[m.a.id] == null || pts[m.b.id] == null || (c.id !== m.a.id && c.id !== m.b.id)) { torneo.jugando = null; return; }
     m.g = m.a.id === c.id ? m.a : m.b;
-    m.marcador = motor.st.comps.map(function (x) { return x.puntos; });
+    m.marcador = [pts[m.a.id], pts[m.b.id]];
     torneo.ultimo = { r: J.r, i: J.i }; torneo.jugando = null;
     avanzarTorneo(J.r, J.i); guardarTorneo();
+  }
+  /** Deshicieron la última bola de un partido ya terminado: vuelve a estar en juego */
+  function anularGanadorTorneo() {
+    var U = torneo && torneo.ultimo; if (!U || motor.st.tipo !== 'torneo') return;
+    var m = torneo.rondas[U.r][U.i], sig = torneo.rondas[U.r + 1] && torneo.rondas[U.r + 1][Math.floor(U.i / 2)];
+    if (sig) { if (U.i % 2 === 0) sig.a = null; else sig.b = null; }
+    m.g = null; delete m.marcador; torneo.campeon = null; torneo.jugando = U; torneo.ultimo = null; guardarTorneo();
   }
   function ganadorTorneo(c) {
     var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
     var U = torneo.ultimo, total = torneo.rondas.length, camp = torneo.campeon;
     var m = c.miembros[0], sig = siguientePartido();
-    capa = { tipo: 'torneoFin' };
-    var cuerpo = '<div class="fc ac jc" style="position:absolute;left:60px;right:60px;top:40px;bottom:80px;gap:22px">' +
-      '<span class="acc">' + ICO.trofeo + '</span>' +
-      '<span class="lb" style="font-size:24px">' + esc(camp ? 'Campeón del torneo' : nombreRondaTorneo(U.r, total) + ' · Gana y avanza') + '</span>' +
-      '<span class="av" style="width:' + (camp ? 300 : 230) + 'px;height:' + (camp ? 300 : 230) + 'px;border:8px solid var(--ac);flex:none">' + foto(m) + '</span>' +
-      '<h1 class="h1 corta" style="font-size:' + (camp ? 130 : 104) + 'px">' + esc(c.nombre) + '</h1>' +
-      (camp ? '' : '<span class="mu" style="font-size:28px">' + (sig ? 'Siguiente partido: <b style="color:var(--tx)">' + esc(sig.m.a.nombre) + '</b> vs <b style="color:var(--tx)">' + esc(sig.m.b.nombre) + '</b>' : 'Esperando al rival') + '</span>') +
-      '<span class="btn" style="font-size:30px;padding:18px 60px">' + esc(camp ? 'Terminar torneo' : 'Ver las llaves') + '</span></div>';
+    capa = { tipo: 'torneoFin', t0: Date.now() };
+    var mu = torneo.rondas[U.r][U.i], per = mu.g === mu.a || (mu.g && mu.a && mu.g.id === mu.a.id) ? mu.b : mu.a, mk = mu.marcador ? mu.marcador.slice().sort(function (x, y) { return y - x; }) : null;
+    var cuerpo = '<div class="tg' + (camp ? ' camp' : '') + '"><span class="tg-foto">' + foto(m) + '</span><div class="tg-tx">' +
+      '<span class="lb">' + esc(camp ? 'Campeón del torneo' : nombreRondaTorneo(U.r, total) + ' · Gana y avanza') + '</span>' +
+      '<h1 class="h1 corta">' + esc(c.nombre) + '</h1>' +
+      (per && mk ? '<div class="tg-mk"><b class="num">' + fmt(mk[0]) + '</b><i>a</i><b class="num per">' + fmt(mk[1]) + '</b><span class="tg-per">' + foto(cfg.jugadores.filter(function (x) { return x.id === per.jid; })[0] || { id: per.jid, av: per.av }) + '</span><span class="corta">contra ' + esc(per.nombre) + '</span></div>' : '') +
+      (camp ? '' : '<div class="tg-sig"><span class="lb">Sigue</span><b class="corta">' + (sig ? esc(sig.m.a.nombre) + ' <i class="acc">vs</i> ' + esc(sig.m.b.nombre) : 'Esperando al rival') + '</b></div>') +
+      '<span class="btn">' + esc(camp ? 'Terminar torneo' : 'Ver las llaves') + '</span></div></div>';
     el.innerHTML = cuerpo; el.classList.remove('oculto');
     confeti(camp ? 10000 : 4000); Sonido.ganador(m);
-    pie([['START', T.confirmar]]); publicar();
+    pie([['ACEPTAR', camp ? 'Terminar torneo' : 'Ver las llaves']]); publicar();
   }
-  var salirTorneoT = 0;
+  var salirTorneoT = 0, selT = 0;
   function accTorneo(a) {
     if (!torneo) { ir('inicio'); return; }
-    if (a === 'START' || a === 'B') { if (torneo.campeon) { borrarTorneo(); ir('inicio'); } else jugarPartidoTorneo(); }
-    else if (a === 'ATRAS') {
-      if (Date.now() - salirTorneoT < 3000) { borrarTorneo(); aviso('Torneo terminado'); ir('inicio'); }
-      else { salirTorneoT = Date.now(); aviso('Presiona ATRÁS otra vez para abandonar el torneo · START juega el siguiente partido'); }
-    } else if (a === 'A') ir('inicio');
+    var abandonar = function () {
+      if (Date.now() - salirTorneoT < 4000) { salirTorneoT = 0; borrarTorneo(); ir('inicio'); return; }
+      salirTorneoT = Date.now(); rTorneo(); setTimeout(function () { if (pant === 'torneo' && !capa && Date.now() - salirTorneoT >= 4000) rTorneo(); }, 4100);
+    };
+    if (a === 'START') { if (torneo.campeon) { borrarTorneo(); ir('inicio'); } else if (selT === 1) abandonar(); else jugarPartidoTorneo(); }
+    else if (a === 'B') accTorneo('START');
+    else if (a === 'ATRAS') { if (!torneo.campeon) { selT = 1; abandonar(); } }
+    else if (!torneo.campeon) { selT = 1 - selT; salirTorneoT = 0; Sonido.efecto('menu'); rTorneo(); }
   }
   function rTorneo() {
     if (!torneo) { ir('inicio'); return; }
-    var total = torneo.rondas.length, sig = siguientePartido();
-    chips([[T.modo, nombreTipo('torneo')], ['Jugadores', torneo.rondas[0].reduce(function (n, m) { return n + (m.a ? 1 : 0) + (m.b ? 1 : 0); }, 0)]]);
-    var caja = function (p, m, alto) {
-      if (!p) return '<div class="tl-j vacio" style="height:' + alto + 'px"><span class="mu">Por definir</span></div>';
-      var gana = m.g && m.g.id === p.id, pierde = m.g && !gana;
-      var j = cfg.jugadores.filter(function (x) { return x.id === p.jid; })[0] || { id: p.jid, nombre: p.nombre, av: p.av };
-      return '<div class="tl-j' + (gana ? ' gana' : '') + (pierde ? ' pierde' : '') + '" style="height:' + alto + 'px"><span class="av" style="width:' + (alto - 12) + 'px;height:' + (alto - 12) + 'px;flex:none">' + foto(j) + '</span><b class="fl corta">' + esc(p.nombre) + '</b></div>';
+    var total = torneo.rondas.length, sig = siguientePartido(), camp = torneo.campeon, hechos = 0, todos = 0;
+    torneo.rondas.forEach(function (r) { r.forEach(function (m) { if (m.bye) return; todos++; if (m.g) hechos++; }); });
+    chips([[T.modo, nombreTipo('torneo')], ['Jugadores', todos + 1], ['Partidos', hechos + ' de ' + todos]]);
+    var perfil = function (p) { return cfg.jugadores.filter(function (x) { return x.id === p.jid; })[0] || { id: p.jid, nombre: p.nombre, av: p.av }; };
+    // Llave de dos lados: cada mitad avanza hacia la final, que está en el centro. Todo se ubica con medidas, así siempre cabe
+    var W = 1792, H = 656, Y0 = 42, lados = total - 1, dosT = todos === 1;
+    var cw = dosT ? 900 : total === 2 ? 560 : total === 3 ? 440 : 330, g = total === 2 ? 96 : total === 3 ? 60 : 34;
+    var col = lados ? Math.min(430, Math.floor((W - cw - 2 * lados * g) / (2 * lados))) : 0;
+    if (lados) g = Math.floor((W - cw - 2 * lados * col) / (2 * lados + (total === 2 ? 2 : 0)));
+    var borde = total === 2 ? g : 0, tit = '', tarj = '', lineas = '', letra = total >= 4 ? 17 : total === 3 ? 25 : 32;
+    var caraV = function (p, m, k, clase) {
+      if (!p) return '<span class="tv-p vacio"><i class="disp">?</i></span>';
+      var gana = m.g && m.g.id === p.id, pierde = m.g && !gana, pt = m.marcador ? m.marcador[k] : null;
+      return '<span class="tv-p' + (gana ? ' gana' : '') + (pierde ? ' pierde' : '') + (clase || '') + '">' + foto(perfil(p)) + '<span class="tv-n"><b' + (total >= 4 && p.nombre.length > 9 ? ' style="font-size:' + Math.max(12, Math.round(17 * 9.6 / p.nombre.length)) + 'px"' : '') + '>' + esc(p.nombre) + '</b>' + (pt != null ? '<em>' + fmt(pt) + '</em>' : '') + '</span></span>';
     };
-    var maxM = torneo.rondas[0].length, alto = Math.max(34, Math.min(56, Math.floor(740 / maxM / 2) - 8));
-    var cols = torneo.rondas.map(function (ronda, r) {
-      return '<div class="tl-col"><span class="lb tl-tit">' + esc(nombreRondaTorneo(r, total)) + '</span><div class="tl-ms">' + ronda.map(function (m, i) {
-        var esSig = sig && sig.r === r && sig.i === i;
-        if (m.bye) return '<div class="tl-m bye">' + caja(m.a, m, alto) + '<span class="mu tl-pase">Pasa directo</span></div>';
-        return '<div class="tl-m' + (esSig ? ' sig' : '') + '">' + caja(m.a, m, alto) + caja(m.b, m, alto) + '</div>';
-      }).join('') + '</div></div>';
-    }).join('');
-    var camp = torneo.campeon;
-    var lado = '<div class="tl-col tl-camp"><span class="lb tl-tit">Campeón</span><div class="tl-ms"><div class="card ' + (camp ? 'on ' : '') + 'fc ac" style="padding:26px 20px;gap:12px"><span class="acc">' + ICO.trofeo + '</span><b class="disp corta" style="font-size:36px;max-width:100%">' + esc(camp ? camp.nombre : '¿Quién será?') + '</b></div></div></div>';
-    var abajo = camp ? '<span class="disp" style="font-size:40px">¡' + esc(camp.nombre) + ' gana el torneo!</span><span class="btn" style="font-size:26px;padding:14px 44px">START: terminar</span>' :
-      sig ? '<span class="lb" style="font-size:22px">' + esc(nombreRondaTorneo(sig.r, total)) + '</span><span class="disp corta" style="font-size:42px;max-width:1100px">' + esc(sig.m.a.nombre) + ' <span class="acc">vs</span> ' + esc(sig.m.b.nombre) + '</span><span class="btn" style="font-size:26px;padding:14px 44px">START: jugar</span>' : '';
-    $('pant').innerHTML = '<div class="tl"><div class="tl-arbol">' + cols + lado + '</div><div class="tl-pie card">' + abajo + '</div></div>';
-    pie([['START', camp ? 'Terminar' : 'Jugar partido'], ['ATRÁS ×2', 'Abandonar']]);
+    var tarjeta1 = function (m, x, y, w, h, esSig, fin) {
+      return '<div class="tv-m' + (esSig ? ' sig' : '') + (m.g ? ' hecho' : '') + (fin ? ' fin' : '') + '" style="left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px">' + caraV(m.a, m, 0) + caraV(m.b, m, 1) + (m.a || m.b ? '<i class="tv-vs disp">VS</i>' : '') + '</div>';
+    };
+    var pone = function (texto, x, w) { tit += '<span class="lb tv-t" style="left:' + x + 'px;width:' + w + 'px">' + esc(texto) + '</span>'; };
+    var caja = function (r, i) {   // dónde va cada partido de los lados
+      var n = torneo.rondas[r].length / 2, der = i >= n, k = der ? i - n : i, alto1 = H / n, h = Math.round(Math.min(alto1 - 20, col * (total >= 4 && r === 0 ? 1.4 : 1.12), 430));
+      var x = borde + r * (col + g); if (der) x = W - x - col;
+      return { x: x, y: Math.round(Y0 + alto1 * (k + .5) - h / 2), w: col, h: h, cy: Y0 + alto1 * (k + .5), der: der };
+    };
+    var cx = (W - cw) / 2, hf = dosT ? 520 : total === 2 ? 470 : total === 3 ? 400 : 330, yf = Y0 + (H - hf) / 2 + (camp || dosT ? 0 : 38);
+    torneo.rondas.slice(0, lados).forEach(function (ronda, r) {
+      var nr = total >= 4 ? nombreRondaTorneo(r, total).replace(' de final', '') : nombreRondaTorneo(r, total);
+      pone(nr, borde + r * (col + g), col); pone(nr, W - borde - r * (col + g) - col, col);
+      ronda.forEach(function (m, i) {
+        if (m.bye) return;   // quien pasa directo aparece ya en la ronda siguiente
+        var c = caja(r, i), s2 = c.der ? -1 : 1, x0 = c.der ? c.x : c.x + c.w, d = r + 1 < lados ? caja(r + 1, Math.floor(i / 2)) : null;
+        var x1 = d ? (c.der ? d.x + d.w : d.x) : (c.der ? cx + cw : cx), y1 = d ? d.cy + (i % 2 ? 1 : -1) * Math.min(26, d.h / 5) : Y0 + H / 2, mx = x0 + s2 * g / 2;
+        lineas += '<path class="' + (m.g ? 'ya' : '') + '" d="M' + x0 + ' ' + c.cy + ' H' + mx + ' V' + y1 + ' H' + x1 + '"/>';
+        tarj += tarjeta1(m, c.x, c.y, c.w, c.h, sig && sig.r === r && sig.i === i);
+      });
+    });
+    var F = torneo.rondas[total - 1][0];
+    pone(camp ? 'Campeón' : 'Final', cx, cw);
+    if (camp) { var hc = 560, wc = Math.min(cw, 440); tarj += '<div class="tv-m campeon" style="left:' + (W - wc) / 2 + 'px;top:' + (Y0 + (H - hc) / 2) + 'px;width:' + wc + 'px;height:' + hc + 'px">' + caraV(camp, {}, 0) + '<span class="tv-copa">' + ICO.trofeo + '</span></div>'; }
+    else tarj += (dosT ? '' : '<span class="tv-copa sola" style="left:' + cx + 'px;width:' + cw + 'px;top:' + (yf - 112) + 'px">' + ICO.trofeo + '</span>') + tarjeta1(F, cx, yf, cw, hf, sig && sig.r === total - 1, true);
+    var mini = function (p) { return '<span class="tv-mini">' + foto(perfil(p)) + '</span>'; };
+    var conf = Date.now() - salirTorneoT < 4000;
+    var abajo = camp ? '<span class="tl-quien"><span class="lb">Torneo terminado</span><span class="disp corta" style="font-size:46px">¡' + esc(camp.nombre) + ' gana el torneo!</span></span><span class="btn tl-bt">Terminar</span>' :
+      sig ? mini(sig.m.a) + mini(sig.m.b) + '<span class="tl-quien"><span class="lb">' + esc(nombreRondaTorneo(sig.r, total)) + ' · Partido ' + (hechos + 1) + ' de ' + todos + '</span><span class="tl-vs"><b class="disp corta">' + esc(sig.m.a.nombre) + '</b><i class="disp acc">vs</i><b class="disp corta">' + esc(sig.m.b.nombre) + '</b></span></span>' +
+        '<span class="tl-bts"><span class="' + (selT === 0 ? 'btn' : 'btn2') + ' tl-bt">Jugar partido</span><span class="' + (selT === 1 ? 'btn' : 'btn2') + ' tl-bt chico">' + (conf ? 'Otra vez para abandonar' : 'Abandonar') + '</span></span>' : '';
+    $('pant').innerHTML = '<div class="tl"><div class="tv" style="font-size:' + letra + 'px"><svg class="tv-l" width="' + W + '" height="' + (H + Y0) + '" viewBox="0 0 ' + W + ' ' + (H + Y0) + '" aria-hidden="true">' + lineas + '</svg>' + tit + tarj + '</div><div class="tl-pie card">' + abajo + '</div></div>';
+    pie(camp ? [['ACEPTAR', 'Terminar']] : [['CAMBIAR', T.moverse], ['ACEPTAR', T.elegir]]);
   }
   function resumenTorneo() {
     if (!torneo) return null;
@@ -1947,7 +2051,10 @@
   var desEspera = [];
   function desTiro(h) {
     if (!des) return;
-    var D = parametrosDesafio(), p = des.lista[des.i]; if (!p || p.fin) return;
+    var D = parametrosDesafio(), p = des.lista[des.i];
+    // Ya terminó y todavía suena su celebración: la bola nueva es del siguiente
+    if (p && p.fin && !des.espera && !capa) { desSiguiente(p); if (!des || capa) return; p = des.lista[des.i]; }
+    if (!p || p.fin) return;
     if (D.seg && !p.t0) { if (!h) return; p.t0 = Date.now(); relojDesafio(); }
     var ct = $('c-turno'); if (ct) ct.className = '';
     if (des.modo === 'rana3') {
@@ -1995,7 +2102,7 @@
     var p = des.lista[des.i]; if (!p || p.fin) return;
     p.fin = true; clearInterval(desReloj);
     if (acabado) { des.espera = Date.now(); Sonido.tiempo(); rDesafio(); return; }
-    rDesafio(); setTimeout(function () { desSiguiente(p); }, 1600);
+    rDesafio(); alCallar(1600, 16000, function () { desSiguiente(p); });
   }
   /** El que lanza después del actual (o null si ya lanzaron todos) */
   function desProximo() {
@@ -2010,6 +2117,7 @@
   }
   /** ACEPTAR (o el celular) cuando ya se acabó el tiempo. Medio segundo de gracia para no saltarlo con un toque que venía de antes */
   function desAceptar() {
+    if (des && !des.espera && !capa && des.lista[des.i] && des.lista[des.i].fin) { desSiguiente(des.lista[des.i]); return true; }
     if (!des || !des.espera) return false;
     if (Date.now() - des.espera > 500 && !(capa && capa.tipo === 'ruleta')) desSiguiente(des.lista[des.i]);
     return true;
@@ -2154,10 +2262,10 @@
       case 'bolaDemo': { var hd = cfg && cfg.tablero.filter(function (x) { return x.id === c.id; })[0]; if (hd) unaTeclaHueco(hd); break; }
       case 'botonDemo': if (c.b === 'FIN') { if (!finDeTurno()) accionFisica('FIN'); } else if (c.b === 'A' || c.b === 'B') accionFisica(c.b); break;
       case 'menu': if (pant === 'partida' && motor && motor.st.fase === 'jugando' && !capa) abrirMenuJuego(); break;
-      case 'terminar': if (motor && motor.st.fase === 'jugando') { cerrarCapa(); motor.terminar(); rPartida(); } break;
+      case 'terminar': if (motor && motor.st.fase === 'jugando') { cerrarCapa(); terminarYa(); rPartida(); } break;
       case 'revancha': if (capa && capa.tipo === 'ganador' && capa.fin) revancha(!!c.si); else if (capa && (capa.tipo === 'torneoFin' || capa.tipo === 'desafioFin')) accion(c.si && capa.tipo === 'desafioFin' ? (capa.sel = 0, 'START') : (capa.tipo === 'desafioFin' ? (capa.sel = 1, 'START') : 'START')); break;
       case 'ruleta': if (motor && !capa && motor.st.fase === 'jugando') resultado(motor.pedirRuleta(c.tipo || 'bonus', motor.actual())); break;
-      case 'agregar': if (motor) { var j = cfg.jugadores.filter(function (x) { return x.id === c.id; })[0]; if (j) { motor.agregar({ id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }); firma = ''; rPartida(); } } break;
+      case 'agregar': if (motor && motor.st.tipo !== 'torneo') { var j = cfg.jugadores.filter(function (x) { return x.id === c.id; })[0]; if (j) { motor.agregar({ id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }); firma = ''; rPartida(); } } break;
       case 'pantalla': if (!motor || motor.st.fase !== 'jugando') ir(c.nombre || 'inicio'); break;
       case 'salirPartida': motor = null; des = null; cerrarCapa(); ir('inicio'); break;
       case 'probar': Sonido.probar(c.slot, c.origen, { nombre: c.nombre || 'Jugador' }, c.paquete, c.clip); break;
@@ -2355,6 +2463,7 @@
     vozFin: function (id) { Sonido.vozFin(id); },
     entradaInicio: entrarInicio,
     redCambio: function () { leerInfo(); },
+    musica: ponerMusica,
     actualizacion: alActualizar
   };
   // La pantalla avisa que está abierta (el panel web la abre si no lo está)
@@ -2362,6 +2471,7 @@
   // Revisa si hay versión nueva al arrancar y cada 6 horas
   if (AN && AN.actualizacionBuscar) { setTimeout(function () { AN.actualizacionBuscar(); }, 30000); setInterval(function () { if (!motor) AN.actualizacionBuscar(); }, 6 * 3600 * 1000); }
   escalar(); render(); iniciarAtraccion(); publicar();
+  if (AN && AN.musica) { try { ponerMusica(JSON.parse(AN.musica() || 'null')); } catch (e) { } }
   // Las bolas quedan cargadas desde el principio, para que salgan apenas se toca Start
   setTimeout(calentarBolas, 26000);
   // Video de bienvenida al encender la máquina (una vez por arranque). Recién encendida, la máquina está ocupada abriendo
@@ -2399,7 +2509,7 @@
       var d = t - antes; antes = t; seguidos = d > 0 && d < 45 ? seguidos + 1 : 0;
       var van = Date.now() - t0;
       // Con internet lento (versión web) no se espera el video para siempre: a los 9 s se entra directo a la portada
-      if (pant !== 'inicio' || (van > 900 && cargado && portada && configLista && seguidos >= 40) || van > 9000) { seguir(); return; }
+      if (pant !== 'inicio' || (van > 900 && cargado && Sonido.introLista() && portada && configLista && seguidos >= 40) || van > 9000) { seguir(); return; }
       requestAnimationFrame(mirar);
     })(performance.now());
     setTimeout(function () { if (!hecho) seguir(); }, 12000);

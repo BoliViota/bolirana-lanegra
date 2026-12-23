@@ -60,7 +60,7 @@
       desafioSeg: 60,
       nJugadores: 2, equipos: false, nEquipos: 2, porEquipo: 2,
       puntosMeta: 1500, fotoSiempre: false, foto: false, sorteoSalida: true, cambioAutomatico: true, bolasPorTurno: 6,
-      monona: '1rana',                // sin | 1rana | 2ranas | 2ranas1bot
+      monona: 'sin',                  // sin | 1rana | 2ranas | 2ranas1bot
       efectoMonona: 'gana', bonusMonona: 500,
       descuento: 'ruleta',            // ninguno | ruleta | puntos | cero
       puntosDescuento: 200, limiteBlanqueos: 3,
@@ -136,6 +136,9 @@
     // El tema Taberna (como la portada) queda puesto una vez; después se puede cambiar
     // Ruleta pequeña de la ranita con los valores de la máquina original (solo si tenía los de antes, sin cambiar)
     if (r.ajustes.ranitasV !== 1) { if (JSON.stringify(r.ajustes.valoresRanitas) === '[10,20,30,40,50,60]') r.ajustes.valoresRanitas = [200, 220, 240, 260, 280, 300, 320, 340]; r.ajustes.ranitasV = 1; }
+    // La gente prefiere completar el puntaje: la moñona arranca apagada, y el sorteo de salida prendido (una vez; después manda lo que se escoja)
+    if (r.ajustes.mononaV !== 1) { r.ajustes.monona = 'sin'; r.ajustes.mononaV = 1; }
+    if (r.ajustes.sorteoV !== 1) { r.ajustes.sorteoSalida = true; r.ajustes.sorteoV = 1; }
     if (r.ajustes.temaV !== 1) { r.ajustes.tema = 'taberna'; r.ajustes.temaV = 1; }
     if (r.ajustes.todosV !== 1) { r.ajustes.terminar = 'todos'; r.ajustes.todosV = 1; }
     if (r.ajustes.ranaFijaV !== 1) { r.ajustes.ruletaBonus = 'nunca'; r.ajustes.ranaFijaV = 1; }

@@ -438,7 +438,21 @@
       <div class="demo-bt"><button class="btn2" data-a="botonDemo" data-v="A">Cambiar</button><button class="btn" data-a="botonDemo" data-v="B">Aceptar</button></div></div>`;
   }
   function vJuego() {
-    return avisoInstalar() + vJuego1();
+    return avisoInstalar() + vMusica() + vJuego1();
+  }
+  // ------------------------------------------------------------ música que suena detrás en la máquina (Spotify u otra app)
+  const SV = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+  function vMusica() {
+    const m = conectado && estado && estado.musica; if (!m || !m.titulo) return '';
+    return `<div class="card musica"><span class="mu-c">${/^data:image\//.test(m.cara || '') ? `<img src="${esc(m.cara)}" alt="">` : SV('<circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 18V5l12-2v13"/>')}</span>
+      <span class="mu-t"><b>${esc(m.titulo)}</b>${m.artista ? `<small>${esc(m.artista)}</small>` : ''}</span>
+      <button class="ic" data-a="musica" data-v="anterior" aria-label="Canción anterior">${SV('<path d="M19 20 9 12l10-8zM5 19V5"/>')}</button>
+      <button class="ic on" data-a="musica" data-v="${m.suena ? 'pausa' : 'play'}" aria-label="${m.suena ? 'Pausar' : 'Reproducir'}">${m.suena ? SV('<path d="M8 5v14M16 5v14"/>') : SV('<path d="M7 4l13 8-13 8z"/>')}</button>
+      <button class="ic" data-a="musica" data-v="siguiente" aria-label="Canción siguiente">${SV('<path d="m5 4 10 8-10 8zM19 5v14"/>')}</button></div>`;
+  }
+  function vMusicaMas() {
+    const m = estado && estado.musica; if (!m) return '';
+    return FIN + sec('musica', 'Música de fondo', 'Spotify y otras apps en la máquina') + `<div class="fila"><span class="t">Ver y controlar la música<small>${m.permiso ? (m.titulo ? esc(m.titulo) : 'Activado') : m.sinPantalla ? 'Esta máquina no trae ese permiso' : 'Falta el permiso Acceso a notificaciones'}</small></span>${m.permiso ? '' : `<button class="vt-usar" data-a="musica" data-v="permiso">Activar</button>`}</div>`;
   }
   function vJuego1() {
     const st0 = B.WEB && !pantallaAbierta() ? {} : (estado || {});
@@ -468,7 +482,7 @@
         <button class="acc" data-a="c" data-c="finTurno">${IC.skip}Fin de turno</button>
         <button class="acc" data-a="c" data-c="deshacer">${IC.undo}Deshacer</button>
         <button class="acc" data-a="ruleta">${IC.wheel}Ruleta</button>
-        <button class="acc" data-a="agregarJ">${IC.pm}Agregar</button>
+        ${st.tipo === 'torneo' ? '' : `<button class="acc" data-a="agregarJ">${IC.pm}Agregar</button>`}
         <button class="acc" data-a="c" data-c="callar">${IC.mute}Silenciar</button>
         <button class="acc" data-a="pantallaMenu">${IC.play}Menú en pantalla</button>
       </div>
@@ -568,7 +582,7 @@
       ${aj.tipoJuego === 'torneo' ? (estado && estado.torneo && !estado.torneo.campeon ? `<div class="card on pozo"><span class="lb2">Hay un torneo en curso</span><span>${estado.torneo.siguiente ? 'Siguiente: <b>' + esc(estado.torneo.siguiente.a) + '</b> vs <b>' + esc(estado.torneo.siguiente.b) + '</b>' : ''}</span><button class="btn2" data-a="c" data-c="torneoJugar" style="margin:8px 0 0">Seguir el torneo</button></div>` : ``) : ''}
       ${aj.tipoJuego === 'desafio' ? `<h2>Desafío</h2>${DESAFIOS.map((x) => `<div class="fila" data-a="desafioSel" data-v="${x[0]}" style="cursor:pointer"><button class="radio${aj.desafio === x[0] ? ' on' : ''}" aria-label="${x[1]}"></button><span class="t">${x[1]}<small>${x[2]}</small></span></div>`).join('')}
       ${aj.desafio === 'reloj60' ? `<div class="fila"><span class="t">Tiempo por jugador</span><select data-a="sel" data-k="desafioSeg">${[30, 45, 60, 90, 120].map((v) => `<option value="${v}"${(Number(aj.desafioSeg) || 60) === v ? ' selected' : ''}>${v} segundos</option>`).join('')}</select></div>` : `<div class="fila"><span class="t">Tiros por jugador</span><select data-a="sel" data-k="desafioTiros">${[3, 5, 6, 7, 10].map((v) => `<option value="${v}"${(Number(aj.desafioTiros) || (aj.desafio === 'rana3' ? 3 : 5)) === v ? ' selected' : ''}>${v} tiros</option>`).join('')}</select></div>`}${vRecords()}` : ''}
-      ${aj.tipoJuego === 'desafio' ? '<button class="btn grande" data-a="start" style="margin-top:14px">Start</button>' : `<h2>Reglas</h2>
+      ${aj.tipoJuego === 'desafio' ? tog('sorteoSalida', 'Sorteo de salida') + '<button class="btn grande" data-a="start" style="margin-top:14px">Start</button>' : `<h2>Reglas</h2>
       ${paso('puntosMeta', fmt(aj.puntosMeta), aj.tipoJuego === 'torneo' ? 'Puntos por partido' : 'Puntos para ganar')}`}
       ${aj.tipoJuego === 'desafio' ? '' : `${aj.tipoJuego === 'torneo' ? '' : `${aj.tipoJuego === 'liga' ? '' : tog('equipos', 'Jugar por equipos')}${aj.equipos && aj.tipoJuego !== 'liga' ? paso('nEquipos', aj.nEquipos, 'N° de equipos') : ''}`}
       ${selk('monona', 'Bonus o moñona', [['sin', 'Sin moñona'], ['1rana', '1 rana y esferas'], ['2ranas', '2 ranas y esferas'], ['2ranas1bot', '2 ranas + 1 botella']])}
@@ -1192,7 +1206,7 @@ ${FIN}${sec('tablero', 'Tablero y botones', 'Huecos, valores y teclas de la máq
 ${FIN}${sec('voznat', 'Voz natural', 'Voz por texto con ElevenLabs')}
       ${aj.vozClave && !elRechazada ? `<div class="fila junta"><span class="t">Caracteres disponibles<small>Este mes</small></span><b class="v" id="vtCuenta">${elQuedan == null ? '…' : elQuedan.toLocaleString('es-CO')}</b></div>`
         : `<div class="fila junta"><span class="t">Clave<small>${aj.vozClave ? 'Ya no sirve' : 'Sin clave'}</small></span><button class="vt-usar" data-a="vozClave">Poner</button></div>`}
-${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
+${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       ${vActualizaciones()}${FIN}${sec('maquina', 'Máquina', 'Publicidad, red propia y pantalla de inicio')}
       ${tog('publicidad', 'Publicidad en la pantalla de espera')}
       <button class="btn2" data-a="subirPub">${IC.file} Subir imagen o video de publicidad</button>
@@ -1496,6 +1510,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
       case 'planoHueco': hojaPlano(d.s); break;
       case 'nuevoH': cfg.tablero.push({ id: 'h' + Date.now().toString(36), nombre: 'Hueco nuevo', valor: 10, tipo: 'hueco', tecla: '' }); guardar(); pintar(); break;
       case 'subirPub': elegirArchivo('image/*,video/*', async (f) => { toast('Subiendo…', 20000); try { await api.subir('publicidad', f, ext(f)); aj.publicidad = true; await guardar(true); toast('Publicidad guardada'); recargar(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
+      case 'musica': cmd('musica', { op: d.v }); if (d.v === 'permiso') toast('En la máquina, activa Bolirana LaNegra en la lista', 5000); break;
       case 'kiosco': cmd('launcher', { activar: d.v === '1' }); toast(d.v === '1' ? 'En la máquina elige Bolirana LaNegra como inicio' : 'Listo', 3500); break;
       case 'red': cmd('redPropia', { activar: d.v === '1' }); toast(d.v === '1' ? 'La máquina mostrará el nombre y la clave de su red' : 'Red propia apagada', 3500); break;
       case 'actCelBuscar': N.actualizacionBuscar(); toast('Buscando…', 1500); break;
@@ -1800,8 +1815,8 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
         const fin = estado.fase === 'fin' || estado.capa === 'desafioFin' || estado.capa === 'torneoFin' ? [estado.capa, estado.fase, estado.tipo, (estado.comps || []).length].join() : '';
         if (fin && fin !== ultimoFin) { setTimeout(recargarSeguro, 1500); setTimeout(recargarSeguro, 6000); }
         ultimoFin = fin;
-        const f = JSON.stringify([estado.pantalla, estado.fase, estado.capa, estado.actual, estado.turno, estado.comps, B.WEB && pantallaAbierta(), estado.torneo, estado.desafio]);
-        const fa = JSON.stringify(estado.actualizacion || {});
+        const f = JSON.stringify([estado.pantalla, estado.fase, estado.capa, estado.actual, estado.turno, estado.comps, B.WEB && pantallaAbierta(), estado.torneo, estado.desafio, estado.musica]);
+        const fa = JSON.stringify([estado.actualizacion || {}, (estado.musica || {}).permiso, (estado.musica || {}).sinPantalla]);
         if (tab === 'mas' && fa !== firmaActu && $('modal').classList.contains('oculto') && !document.activeElement.matches('input,select')) { firmaActu = fa; pintar(); }
         if (tab === 'juego' && f !== firmaEstado && $('modal').classList.contains('oculto')) { firmaEstado = f; pintar(); }
         espera = estado._n == null ? 1000 : bt ? 600 : 30;

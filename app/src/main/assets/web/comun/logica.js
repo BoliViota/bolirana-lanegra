@@ -36,8 +36,10 @@
   Motor.prototype.guardar = function () { this.historial.push(JSON.stringify(this.st)); if (this.historial.length > 80) this.historial.shift(); };
 
   /** comps: [{id, nombre, miembros:[{id,nombre,av}], invitado}] ya en orden de salida */
-  Motor.prototype.nueva = function (comps) {
+  /** reglas: las que cambian solo para esta partida (un partido del torneo) */
+  Motor.prototype.nueva = function (comps, reglas) {
     this.reglas = JSON.parse(JSON.stringify(this.cfg.ajustes));
+    if (reglas) for (var q in reglas) this.reglas[q] = reglas[q];
     this.puestosLiga = ((this.cfg.liga && this.cfg.liga.puntos) || [1, 1, 1, 1, 1]).length;
     var aj = this.aj();
     this.historial = [];
@@ -51,7 +53,9 @@
     };
     if (aj.tipoJuego === 'loteria') {
       var v = (aj.loteriaValores && aj.loteriaValores.length) ? aj.loteriaValores : [200, 250, 300];
-      this.st.loteria = { numero: v[Math.floor(Math.random() * v.length)] };
+      // Un número mayor que la meta no se podría alcanzar: la partida acabaría antes
+      var meta = this.meta(), caben = v.filter(function (x) { return Number(x) > 0 && Number(x) < meta; }); if (caben.length) v = caben;
+      this.st.loteria = { numero: Number(v[Math.floor(Math.random() * v.length)]) };
       this.emitir('loteria', { numero: this.st.loteria.numero });
     }
     this.emitir('turno', { comp: this.actual(), jugador: this.lanzador() });
@@ -109,8 +113,24 @@
     return ok[falta];
   };
 
+  /** ¿Completó la meta? En un desempate ya la tienen todos: decide quien sume más en la ronda */
+  Motor.prototype.llego = function (c) { return !this.st.desempate && c.puntos >= this.meta(); };
+
+  /** Lotería: apenas el turno suma exacto el número, la ganó (no hay que terminar las bolas) */
+  Motor.prototype.loteria = function (c) {
+    var st = this.st, t = st.turno;
+    if (st.tipo !== 'loteria' || !st.loteria || t.loto || t.puntos !== st.loteria.numero) return null;
+    t.loto = true;
+    var lg = this.ganaDirecto('premioLoteria');
+    this.emitir('loteriaGanada', { comp: c, numero: st.loteria.numero, gana: lg });
+    if (lg) return this.gana(c, 'loteria');
+    c.puntos += Number(this.aj().bonusLoteria) || 0;
+    return null;
+  };
+
   Motor.prototype.despues = function (c) {
-    if (c.puntos >= this.meta()) return this.gana(c, 'meta');
+    var lo = this.loteria(c); if (lo) return lo;
+    if (this.llego(c)) return this.gana(c, 'meta');
     if (this.st.turno.bolas >= this.bolasTurno() && this.aj().cambioAutomatico) return { finTurno: true };
     return {};
   };
@@ -165,17 +185,10 @@
       this.emitir('monona', { comp: c, gana: mg });
       if (mg) return this.gana(c, 'monona');
       c.puntos += Number(aj.bonusMonona) || 0;
-      if (c.puntos >= this.meta()) return this.gana(c, 'meta');
-    }
-    if (st.tipo === 'loteria' && st.loteria && t.puntos === st.loteria.numero && t.puntos > 0) {
-      var lg = this.ganaDirecto('premioLoteria');
-      this.emitir('loteriaGanada', { comp: c, numero: st.loteria.numero, gana: lg });
-      if (lg) return this.gana(c, 'loteria');
-      c.puntos += Number(aj.bonusLoteria) || 0;
-      if (c.puntos >= this.meta()) return this.gana(c, 'meta');
+      if (this.llego(c)) return this.gana(c, 'meta');
     }
     // Completó la meta sin lanzar (le sumaron puntos desde el celular): también llegó
-    if (c.puntos >= this.meta()) return this.gana(c, 'meta');
+    if (this.llego(c)) return this.gana(c, 'meta');
     // Blanqueo: lanzó y no sumó nada (pasar el turno sin lanzar ninguna bola no cuenta como blanqueo)
     if (t.puntos === 0 && !t.sePaso && t.bolas > 0) {
       c.blanqueos++;
@@ -208,7 +221,7 @@
       }
       var x = st.comps[i];
       if (x.puesto != null || x.esperaGanar) continue;
-      if (x.puntos < this.meta()) break;
+      if (!this.llego(x)) break;
       // Ya tiene la meta completa (puntos ajustados desde el celular): no vuelve a lanzar, toma su puesto
       if (!this.igualaRonda()) { st.actual = i; return { ganador: this.ganar(x, 'meta') }; }
       x.esperaGanar = 'meta';
@@ -235,7 +248,8 @@
         return this.pasar();
       }
       // Era el último de la ronda: se decide entre todos los que llegaron en esta ronda
-      return this.cerrarRonda() || { ganador: this.ganar(c, motivo) };
+      var cierre = this.cerrarRonda(); if (cierre) return cierre;
+      return st.desempate ? this.pasar() : { ganador: this.ganar(c, motivo) };
     }
     return { ganador: this.ganar(c, motivo) };
   };
@@ -253,9 +267,21 @@
   Motor.prototype.cerrarRonda = function () {
     var st = this.st;
     var esperan = st.comps.filter(function (x) { return x.esperaGanar && x.puesto == null; });
-    if (!esperan.length) return null;
+    if (!esperan.length) {
+      if (!st.desempate || st.desempate === st.ronda) return null;
+      // Terminó una ronda de desempate: gana quien va arriba; si siguen iguales, otra ronda
+      var vivos = st.comps.filter(function (x) { return x.puesto == null; }).sort(function (a, b) { return b.puntos - a.puntos; });
+      if (vivos.length > 1 && vivos[0].puntos === vivos[1].puntos) { st.desempate = st.ronda; this.emitir('desempate', { puntos: vivos[0].puntos }); return null; }
+      return { ganador: this.ganar(vivos[0], 'meta') };
+    }
     var peso = function (x) { return x.esperaGanar === 'monona' || x.esperaGanar === 'loteria' ? 1 : 0; };
     esperan.sort(function (a, b) { return (peso(b) - peso(a)) || (b.puntos - a.puntos); });
+    // Torneo: uno queda eliminado, así que un empate exacto no se decide por quién lanzó primero
+    if (st.tipo === 'torneo' && esperan.length > 1 && peso(esperan[0]) === peso(esperan[1]) && esperan[0].puntos === esperan[1].puntos) {
+      st.comps.forEach(function (x) { delete x.esperaGanar; });
+      st.desempate = st.ronda; this.emitir('desempate', { puntos: esperan[0].puntos });
+      return null;
+    }
     var g = esperan[0], motivo = g.esperaGanar;
     st.comps.forEach(function (x) { delete x.esperaGanar; });
     if (esperan.length === 1) return { ganador: this.ganar(g, motivo) };
@@ -336,7 +362,7 @@
   };
 
   Motor.prototype.agregar = function (comp) {
-    if (!this.st || this.st.fase !== 'jugando') return;
+    if (!this.st || this.st.fase !== 'jugando' || this.st.tipo === 'torneo') return;   // en el torneo es uno contra uno
     this.guardar();
     this.st.comps.push({ id: comp.id, nombre: comp.nombre, miembros: comp.miembros, mi: 0, invitado: !!comp.invitado, puntos: 0, ranas: 0, blanqueos: 0, puesto: null, perdio: false });
   };

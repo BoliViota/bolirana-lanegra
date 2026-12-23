@@ -74,6 +74,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         servidor = new Servidor(this, this);
         servidor.iniciar();
         servidorBT = new ServidorBT(servidor);
+        musica = new Musica(this, j -> { servidor.avisarCambio(); js("window.BL&&BL.musica&&BL.musica(" + j + ")"); });
         // El control por Bluetooth se levanta solo cuando se prende el Bluetooth (aunque se prenda después)
         receptorBt = new android.content.BroadcastReceiver() {
             @Override
@@ -242,6 +243,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
                 case "actualizar": actualizador.instalar(); break;
                 case "buscarActualizacion": actualizador.buscar(); break;
                 case "bluetoothVisible": bluetoothVisible(); break;
+                case "musica": if (musica != null) musica.orden(datos.optString("op")); break;
             }
         });
     }
@@ -380,6 +382,39 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         ui.post(() -> { if (web != null) web.evaluateJavascript(codigo, null); });
     }
 
+    // ------------------------------------------------------------------ música de otra app detrás (Spotify)
+    private Musica musica;
+    @Override public String musica() { return musica == null ? null : musica.estado(); }
+
+    @Override
+    protected void onResume() { super.onResume(); if (musica != null) musica.revisar(); }
+
+    private Object pedidoAudio;
+    private final android.media.AudioManager.OnAudioFocusChangeListener oyeAudio = f -> { };
+    private final Runnable subirMusica = () -> bajarMusica(false);
+
+    /** Baja el volumen de la otra app mientras habla la bolirana (sin pausarla) y lo devuelve al terminar */
+    @SuppressWarnings("deprecation")
+    private void bajarMusica(boolean baja) {
+        ui.removeCallbacks(subirMusica);
+        if (baja && musica != null) { if (!musica.sePuedeBajar()) return; musica.alPedirBajar(); }
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (pedidoAudio == null) pedidoAudio = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                        .setOnAudioFocusChangeListener(oyeAudio).build();
+                android.media.AudioFocusRequest r = (android.media.AudioFocusRequest) pedidoAudio;
+                if (baja) am.requestAudioFocus(r); else am.abandonAudioFocusRequest(r);
+            } else if (baja) am.requestAudioFocus(oyeAudio, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+            else am.abandonAudioFocus(oyeAudio);
+        } catch (Exception ignored) { }
+        // Por si la pantalla se reinicia en plena voz: la música nunca queda baja para siempre
+        if (baja) ui.postDelayed(subirMusica, 60000);
+    }
+
     /** Métodos que el juego (JavaScript) puede llamar. */
     public class Puente {
         @JavascriptInterface public boolean vozLista() { return ttsListo; }
@@ -393,6 +428,9 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
             p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volumen)));
             tts.speak(texto, TextToSpeech.QUEUE_ADD, p, id);
         }
+
+        @JavascriptInterface public String musica() { String m = MaquinaActivity.this.musica(); return m == null ? "" : m; }
+        @JavascriptInterface public void bajarMusica(boolean baja) { ui.post(() -> MaquinaActivity.this.bajarMusica(baja)); }
 
         @JavascriptInterface public void callar() { if (ttsListo) tts.stop(); }
 
@@ -432,6 +470,8 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
 
     @Override
     protected void onDestroy() {
+        bajarMusica(false);
+        if (musica != null) { musica.cerrar(); musica = null; }
         apagarRed();
         if (receptorBt != null) { try { unregisterReceiver(receptorBt); } catch (Exception ignored) { } receptorBt = null; }
         if (actualizador != null) actualizador.cerrar();

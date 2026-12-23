@@ -460,3 +460,14 @@ select { -webkit-appearance: none; appearance: none; padding-right: 30px; backgr
 .tl-r b { display: block; font-size: 14px; }
 .tl-r span { color: var(--mu); }
 .tl-ver > .btn { margin-top: 14px; }
+/* Música que suena detrás en la máquina */
+.musica { display: flex; align-items: center; gap: 8px; padding: 12px; margin-bottom: 14px; }
+.musica .mu-c { flex: none; width: 46px; height: 46px; border-radius: 9px; overflow: hidden; background: var(--ac); color: #1d0e04; display: flex; align-items: center; justify-content: center; }
+.musica .mu-c img { width: 100%; height: 100%; object-fit: cover; } .musica .mu-c svg { width: 26px; }
+.musica .mu-t { flex: 1; min-width: 0; line-height: 1.3; margin-left: 4px; }
+.musica .mu-t b, .musica .mu-t small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.musica .mu-t b { font-size: 15px; } .musica .mu-t small { font-size: 13px; color: var(--mu); }
+.musica .ic { flex: none; } .musica .ic svg { width: 21px; height: 21px; }
+.musica .ic.on { background: var(--ac); color: #1d0e04; }
+/* Con la barra de "Partida en juego" abajo, el aviso sale encima de ella */
+body.con-barra .toast { bottom: calc(142px + env(safe-area-inset-bottom)); }

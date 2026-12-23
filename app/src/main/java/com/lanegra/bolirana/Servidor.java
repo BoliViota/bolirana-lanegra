@@ -49,6 +49,8 @@ public class Servidor {
     public interface Oyente {
         void accionMaquina(String accion, JSONObject datos);
         String nombreBluetooth();
+        /** La canción que suena detrás en la máquina, o null si este aparato no la sigue */
+        default String musica() { return null; }
     }
 
     /** Respuesta completa (se usa por Bluetooth y para la API). */
@@ -162,6 +164,8 @@ public class Servidor {
             if (p == null) return;
             if ("OPTIONS".equals(p.metodo)) { escribir(out, new Respuesta(204, "text/plain", new byte[0]), null); return; }
             if (p.ruta.startsWith("/media/")) { mediaConRango(p, out, p.ruta.substring(7)); return; }
+            // Lo que pasa en la partida solo lo dice la pantalla de la máquina: si alguien abre el juego en otro aparato, no lo cambia
+            if ("POST".equals(p.metodo) && p.ruta.equals("/api/estado") && !sock.getInetAddress().isLoopbackAddress()) { escribir(out, Respuesta.json(403, "{\"ok\":false}"), null); return; }
             Respuesta r = procesar(p.metodo, p.ruta, p.query, p.cuerpo);
             String rango = p.cabeceras.get("range");
             if (rango != null && r.estado == 200 && !p.ruta.startsWith("/api/")) escribirRango(out, r, rango);
@@ -533,7 +537,7 @@ public class Servidor {
             case "cmd": {
                 JSONObject o = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
                 String accion = o.optString("accion");
-                if (accion.equals("launcher") || accion.equals("salir") || accion.equals("redPropia") || accion.equals("actualizar") || accion.equals("buscarActualizacion") || accion.equals("bluetoothVisible")) {
+                if (accion.equals("launcher") || accion.equals("salir") || accion.equals("redPropia") || accion.equals("actualizar") || accion.equals("buscarActualizacion") || accion.equals("bluetoothVisible") || accion.equals("musica")) {
                     if (oyente != null) oyente.accionMaquina(accion, o);
                 } else {
                     encolar(o.toString());
@@ -584,7 +588,7 @@ public class Servidor {
                     e = estado; n = estadoN;
                 }
                 int dn; synchronized (candado) { dn = datosN; }
-                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); return Respuesta.json(o.toString()); }
+                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); String mu = oyente == null ? null : oyente.musica(); if (mu != null) o.put("musica", new JSONObject(mu)); return Respuesta.json(o.toString()); }
                 catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + ",\"_datos\":" + dn + "}"); }
             }
             case "tecla":
@@ -597,6 +601,9 @@ public class Servidor {
                 return Respuesta.json(404, "{\"ok\":false}");
         }
     }
+
+    /** Cambió la canción: los celulares que esperan novedades la reciben ya */
+    public void avisarCambio() { synchronized (candado) { estadoN++; candado.notifyAll(); } }
 
     private void encolar(String json) {
         synchronized (candado) {
