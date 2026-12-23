@@ -371,9 +371,8 @@ body.en-inicio #aviso { bottom: auto; top: 132px; left: 64px; transform: none; m
 body.en-inicio #cab { display: none; }
 #p-inicio.taberna { position: absolute; inset: 0; color: #fff7e6; }
 /* La portada sigue más allá del 16:9 (320 px a los lados, 180 arriba y abajo): llena también tabletas y celulares */
-#p-inicio .ti-fondo { position: absolute; left: -320px; top: -180px; width: 2560px; height: 1440px; background: #120a05 url(../img/fondo-inicio-ext.jpg) 0 0 / 2560px 1440px no-repeat; transform-origin: 1280px 590px; animation: tiZoom 18s ease-in-out infinite alternate; }
+#p-inicio .ti-fondo { position: absolute; left: -320px; top: -180px; width: 2560px; height: 1440px; background: #120a05 url(../img/fondo-inicio-ext.jpg) 0 0 / 2560px 1440px no-repeat; transform-origin: 1280px 590px; }
 #p-inicio .ti-sombra { position: absolute; left: -400px; right: -400px; top: 0; bottom: -400px; background: linear-gradient(180deg, rgba(18,8,2,0) 626px, rgba(18,8,2,.78) 886px, rgba(14,6,1,.95) 1080px, rgba(14,6,1,.98) 1200px); }
-@keyframes tiZoom { from { transform: scale(1); } to { transform: scale(1.045); } }
 #p-inicio .ti-led { position: absolute; left: 818px; top: 176px; width: 284px; height: 152px; border-radius: 9px; background-color: #0b0f1e; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.4px); background-size: 6px 6px; box-shadow: inset 0 0 18px rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 #p-inicio .ti-led-txt { display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: Doto, monospace; font-weight: 900; text-align: center; white-space: nowrap; }
 #p-inicio .ti-led-txt.ent { animation: tiLed .5s ease-out; }
@@ -393,15 +392,17 @@ body.en-inicio #cab { display: none; }
 #p-inicio .ti-mu { font-size: 16px; color: #d9bf98; }
 #p-inicio .ti-mu b { color: #fff7e6; }
 #p-inicio .ti-ip { font-size: 32px; font-weight: 800; color: #fff7e6; }
-#p-inicio .ti-cta { position: absolute; left: 960px; bottom: 58px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 18px 34px 18px 20px; border-radius: 999px; white-space: nowrap; background: linear-gradient(180deg, #ffe58a 0%, #f7b21b 48%, #d97a06 100%); color: #3a1700; font-family: Bungee, 'Chakra Petch', sans-serif; font-size: 27px; animation: tiLatido 1.8s ease-in-out infinite; }
+#p-inicio .ti-cta { position: absolute; left: 960px; bottom: 58px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 18px 34px 18px 20px; border-radius: 999px; white-space: nowrap; background: linear-gradient(180deg, #ffe58a 0%, #f7b21b 48%, #d97a06 100%); color: #3a1700; font-family: Bungee, 'Chakra Petch', sans-serif; font-size: 27px; box-shadow: 0 0 0 3px #ffe08a, 0 0 28px rgba(255,170,40,.55), 0 14px 40px rgba(0,0,0,.6); }
+/* El latido es una luz ya dibujada que sube y baja: así no se redibuja la pantalla en cada cuadro */
+#p-inicio .ti-cta::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 3px #fff3c4, 0 0 60px rgba(255,190,60,.95); opacity: 0; pointer-events: none; animation: tiLatido 1.8s ease-in-out infinite; }
 #p-inicio .ti-b { display: inline-flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; background: #3a1700; color: #ffd23f; font-family: Inter, sans-serif; font-weight: 800; font-size: 24px; }
-@keyframes tiLatido { 0%,100% { box-shadow: 0 0 0 3px #ffe08a, 0 0 28px rgba(255,170,40,.55), 0 14px 40px rgba(0,0,0,.6); } 50% { box-shadow: 0 0 0 3px #fff3c4, 0 0 60px rgba(255,190,60,.95), 0 14px 40px rgba(0,0,0,.6); } }
+@keyframes tiLatido { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
 #p-inicio .ti-modos { position: absolute; right: 48px; bottom: 44px; width: 560px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 #p-inicio .ti-modos span { padding: 8px 15px; border-radius: 999px; font-size: 16px; font-weight: 700; color: #f3dcb8; background: rgba(24,12,4,.75); border: 2px solid rgba(255,200,90,.35); }
 #p-inicio .ti-modos span.on { color: #3a1700; background: #ffd23f; border-color: #ffe58a; }
 #p-inicio.taberna .actu-ini { top: 96px; background: rgba(24,12,4,.92); border-color: #ffd23f; }
 body.en-inicio #aviso { top: 96px; }
-@media (prefers-reduced-motion: reduce) { #p-inicio .ti-fondo, #p-inicio .ti-cta, #p-inicio .ti-modo i, #p-inicio .ti-led-txt.ent { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #p-inicio .ti-cta::before, #p-inicio .ti-modo i, #p-inicio .ti-led-txt.ent { animation: none; } }
 #p-inicio.taberna .pub { top: 0; }
 
 /* Foto horizontal: llena el recuadro, sin cortar las caras (se recorta más abajo que arriba) */
@@ -568,7 +569,7 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 .vid-saltar b { font-family: var(--fd); color: #ffd23f; margin-right: 8px; font-weight: 400; }
 
 /* ============ INICIO: entrada después del video y animación de espera ============ */
-.ti-vida { position: absolute; inset: 0; pointer-events: none; transform-origin: 50% 38%; animation: tiZoom 18s ease-in-out infinite alternate; }
+.ti-vida { position: absolute; inset: 0; pointer-events: none; }
 /* Bombillos que titilan */
 .ti-foco { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: radial-gradient(circle, rgba(255,226,160,.85), rgba(255,180,70,.22) 38%, transparent 70%); mix-blend-mode: screen; animation: tiFoco 3.2s ease-in-out infinite; }
 @keyframes tiFoco { 0%,100% { opacity: .25; } 45% { opacity: .85; } 50% { opacity: .35; } 55% { opacity: .8; } }
@@ -578,7 +579,7 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 /* Brillo que cruza el letrero dorado cada pocos segundos */
 .ti-brillo { position: absolute; left: 470px; top: 360px; width: 980px; height: 340px; overflow: hidden; -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%); }
 .ti-brillo i { position: absolute; top: -30%; left: -25%; width: 150px; height: 160%; background: linear-gradient(90deg, transparent, rgba(255,250,225,.7), transparent); transform: skewX(-22deg); mix-blend-mode: screen; animation: tiBarre 7s ease-in-out infinite; }
-@keyframes tiBarre { 0%, 72% { left: -25%; } 90%, 100% { left: 115%; } }
+@keyframes tiBarre { 0%, 72% { transform: translateX(0) skewX(-22deg); } 90%, 100% { transform: translateX(1372px) skewX(-22deg); } }
 /* Chispas doradas que suben de la boca de la rana */
 .ti-chispas i { position: absolute; top: 790px; width: 5px; height: 5px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 8px 3px rgba(255,200,60,.85); opacity: 0; animation: tiChispa 3.1s ease-out infinite; }
 @keyframes tiChispa { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 8% { opacity: 1; } 45% { opacity: 0; transform: translate(18px, -120px) scale(1); } 100% { opacity: 0; transform: translate(18px, -120px); } }
@@ -590,7 +591,7 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 #p-inicio.previa > *:not(.ti-fondo) { visibility: hidden; }
 #p-inicio.previa .ti-fondo, #p-inicio.previa *, #p-inicio.previa .ti-cta { animation-play-state: paused; }
 #p-inicio.entra .ti-sombra { animation: tiAparece .55s ease-out both; }
-#p-inicio.entra .ti-vida { opacity: 0; animation: tiAparece .6s 1.25s ease-out forwards, tiZoom 18s 1.85s ease-in-out infinite alternate; }
+#p-inicio.entra .ti-vida { opacity: 0; animation: tiAparece .6s 1.25s ease-out forwards; }
 #p-inicio.entra .ti-led { animation: tiLedOn .22s steps(1) both; }
 @keyframes tiLedOn { 0% { opacity: 1; } 18% { opacity: .1; } 34% { opacity: 1; } 55% { opacity: .35; } 75%, 100% { opacity: 1; } }
 /* El golpe es al 60 % de cada animación (0,18 s) */
@@ -602,7 +603,7 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 @keyframes tiBaja { 0% { opacity: 0; transform: translateY(-120px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateY(6px); animation-timing-function: ease-out; } 100% { opacity: 1; transform: none; } }
 @keyframes tiIzq { 0% { opacity: 0; transform: translateX(-620px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateX(12px); animation-timing-function: ease-out; } 100% { opacity: 1; transform: none; } }
 @keyframes tiDer { 0% { opacity: 0; transform: translateX(160px); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateX(-6px); animation-timing-function: ease-out; } 100% { opacity: 1; transform: none; } }
-#p-inicio.entra .ti-cta { animation: tiCae1 .3s .87s linear both, tiLatido 1.8s 1.6s ease-in-out infinite; }
+#p-inicio.entra .ti-cta { animation: tiCae1 .3s .87s linear both; }
 @keyframes tiCae1 { 0% { opacity: 0; transform: translateX(-50%) scale(1.9); animation-timing-function: cubic-bezier(.5,0,.9,.6); } 60% { opacity: 1; transform: translateX(-50%) scale(.95); animation-timing-function: ease-out; } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 /* Destello en el momento del golpe */
 #p-inicio .ti-modos span { position: relative; }
@@ -701,12 +702,12 @@ body:not(.en-inicio) #aviso { bottom: auto; top: 56px; transform: translate(-50%
 .alfa { transition: opacity .06s; }
 
 /* Aparato lento: la espera sigue viva, pero sin lo que más cuesta dibujar (acercamiento a pantalla completa y mezclas de luz) */
-.ligero .ti-vida, .ligero #p-inicio.entra .ti-vida { animation: none; opacity: 1; }
-.ligero .ti-foco, .ligero .ti-neon, .ligero .ti-brillo i { mix-blend-mode: normal; }
-.ligero .ti-brillo { -webkit-mask: none; mask: none; }
-.ligero .ti-confeti i:nth-child(even) { display: none; }
+/* Aparato lento: la espera queda quieta (solo cambia el tablero de luces) y los botones responden de una */
+.ligero #p-inicio .ti-vida { display: none; }
+.ligero #p-inicio .ti-cta::before, .ligero #p-inicio .ti-modo i { animation: none; }
+.ligero .foto.entera img.fondo { filter: none; opacity: .3; }
+.ligero .an-bonus .an-rayos, .ligero .rueda.listo .rl-halo { animation: none; }
 .ligero .rl-flecha, .ligero .an-bonus .an-estrellas svg { filter: none; }
-.ligero #p-inicio .ti-fondo { animation: none; }
 
 /* ---- Pantallas que no son 16:9: lo que cubre la pantalla cubre también lo que sobra */
 .tema-taberna #capa { box-shadow: 0 0 0 400px #140a04; }

@@ -107,7 +107,8 @@ public class Servidor {
     public void iniciar() {
         if (activo) return;
         activo = true;
-        pool = Executors.newFixedThreadPool(12);
+        // Cada celular conectado ocupa uno esperando novedades: con pocos, los sonidos y las fotos hacían fila
+        pool = Executors.newFixedThreadPool(40);
         Thread t = new Thread(() -> {
             try {
                 socket = new ServerSocket();
@@ -784,7 +785,9 @@ public class Servidor {
         h.append("Content-Length: ").append(n).append("\r\n");
         h.append("Accept-Ranges: bytes\r\n");
         if (parcial) h.append("Content-Range: bytes ").append(ini).append('-').append(fin).append('/').append(largo).append("\r\n");
-        h.append("Cache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+        // La foto cambia de dirección (?v=) cuando se reemplaza: se puede guardar sin riesgo de ver la vieja
+        boolean fija = p.query.containsKey("v") && mime(nombre).startsWith("image/");
+        h.append(fija ? "Cache-Control: max-age=604800\r\n" : "Cache-Control: no-cache\r\n").append("Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
         out.write(h.toString().getBytes(StandardCharsets.UTF_8));
         if (!"HEAD".equals(p.metodo)) {
             try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
@@ -888,7 +891,9 @@ public class Servidor {
         h.append("Content-Type: ").append(r.tipo).append("\r\n");
         h.append("Content-Length: ").append(r.cuerpo.length).append("\r\n");
         h.append("Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
-        h.append("Cache-Control: no-store\r\n");
+        // Las imágenes y letras de la app se guardan en memoria: no se vuelven a leer cada vez que cambia la pantalla
+        boolean fija = extra != null && r.estado == 200 && (r.tipo.startsWith("image/") || r.tipo.startsWith("font/"));
+        h.append(fija ? "Cache-Control: max-age=3600\r\n" : "Cache-Control: no-store\r\n");
         if (extra != null) h.append(extra);
         h.append("Connection: close\r\n\r\n");
         out.write(h.toString().getBytes(StandardCharsets.UTF_8));

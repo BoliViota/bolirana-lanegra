@@ -785,7 +785,7 @@
   }
 
   // ============================================================ PARTIDA
-  var firma = '';
+  var firma = '', puestosAntes = '';
   function rPartida() {
     if (!motor || !motor.st) { ir('inicio'); return; }
     var st = motor.st, aj = cfg.ajustes, n = st.comps.length, dos = n <= 2, act = motor.actual();
@@ -837,7 +837,9 @@
     });
     // La lista se ordena por posición (quien va ganando arriba) y las filas se deslizan a su nuevo lugar
     var filasFj = Array.prototype.slice.call(cont.querySelectorAll('.fj'));
-    var antes = {}; filasFj.forEach(function (el) { antes[el.getAttribute('data-id')] = el.getBoundingClientRect().top; });
+    // Medir la pantalla cuesta: solo se hace si alguien cambió de puesto
+    var puestosAhora = orden.map(function (c) { return c.id; }).join(','), mueve = puestosAhora !== puestosAntes; puestosAntes = puestosAhora;
+    var antes = {}; if (mueve) filasFj.forEach(function (el) { antes[el.getAttribute('data-id')] = el.getBoundingClientRect().top; });
     Array.prototype.forEach.call(cont.querySelectorAll('.fj'), function (el) {
       var c = st.comps.filter(function (x) { return x.id === el.getAttribute('data-id'); })[0]; if (!c) return;
       // Quien ya ganó su puesto lleva aro dorado y medalla; quien llegó a la meta y espera que cierre la ronda, estrella
@@ -855,9 +857,9 @@
       el.style.order = orden.indexOf(c);
     });
     var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!quieto) filasFj.forEach(function (el) {
+    var esc2 = mueve && filasFj.length ? (document.getElementById('escenario').getBoundingClientRect().height / 1080) || 1 : 1;
+    if (!quieto && mueve) filasFj.forEach(function (el) {
       var a = antes[el.getAttribute('data-id')]; if (a == null) return;
-      var esc2 = (document.getElementById('escenario').getBoundingClientRect().height / 1080) || 1;
       var d = (a - el.getBoundingClientRect().top) / esc2;
       if (Math.abs(d) < 2) return;
       el.style.transition = 'none'; el.style.transform = 'translateY(' + d + 'px)';
@@ -1139,12 +1141,13 @@
       '<span class="rl-total" id="rlTot">Lleva ' + fmt(d.comp.puntos) + ' pts</span></div></div></div>';
     el.classList.remove('oculto');
     var idx = Math.floor(Math.random() * n), giro = 360 * 6 + (360 - idx * seg);
-    Sonido.efecto('menu');
-    setTimeout(function () { var g = $('gira'); if (g) g.style.transform = 'rotate(' + giro + 'deg)'; }, 120);
+    // Los tiempos son los mismos de .gira en juego.css
+    setTimeout(function () { var g = $('gira'); if (g) { g.style.transform = 'rotate(' + giro + 'deg)'; Sonido.ruletaGira(giro, seg, 4.2, [.12,.6,.1,1]); } }, 120);
     var motorRuleta = motor, desRuleta = des, conMotor = !d.alResolver;
     var sigue = function () { return conMotor ? (motor === motorRuleta && !!motor) : (des === desRuleta && !!des); };
     // Si otra ventana tapó la ruleta mientras giraba (menú, comando del celular), el premio igual se aplica
     var miCapa = capa, mia = function () { return capa === miCapa; };
+    var vigila = setInterval(function () { if (!mia()) Sonido.ruletaPara(); }, 150); setTimeout(function () { clearInterval(vigila); }, 4500);
     var poner = function (id, prop, val) { var e = mia() ? $(id) : null; if (e) e[prop] = val; };
     setTimeout(function () {
       if (!sigue()) return;   // la partida se cerró mientras giraba
@@ -1161,7 +1164,7 @@
       poner('rlEst', 'textContent', descuento ? 'Descuento' : perdido ? 'Se pasa de la meta' : '¡Premio!');
       poner('rRes', 'innerHTML', (descuento ? '−' : '+') + fmt(v));
       poner('rlTot', 'innerHTML', perdido ? 'No suma: en profesional hay que llegar exacto' : d.comp.nombre.replace(/[<>&]/g, '') + ' queda con <b>' + fmt(nuevo) + '</b> pts');
-      Sonido.premio(v, descuento);
+      Sonido.premio(v, descuento, perdido ? 'perdido' : d.tipo);
       if (!descuento && !perdido && mia()) confeti(2200);
       setTimeout(function () {
         if (!sigue()) return;
@@ -1169,7 +1172,7 @@
         if (!tapada) { el.classList.add('oculto'); el.className = 'capa oculto'; el.style.background = ''; capa = null; }
         if (!conMotor) { d.alResolver(v); return; }
         resultado(motor.resolverRuleta(v)); if (!tapada) rPartida(); soltarEspera();
-      }, 3000);
+      }, descuento || perdido ? 3000 : 3600);   // el premio deja oír la celebración
     }, 4500);
   }
 
@@ -2225,34 +2228,41 @@
   var piezas = [], confHasta = 0, anim = false;
   function confeti(ms) {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (ligero) ms = Math.min(ms, 1800);
     confHasta = Math.max(confHasta, Date.now() + ms);
     var cs = getComputedStyle(document.body), cols = [cs.getPropertyValue('--ac').trim(), cs.getPropertyValue('--ac2').trim(), cs.getPropertyValue('--nu').trim(), '#ffffff'];
-    for (var i = 0, tope = ligero ? 50 : 110; i < tope; i++) piezas.push({ x: Math.random() * 1920, y: -20 - Math.random() * 400, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: Math.random() * 3, vr: (Math.random() - .5) * .3, w: 10 + Math.random() * 14, h: 6 + Math.random() * 10, c: cols[i % 4] });
+    for (var i = 0, tope = ligero ? 30 : 110; i < tope; i++) piezas.push({ x: Math.random() * 1920, y: -20 - Math.random() * 400, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: Math.random() * 3, vr: (Math.random() - .5) * .3, w: 10 + Math.random() * 14, h: 6 + Math.random() * 10, c: cols[i % 4] });
     if (!anim) { anim = true; requestAnimationFrame(cuadro); }
   }
   // Modo liviano automático: si el aparato es lento, se apagan brillos y se reduce el confeti
   var ligero = false;
   function medirAparato() {
+    if (ligero) return;   // ya se sabe que es lento: medirlo así daría bien y volvería a encender lo pesado
     var n = 0, t0 = performance.now();
     (function f(t) {
       n++;
       if (t - t0 < 2500) { requestAnimationFrame(f); return; }
       var fps = n * 1000 / (t - t0);
-      ligero = fps < 48; document.body.classList.toggle('ligero', ligero);
-      try { localStorage.setItem('blLigero', ligero ? '1' : ''); } catch (e) { }   // desde el próximo encendido arranca ya así
+      if (fps >= 50) return;
+      ligero = true; document.body.classList.add('ligero');
+      try { localStorage.setItem('blLigero', '1'); } catch (e) { }   // desde el próximo encendido arranca ya así
     })(t0);
   }
   try { if (localStorage.getItem('blLigero')) { ligero = true; document.body.classList.add('ligero'); } } catch (e) { }
-  setTimeout(medirAparato, 24000);
-  function cuadro() {
+  setTimeout(medirAparato, 24000); setTimeout(medirAparato, 90000); setInterval(medirAparato, 600000);
+  var cuadroT = 0;
+  function cuadro(t) {
+    // A 30 cuadros por segundo el confeti se ve igual y deja libre la mitad del tiempo para los botones y las bolas
+    if (t - cuadroT < 28) { requestAnimationFrame(cuadro); return; }
+    var paso = Math.min(2.5, cuadroT ? (t - cuadroT) / 16.7 : 1); cuadroT = t;
     // El confeti se dibuja a media resolución (960×540): se ve igual y cuesta 4 veces menos
     var cv = $('confeti'), g = cv.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     var sigue = Date.now() < confHasta;
-    if (sigue && piezas.length < (ligero ? 90 : 220) && Math.random() < (ligero ? .2 : .35)) piezas.push({ x: Math.random() * 1920, y: -20, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: 0, vr: .2, w: 14, h: 8, c: '#ffffff' });
+    if (sigue && piezas.length < (ligero ? 45 : 220) && Math.random() < (ligero ? .2 : .7)) piezas.push({ x: Math.random() * 1920, y: -20, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: 0, vr: .2, w: 14, h: 8, c: '#ffffff' });
     var vivas = [];
     for (var i = 0; i < piezas.length; i++) {
-      var p = piezas[i]; p.x += p.vx; p.y += p.vy; p.vy += .05; p.r += p.vr;
+      var p = piezas[i]; p.x += p.vx * paso; p.y += p.vy * paso; p.vy += .05 * paso; p.r += p.vr * paso;
       if (p.y >= 1120) continue;
       vivas.push(p);
       var c = Math.cos(p.r) * .5, sn = Math.sin(p.r) * .5;
@@ -2260,7 +2270,7 @@
       g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
     }
     piezas = vivas;
-    if (piezas.length || sigue) requestAnimationFrame(cuadro); else { anim = false; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
+    if (piezas.length || sigue) requestAnimationFrame(cuadro); else { anim = false; cuadroT = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
   }
 
 
@@ -2292,14 +2302,21 @@
       configLista = true;
     }).catch(function () { setTimeout(cargarConfig, 1500); });
   }
+  var infoVista = '';
+  /** El inicio solo se vuelve a dibujar si cambió la red: rehacerlo cada 15 s trababa la máquina un momento */
+  function infoCambio() {
+    var s = JSON.stringify(info), igual = s === infoVista; infoVista = s;
+    if (!igual && (pant === 'inicio' || pant === 'operador')) render();
+  }
   function leerInfo() {
     if (AN) {
+      if (motor || des || capa) return;   // jugando no hace falta la red y preguntarla frena la pantalla
       info.ip = AN.ip ? AN.ip() : '';
       try { info.bt = AN.nombreBluetooth ? AN.nombreBluetooth() : ''; } catch (e) { }
       try { var r = AN.redPropiaInfo ? AN.redPropiaInfo() : ''; info.red = r ? JSON.parse(r) : null; } catch (e) { info.red = null; }
-      if (pant === 'inicio' || pant === 'operador') render();
+      infoCambio();
     } else {
-      api.get('/api/info').then(function (i) { info.ip = i.ip; info.bt = i.bt || ''; if (pant === 'inicio') render(); }).catch(function () { });
+      api.get('/api/info').then(function (i) { info.ip = i.ip; info.bt = i.bt || ''; infoCambio(); }).catch(function () { });
     }
   }
 

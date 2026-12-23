@@ -100,14 +100,19 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
             }
         });
 
-        WebView.setWebContentsDebuggingEnabled(true);
+        WebView.setWebContentsDebuggingEnabled(false);
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        // Fotos y fondos quedan en memoria (cada archivo dice si se puede guardar). Al instalar otra versión se empieza limpio
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        String version = actualizador.nombreVersion();
+        if (!version.equals(Prefs.de(this).getString("cacheDe", ""))) { web.clearCache(true); Prefs.de(this).edit().putString("cacheDe", version).apply(); }
+        // La pantalla y el sonido del juego tienen prioridad sobre lo demás que corra en la cajita
+        if (android.os.Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.setWebViewClient(new WebViewClient() {
             // Si el motor de la pantalla (WebView) se cae, la app se reinicia sola en vez de cerrarse
             @android.annotation.TargetApi(26)

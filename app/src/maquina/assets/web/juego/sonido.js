@@ -17,30 +17,38 @@
   var paquetes = {};   // id -> paquete.json
   var android = window.AndroidBL || null;
 
-  var ctx = null;
+  // Una sola salida de audio para los efectos y la música generada, con búfer amplio ('playback'): en cajitas lentas el modo
+  // de baja demora se entrecorta y ensucia también las voces. Si pasa un rato sin usarse se apaga, para no gastar procesador.
+  var ctx = null, dormida = false, duermeT = null;
   function audioCtx() {
     if (!ctx) {
       var C = window.AudioContext || window.webkitAudioContext;
-      if (C) { try { ctx = new C({ latencyHint: 'playback' }); } catch (e) { ctx = new C(); } }
+      if (C) { try { ctx = new C({ latencyHint: 'playback' }); } catch (e) { try { ctx = new C(); } catch (e2) { return null; } } }
     }
-    if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { } }
+    if (!ctx) return null;
+    if (ctx.state !== 'running') { try { var p = ctx.resume(); if (p && p.then) p.then(function () { dormida = false; }, function () { }); } catch (e) { } }
+    clearTimeout(duermeT); duermeT = setTimeout(dormir, 25000);
     return ctx;
+  }
+  function dormir() {
+    if (!ctx || ctx.state !== 'running') return;
+    if (musicas.length) { duermeT = setTimeout(dormir, 10000); return; }
+    dormida = true; try { ctx.suspend(); } catch (e) { }
   }
 
   // ------------------------------------------------------------ efectos inmediatos (botones y entrada del inicio)
-  // Van ya decodificados en memoria y por una salida de baja demora: suenan en el mismo instante del toque.
-  var fxCtx = null, fx = {}, entradaSuena = null, sinMenu = false;
-  function fxAudio() {
-    if (!fxCtx) {
-      var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
-      try { fxCtx = new C({ latencyHint: 'interactive' }); } catch (e) { try { fxCtx = new C(); } catch (e2) { return null; } }
-    }
-    if (fxCtx.state !== 'running') { try { var p = fxCtx.resume(); if (p && p.catch) p.catch(function () { }); } catch (e) { } }
-    return fxCtx;
+  // Van ya decodificados en memoria: suenan apenas se toca.
+  var fx = {}, entradaSuena = null, sinMenu = false, giraSuena = null;
+  /** En qué momento (0..1) la curva de movimiento cubic-bezier llega a la parte y (0..1) del recorrido */
+  function tiempoCurva(y, k) {
+    var f = function (u, p, q) { return 3 * (1 - u) * (1 - u) * u * p + 3 * (1 - u) * u * u * q + u * u * u; }, a = 0, b = 1;
+    for (var i = 0; i < 22; i++) { var m = (a + b) / 2; if (f(m, k[1], k[3]) < y) a = m; else b = m; }
+    return f((a + b) / 2, k[0], k[2]);
   }
+  function fxAudio() { return audioCtx(); }
   function cargarFx() {
     var c = fxAudio(); if (!c) return;
-    ['cambiar', 'aceptar', 'entrada', 'destello', 'tiempo', 'bolas'].forEach(function (n) {
+    ['cambiar', 'aceptar', 'entrada', 'destello', 'tiempo', 'tic', 'premio', 'bolas'].forEach(function (n) {
       fetch(n === 'bolas' ? '../video/inicio-partida.m4a' : 'fx/' + n + '.wav').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); })
         .then(function (b) { c.decodeAudioData(b, function (a) { fx[n] = a; }, function () { }); }).catch(function () { });
     });
@@ -49,7 +57,7 @@
     var c = fxAudio(); if (!c || !fx[n] || !(vol > 0)) return null;
     var s = c.createBufferSource(), g = c.createGain(); s.buffer = fx[n]; g.gain.value = vol; s.connect(g); g.connect(c.destination);
     // Si el audio aún está bloqueado (navegador sin tocar), no se deja en cola para que suene tarde
-    if (c.state !== 'running') { if (n === 'entrada') return null; }
+    if (c.state !== 'running' && !dormida && n === 'entrada') return null;
     s.start(); return { s: s, g: g };
   }
   setTimeout(cargarFx, 0);
@@ -90,21 +98,51 @@
 
   // ------------------------------------------------------------ archivos de audio
   var clipsActivos = [];
-  // Audios ya cargados en memoria (reproductor normal del sistema: suena limpio, sin cortes).
-  // Se dejan listos al arrancar para que al caer la bola solo haya que darle play.
-  var listos = {};   // url -> elemento <audio> ya cargado
-  function cargar(url) {
-    if (!url || listos[url]) return;
-    var a = new Audio(); a.preload = 'auto'; a.src = url;
+  // Cada audio se trae COMPLETO a la memoria antes de necesitarlo. Al sonar no se lee nada del servidor ni del disco: aunque
+  // la pantalla esté ocupada o haya varios celulares conectados, no se queda esperando datos.
+  var datos = {};       // url -> dirección del audio en memoria
+  var duraciones = {};  // url -> segundos
+  var listos = {};      // url -> reproductor ya abierto (solo los que deben sonar en el instante: puntos, bola perdida)
+  var porTraer = [], trayendo = false, pedidas = {};
+  function cargar(url, alInstante) {
+    if (!url) return;
+    if (alInstante && datos[url] && !listos[url]) abrir(url, true);
+    if (datos[url] || pedidas[url]) return;
+    pedidas[url] = alInstante ? 2 : 1; porTraer.push(url); traer();
+  }
+  // De a uno, para no ahogar la máquina al encender
+  function traer() {
+    if (trayendo) return; var url = porTraer.shift(); if (!url) return;
+    trayendo = true;
+    var sigue = function () { trayendo = false; traer(); };
+    fetch(url).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
+      datos[url] = URL.createObjectURL(b); abrir(url, pedidas[url] === 2);
+    }).catch(function () { delete pedidas[url]; }).then(sigue, sigue);
+  }
+  function abrir(url, dejar) {
+    var a = new Audio(); a.preload = 'auto'; a.src = datos[url];
+    if (dejar) listos[url] = a;
+    a.onloadedmetadata = function () {
+      if (isFinite(a.duration) && a.duration > 0) duraciones[url] = a.duration;
+      a.onloadedmetadata = null;
+      if (!dejar) { a.removeAttribute('src'); try { a.load(); } catch (e) { } }   // solo se quería la duración: no deja un reproductor abierto
+    };
     try { a.load(); } catch (e) { }
-    listos[url] = a;
+  }
+  /** Suelta los audios que ya no usa nadie (por ejemplo, grabaciones reemplazadas) */
+  function soltarViejos(sirven) {
+    Object.keys(datos).forEach(function (u) {
+      if (sirven[u] || clipsActivos.some(function (a) { return a._url === u; })) return;
+      URL.revokeObjectURL(datos[u]); delete datos[u]; delete listos[u]; delete pedidas[u]; delete duraciones[u];
+    });
   }
   function clip(url, volumen, maxMs) {
     var pre = listos[url];
     cargar(url);   // para la próxima vez
     return new Promise(function (resolver) {
       // El ya cargado si está libre; si está sonando (dos bolas seguidas), uno nuevo (sale de la caché del navegador)
-      var a = pre && pre.paused && clipsActivos.indexOf(pre) < 0 ? pre : new Audio(url);
+      var a = pre && pre.paused && clipsActivos.indexOf(pre) < 0 ? pre : new Audio(datos[url] || url);
+      a._url = url;
       if (a === pre) { try { a.currentTime = 0; } catch (e) { } }
       a.volume = Math.max(0, Math.min(1, volumen == null ? 1 : volumen));
       var listo = false, uso = a._uso = (a._uso || 0) + 1;
@@ -174,8 +212,7 @@
   /** Segundos que dura un audio (el real si ya cargó) o una frase dicha por la voz sintética */
   function durAudio(r, frase) {
     if (!r) return 0.8 + String(frase || '').length * 0.075;
-    var a = listos[r.url];
-    return a && isFinite(a.duration) && a.duration > 0 ? a.duration : (r.dur || 3);
+    return duraciones[r.url] || r.dur || 3;
   }
   /** Los clips largos de la biblioteca ya traen su música y su celebración. */
   function traeMusica(r) { return r && r.origen === 'biblioteca' && r.dur >= 7; }
@@ -231,7 +268,9 @@
     }
     function programar() {
       if (!activo) return;
-      while (siguiente < c.currentTime + 0.25) {
+      // Con más de un segundo por delante: si la pantalla se ocupa un momento, la música no se corta
+      if (siguiente < c.currentTime) siguiente = c.currentTime + 0.05;
+      while (siguiente < c.currentTime + 1.3) {
         var m = mel[paso % mel.length];
         if (m != null) {
           var f = 523.25 * Math.pow(2, m / 12);
@@ -267,7 +306,8 @@
 
   /** Música desde archivo subido (modo personalizado). */
   function musicaArchivo(url, volumen) {
-    var a = new Audio(url);
+    cargar(url);
+    var a = new Audio(datos[url] || url);
     a.volume = volumen;
     var p = a.play(); if (p && p.catch) p.catch(function () { });
     var fade = null;
@@ -340,14 +380,25 @@
   function precargar() {
     clearTimeout(precargaT);
     precargaT = setTimeout(function () {
-      var slots = ['cel_rana', 'cel_botella', 'cel_ranita', 'cel_alto', 'cel_monona', 'cel_ganador', 'turno', 'menu', 'blanqueo', 'se_paso', 'loteria', 'credito'];
-      (cfg.tablero || []).forEach(function (h) { slots.push('voz_v' + h.valor, 'cel_v' + h.valor); });
-      [200, 250, 300, 350, 400, 450, 500, 550, 600].forEach(function (v) { slots.push('voz_v' + v); });
-      slots.forEach(function (sl) {
-        try { var r = resolver(sl, { valor: 0, nombre: '' }); if (r) cargar(r.url); } catch (e) { }
+      var sirven = {}, poner = function (u, ya) { if (u) { sirven[u] = 1; cargar(u, ya); } };
+      var momento = function (sl, ya) {
+        try { var r = resolver(sl, { valor: 0, nombre: '' }); if (r) poner(r.url, ya); } catch (e) { }
         // Todos los clips que pueden tocar (se elige uno al azar al sonar): así ninguno llega tarde
-        try { if (fuente() !== 'sintetica') B.asignacion(cfg, sl).forEach(function (id) { if (B.clipBiblioteca(id)) cargar(urlBib(id)); }); } catch (e) { }
-      });
+        try {
+          if (fuente() !== 'sintetica') B.asignacion(cfg, sl).forEach(function (id) {
+            if (id === '@jugador') { for (var n = 1; n <= Math.max(8, Math.min(16, (cfg.jugadores || []).length)); n++) if (B.clipBiblioteca('jugadores_' + n)) poner(urlBib('jugadores_' + n)); }
+            else if (B.clipBiblioteca(id)) poner(urlBib(id), ya);
+          });
+        } catch (e) { }
+      };
+      // Primero lo que suena al instante con cada bola; después el resto
+      var vistos = {}; (cfg.tablero || []).map(function (h) { return h.valor; }).concat([200, 250, 300, 350, 400, 450, 500, 550, 600]).forEach(function (v) { if (!vistos[v]) { vistos[v] = 1; momento('voz_v' + v, true); } });
+      momento('perdida', true); momento('menu', true);
+      ['inicio', 'turno', 'cel_rana', 'cel_botella', 'cel_ranita', 'cel_alto', 'cel_monona', 'cel_ganador', 'gano', 'llego', 'blanqueo', 'se_paso', 'loteria', 'empate', 'cero', 'credito'].forEach(function (x) { momento(x); });
+      Object.keys(vistos).forEach(function (v) { momento('cel_v' + v); });
+      (cfg.jugadores || []).forEach(function (j) { poner(B.urlMedia(cfg, 'nombre_' + j.id)); });
+      if (fuente() === 'paquete') ['mus_cel', 'mus_ganador'].forEach(function (x) { poner(B.urlPaquete(paquetes[cfg.ajustes.paqueteSonidos], x)); });
+      soltarViejos(sirven);
     }, 400);
   }
   function esperarLibre(maxMs) {
@@ -475,12 +526,44 @@
       });
     },
 
-    /** Premio de la ruleta: dice los puntos con la voz de la biblioteca (o la sintética). */
-    premio: function (valor, resta) {
+    /**
+     * La ruleta girando: un golpe por cada división que pasa bajo la flecha, con la misma curva de frenado de la imagen.
+     * Todos se programan de una en la salida de audio: aunque la pantalla se ocupe, no se atrasan ni se cortan.
+     */
+    ruletaGira: function (giro, seg, dur, curva) {
+      Sonido.ruletaPara();
+      var c = audioCtx(); if (!c || !fx.tic || (c.state !== 'running' && !dormida) || !(volMus() > 0)) return;
+      var sale = c.createGain(); sale.gain.value = 1; sale.connect(c.destination); giraSuena = sale;
+      var t0 = c.currentTime + 0.03 - Math.min(0.12, c.outputLatency || c.baseLatency || 0), antes = -1, vol = 0.3 + 0.6 * volMus();
+      // La división está a media casilla del número: se cruza en seg/2, seg*3/2…
+      for (var a = seg / 2; a < giro; a += seg) {
+        var t = tiempoCurva(a / giro, curva) * dur; if (t - antes < 0.05) continue;   // muy rápido no se distinguen: suena parejo
+        var hueco = antes < 0 ? 0.05 : t - antes; antes = t;
+        var b = c.createBufferSource(), g = c.createGain(); b.buffer = fx.tic;
+        b.playbackRate.value = 1.12 - Math.min(0.3, hueco * 0.5); g.gain.value = vol * (0.5 + Math.min(0.5, hueco * 1.6));
+        b.connect(g); g.connect(sale); b.start(Math.max(c.currentTime, t0 + t));
+      }
+    },
+    ruletaPara: function () { var s = giraSuena; giraSuena = null; if (s) { try { s.gain.setTargetAtTime(0, ctx.currentTime, 0.03); setTimeout(function () { s.disconnect(); }, 300); } catch (e) { } } },
+    /**
+     * Cayó la ruleta: fanfarria, la voz canta los puntos y luego la celebración (la de la rana o la de tiro alto, la que esté puesta).
+     * En el descuento, las trompetas tristes y lo que se resta.
+     */
+    premio: function (valor, resta, tipo) {
       ahora(function () {
+        var g = generacion;
+        if (resta) return trompetaTriste().then(function () { if (g === generacion) return tts('Menos ' + valor, 1.1, 1, volVoz()); });
+        if (tipo === 'perdido') return trompetaTriste();   // se pasó de la meta: no hay nada que celebrar
+        tocarFx('premio', 0.3 + 0.55 * volMus());
         var r = resolver('voz_v' + valor, { valor: valor });
-        if (r && !resta) return clip(r.url, volVoz(), 16000);
-        return tts((resta ? 'Menos ' : '') + valor, 1.1, 1, volVoz());
+        return esperar(650).then(function () {
+          if (g !== generacion) return;
+          return r ? clip(r.url, volVoz(), 16000) : tts(String(valor), 1.1, 1, volVoz());
+        }).then(function () {
+          if (g !== generacion || traeMusica(r)) return;
+          var slot = tipo === 'ranitas' ? 'cel_ranita' : tipo === 'fondo' ? 'cel_rana' : 'cel_alto', c = resolver(slot, { valor: valor }) || resolver('cel_rana', { valor: valor });
+          if (c) return clip(c.url, volVoz(), 12000);
+        });
       });
     },
 
@@ -582,23 +665,23 @@
     boton: function (act) {
       var r = null; try { r = resolver('menu', {}); } catch (e) { }
       if (r && (r.origen === 'paquete' || r.origen === 'propia')) { clip(r.url, volMus() * 0.8 + 0.2, 3000); return; }
-      tocarFx(act === 'B' ? 'aceptar' : 'cambiar', 0.25 + 0.6 * volMus());
+      tocarFx(act === 'B' ? 'aceptar' : 'cambiar', 0.2 + 0.45 * volMus());
     },
     /** Hace f sin repetir el efecto de menú (el botón que la disparó ya sonó) */
     sinEfectoMenu: function (f) { sinMenu = true; try { f(); } finally { sinMenu = false; } },
     /** Los golpes de la entrada del inicio, en una sola pista. Devuelve cuántos ms tarda en oírse, para mover la imagen a la par */
     entrada: function () {
       entradaSuena = tocarFx('entrada', 0.9 * volMus());
-      return entradaSuena ? Math.min(120, Math.round(1000 * (fxCtx.outputLatency || fxCtx.baseLatency || 0))) : 0;
+      return entradaSuena ? Math.min(120, Math.round(1000 * (ctx.outputLatency || ctx.baseLatency || 0))) : 0;
     },
     /** Las bolas y chispas de la transición. false si no se pudo (se usa el archivo directo) */
-    bolas: function () { return !(volMus() > 0) || !!(fxCtx && fxCtx.state === 'running' && tocarFx('bolas', Math.min(1, volMus()))); },
+    bolas: function () { return !(volMus() > 0) || !!(ctx && ctx.state === 'running' && tocarFx('bolas', Math.min(1, volMus()))); },
     /** Se acabó el tiempo del desafío */
     tiempo: function () { tocarFx('tiempo', 0.35 + 0.6 * volMus()); },
     destello: function () { tocarFx('destello', 0.85 * volMus()); },
     cortarEntrada: function () {
       var e = entradaSuena; entradaSuena = null; if (!e) return;
-      try { e.g.gain.setTargetAtTime(0, fxCtx.currentTime, 0.05); e.s.stop(fxCtx.currentTime + 0.3); } catch (x) { }
+      try { e.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); e.s.stop(ctx.currentTime + 0.3); } catch (x) { }
     },
     /** Sonido corto inmediato (crédito, menú) sin hacer cola */
     efecto: function (tipo) {
@@ -614,6 +697,7 @@
     ocupado: function () { return corriendo || cola.length > 0; },
 
     detenerTodo: function () {
+      Sonido.ruletaPara();
       cola.length = 0;
       callarTts();
       clipsActivos.slice().forEach(function (a) { try { a.pause(); } catch (e) { } if (a._fin) a._fin(); });
