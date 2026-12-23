@@ -49,10 +49,22 @@ class JuegoEncima {
         java.util.function.Consumer<Bitmap> sigue = b -> {
             if (ya[0]) return;
             ya[0] = true;
-            boolean va = false;
-            try { va = montar(web, raiz, b); } catch (Exception e) { Musica.reg("el juego no pudo quedar encima: " + e); soltar(); }
-            poniendo = false;
-            listo.accept(va);
+            Runnable no = () -> { soltar(); poniendo = false; listo.accept(false); };
+            try {
+                if (!montar(raiz, b)) { no.run(); return; }
+                // Hasta que la capa no se vea de verdad no se mueve el juego, y hasta que el juego no se vea en ella no se abre Spotify
+                alVerse(capa, () -> {
+                    if (capa == null) { no.run(); return; }
+                    try { pasarJuego(web); } catch (Exception e) { Musica.reg("el juego no pudo quedar encima: " + e); no.run(); return; }
+                    final FrameLayout v = capa;
+                    alVerse(v, () -> {
+                        if (capa != v) { no.run(); return; }
+                        foto.setVisibility(View.GONE);
+                        poniendo = false;
+                        listo.accept(true);
+                    });
+                });
+            } catch (Exception e) { Musica.reg("el juego no pudo quedar encima: " + e); no.run(); }
         };
         ui.postDelayed(() -> sigue.accept(null), 500);
         try {
@@ -61,7 +73,18 @@ class JuegoEncima {
         } catch (Exception e) { sigue.accept(null); }
     }
 
-    private boolean montar(View web, View raiz, Bitmap b) {
+    /** Corre algo cuando esa vista ya se pintó en la pantalla (dos cuadros y un respiro, para que el sistema la muestre) */
+    private void alVerse(View v, Runnable r) {
+        final boolean[] ya = {false};
+        Runnable una = () -> { if (!ya[0]) { ya[0] = true; r.run(); } };
+        ui.postDelayed(una, 500);
+        v.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() { try { v.getViewTreeObserver().removeOnPreDrawListener(this); } catch (Exception ignored) { } ui.postDelayed(una, 110); return true; }
+        });
+        v.invalidate();
+    }
+
+    private boolean montar(View raiz, Bitmap b) {
         AyudaSpotify ay = AyudaSpotify.vivo;
         if (ay == null) return false;
         FrameLayout v = new FrameLayout(a) { @Override public boolean dispatchKeyEvent(KeyEvent e) { return a.dispatchKeyEvent(e); } };
@@ -76,13 +99,18 @@ class JuegoEncima {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         wm = (WindowManager) ay.getSystemService(Context.WINDOW_SERVICE);
+        v.addView(foto, new FrameLayout.LayoutParams(-1, -1));
+        wm.addView(v, lp);
+        capa = v;
+        return true;
+    }
+
+    private void pasarJuego(View web) {
+        FrameLayout v = capa;
         // El mismo tamaño y sitio: el juego ni se entera del cambio
         int[] en = new int[2];
         web.getLocationInWindow(en);
         int w = web.getWidth(), h = web.getHeight();
-        v.addView(foto, new FrameLayout.LayoutParams(-1, -1));
-        wm.addView(v, lp);
-        capa = v;
         juego = web;
         casa = (ViewGroup) web.getParent();
         casaLp = web.getLayoutParams();
@@ -92,9 +120,6 @@ class JuegoEncima {
         p.topMargin = en[1];
         v.addView(web, 0, p);
         v.requestFocus();
-        ImageView f = foto;
-        ui.postDelayed(() -> { if (capa == v && !quitando) f.setVisibility(View.GONE); }, b == null ? 0 : 180);
-        return true;
     }
 
     /** Un toque que tiene que llegarle a Spotify, sin destaparlo */
@@ -123,8 +148,8 @@ class JuegoEncima {
             // Primero se pinta la foto, después se pasa el juego
             ui.postDelayed(() -> {
                 aCasa();
-                ui.postDelayed(() -> { capa = null; quitando = false; try { wm.removeViewImmediate(v); } catch (Exception ignored) { } }, 200);
-            }, b == null ? 0 : 40);
+                ui.postDelayed(() -> { capa = null; quitando = false; try { wm.removeViewImmediate(v); } catch (Exception ignored) { } }, 260);
+            }, b == null ? 0 : 50);
         };
         ui.postDelayed(() -> sigue.accept(null), 450);
         AyudaSpotify ay = AyudaSpotify.vivo;

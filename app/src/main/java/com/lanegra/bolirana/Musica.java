@@ -418,7 +418,7 @@ public class Musica {
         if (!escuchando) { pedida = null; fallo = "Primero activa la música de Spotify"; avisar(); return; }
         porCodigo = false;
         reintento = false;
-        buscada = tocada = enLista = false;
+        buscada = tocada = enLista = probadaUri = porUri = false;
         toques = 0;
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.malas.clear();
         lista = null;
@@ -448,7 +448,7 @@ public class Musica {
     private boolean noAtiende() { return ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("sinRespuesta", 0) >= 2; }
     private void anotar(boolean atendio) { android.content.SharedPreferences p = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE); p.edit().putInt("sinRespuesta", atendio ? 0 : Math.min(9, p.getInt("sinRespuesta", 0) + 1)).apply(); }
 
-    private boolean porCodigo, reintento, abierta, buscada, tocada;
+    private boolean porCodigo, reintento, abierta, buscada, tocada, probadaUri, porUri;
     private boolean enLista;   // Spotify quedó con la lista abierta: no hay que volver a buscar
     private int toques;   // filas tocadas en Spotify para esta canción
     private JSONObject sinPermiso;   // la que se pidió antes de activar el permiso: suena apenas lo activen
@@ -468,6 +468,17 @@ public class Musica {
         }
         String u = lista.get(turno++);
         final JSONObject esta = pedida;
+        // Lo mejor es que Spotify la ponga sin abrirse. Si en esta máquina no hace caso dos veces, no se le vuelve a pedir así
+        MediaController mc = deSpotify();
+        if (!probadaUri && mc != null && ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("uriSorda", 0) < 2) try {
+            probadaUri = porUri = true;
+            mc.getTransportControls().playFromUri(android.net.Uri.parse(u), new Bundle());
+            reg("pedida sin abrir Spotify: " + u);
+            ui.removeCallbacks(comprueba);
+            ui.postDelayed(comprueba, 1500);
+            return;
+        } catch (Exception e) { reg("playFromUri falló: " + e); }
+        porUri = false;
         telon(va -> {
             if (pedida != esta) { if (pedida == null) quitarTelon(); return; }
             try {
@@ -493,6 +504,7 @@ public class Musica {
             if (pedida != esta) { if (pedida == null) quitarTelon(); return; }
             AyudaSpotify ay = AyudaSpotify.vivo;
             if (ay == null) { abrirCodigo(); return; }
+            if (!va) reg("OJO: el juego no quedó encima, Spotify se va a ver");
             Intent abrir = enLista ? ctx.getPackageManager().getLaunchIntentForPackage(SPOTIFY) : null;
             ay.enLista = enLista = abrir != null;
             if (!enLista) aLaVista = null;
@@ -544,6 +556,8 @@ public class Musica {
 
     /** Ya suena la que se pidió */
     private void llego(String t) {
+        if (porUri) ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).edit().putInt("uriSorda", 0).apply();
+        porUri = false;
         conTitulo = t;
         fallo = "";
         reg("tardó " + (SystemClock.elapsedRealtime() - pedidaT) / 100 / 10.0 + " s");
@@ -567,18 +581,20 @@ public class Musica {
         abierta = false;
         volverAlJuego();
         long desde = SystemClock.elapsedRealtime();
-        ui.postDelayed(() -> esperarJuego(desde, false), 60);
+        ui.postDelayed(() -> esperarJuego(desde, 0, false), 60);
     };
 
     /** El juego deja de estar encima solo cuando Spotify ya no está adelante: nunca se alcanza a ver */
-    private void esperarJuego(long desde, boolean atras) {
+    private void esperarJuego(long desde, long llegoJuego, boolean atras) {
         if (abierta || encima == null || !encima.puesto()) return;
         long van = SystemClock.elapsedRealtime() - desde;
-        if (((MaquinaActivity) ctx).alFrente || van > 6000) { quitarTelon(); return; }
+        long ahora = SystemClock.elapsedRealtime(), l = !((MaquinaActivity) ctx).alFrente ? 0 : llegoJuego == 0 ? ahora : llegoJuego;
+        // Adelante no quiere decir que Spotify ya se fue de la pantalla: Android tarda en hacer el cambio. El juego sigue vivo encima mientras tanto
+        if (l > 0 && ahora - l > 900 || van > 7000) { quitarTelon(); return; }
         // Si Android no dejó pasar al juego adelante, con el botón Atrás
-        if (van > 1200 && !atras) { atras = true; reg("volver con Atrás"); if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.atras(); volverAlJuego(); }
+        if (l == 0 && van > 1500 && !atras) { atras = true; reg("volver con Atrás"); if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.atras(); volverAlJuego(); }
         final boolean x = atras;
-        ui.postDelayed(() -> esperarJuego(desde, x), 60);
+        ui.postDelayed(() -> esperarJuego(desde, l, x), 80);
     }
 
     /** Los nombres larguísimos (popurrís) se cortan en una palabra completa */
@@ -635,6 +651,12 @@ public class Musica {
         String t = tituloActual();
         reg("comprobar: " + describir(actual) + " antes=\"" + antesDe + "\"");
         boolean esa = esLaPedida(t);
+        if (porUri) {
+            boolean va = esa && suena(actual);
+            android.content.SharedPreferences pr = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE);
+            pr.edit().putInt("uriSorda", va ? 0 : pr.getInt("uriSorda", 0) + 1).apply();
+            if (!va) { porUri = false; turno--; reg("Spotify no la puso sin abrirse"); abrirCodigo(); return; }
+        }
         if (suena(actual) && (esa || ((!porCodigo || abierta) && t.length() > 0 && !t.equals(antesDe)))) {   // cambió por la orden, aunque en Spotify se llame un poco distinto
             llego(t); vigilarFin(); return; }
         if (!porCodigo) { anotar(false); porCodigo = true; if (lista == null) sinDemora(pedida); else abrirCodigo(); return; }   // no la atendió: se abre por su código

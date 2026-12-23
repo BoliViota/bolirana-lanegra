@@ -76,6 +76,8 @@ setInterval(mzTic, +(process.env.MZ_TIC || 700));
 let mzId = 0;
 function musicaApi(a, q, b, json, req, res) {
   const d = b.length ? JSON.parse(b) : {};
+  // Imita la revisión en el Spotify de la máquina: "sinspotify" en la búsqueda = Spotify no contestó; si no, la primera está y la segunda no
+  if (a === 'musica/enspotify') { const k = simple(q.q || ''); if (k.includes('sinspotify') || process.env.MZ_SIN_SPOTIFY) return json({ canciones: [], sinRevisar: true }); return json({ canciones: CATALOGO.filter((c) => simple(c.t + ' ' + c.a).includes(k) || k.split(' ').some((p) => p.length > 2 && simple(c.t + ' ' + c.a).includes(p))).map((c, i) => Object.assign({}, c, { e: i % 2 ? -1 : 1 })) }); }
   if (a === 'musica/buscar') { const k = simple(q.q || ''); return json({ canciones: CATALOGO.filter((c) => simple(c.t + ' ' + c.a).includes(k) || k.split(' ').some((p) => p.length > 2 && simple(c.t + ' ' + c.a).includes(p))) }); }
   if (a === 'musica/datos') {
     if (req.method !== 'POST') return json(mzE.roc);
