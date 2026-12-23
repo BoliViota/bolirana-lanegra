@@ -848,11 +848,9 @@ body.tema-taberna #cab::after { left: -400px; right: -400px; width: auto; }
 @keyframes muBarra { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
 /* Habla la bolirana: la música está bajita */
 body.voz-suena #mus .mu-t { opacity: .6; }
-body.voz-suena #mus .mu-b i { animation: none; transform: scaleY(.18); }
-.ligero #mus .mu-b i { animation: none; }
+#mus .mu-b { transform-origin: 50% 100%; transition: transform .3s; } body.voz-suena #mus .mu-b { transform: scaleY(.45); }
 /* Los avisos cortos salen en el mismo sitio: mientras hay uno, la canción se esconde */
 body.con-aviso #mus { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { #mus .mu-b i { animation: none; } }
 /* ---- Partido del torneo: los dos frente a frente (foto vertical a toda la tarjeta) y las llaves en el centro */
 .duo.tor { grid-template-columns: 556px 1fr 556px; grid-gap: 20px; top: 138px; bottom: 128px; }
 .duo.tor > .tj:first-child { grid-column: 1; grid-row: 1; }

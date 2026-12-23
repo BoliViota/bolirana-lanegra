@@ -36,6 +36,46 @@ public class CodigoSpotify {
     public CodigoSpotify(File archivo) {
         this.archivo = archivo;
         try (InputStream in = new FileInputStream(archivo)) { mapa = new JSONObject(texto(in)); } catch (Exception ignored) { }
+        archivoV = new File(archivo.getPath() + ".vistas");
+        try (InputStream in = new FileInputStream(archivoV)) { vistas = new JSONObject(texto(in)); } catch (Exception ignored) { }
+        uno = this;
+    }
+
+    // ---- cuáles están en Spotify: 1 está (ya sonó o se sabe su código), -1 se buscó y no salió, 0 no se ha probado
+    private static volatile CodigoSpotify uno;
+    private static final long OLVIDA = 7L * 86400000;   // Spotify agrega canciones: a la semana, la que no estaba se puede volver a probar
+    private final File archivoV;
+    private JSONObject vistas = new JSONObject();   // título|artista → 1, o menos la fecha en que se buscó y no estaba
+
+    synchronized int estado(JSONObject c) {
+        if (valido(c.optString("u")) || mapa.has(clave(c))) return 1;
+        long v = vistas.optLong(clave(c), 0);
+        return v > 0 ? 1 : v < 0 && System.currentTimeMillis() + v < OLVIDA ? -1 : 0;
+    }
+
+    synchronized void anotar(JSONObject c, boolean esta) {
+        try {
+            String k = clave(c);
+            if (esta && vistas.optLong(k, 0) > 0) return;
+            if (!esta && estado(c) > 0) return;   // ya había sonado: que hoy no saliera no la quita
+            vistas.put(k, esta ? 1L : -System.currentTimeMillis());
+            escribir(archivoV, vistas);
+        } catch (Exception ignored) { }
+    }
+
+    /** Le pone a cada resultado si está en Spotify, para el color de la lista */
+    static JSONObject marcar(JSONObject r) {
+        CodigoSpotify s = uno;
+        JSONArray l = r.optJSONArray("canciones");
+        if (s != null && l != null) try { for (int i = 0; i < l.length(); i++) { JSONObject c = l.optJSONObject(i); if (c != null) c.put("e", s.estado(c)); } } catch (JSONException ignored) { }
+        return r;
+    }
+
+    private static void escribir(File f, JSONObject o) throws Exception {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (FileOutputStream s = new FileOutputStream(tmp)) { s.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
+        //noinspection ResultOfMethodCallIgnored
+        tmp.renameTo(f);
     }
 
     public static boolean valido(String u) { return u != null && u.startsWith("spotify:track:") && ID.matcher(u.substring(14)).matches(); }
@@ -86,10 +126,7 @@ public class CodigoSpotify {
     private synchronized void guardar(String k, List<String> l) {
         try {
             mapa.put(k, new JSONArray(l));
-            File tmp = new File(archivo.getPath() + ".tmp");
-            try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(mapa.toString().getBytes(StandardCharsets.UTF_8)); }
-            //noinspection ResultOfMethodCallIgnored
-            tmp.renameTo(archivo);
+            escribir(archivo, mapa);
         } catch (Exception ignored) { }
     }
 

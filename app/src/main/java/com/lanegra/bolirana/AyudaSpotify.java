@@ -70,12 +70,19 @@ public class AyudaSpotify extends AccessibilityService {
     private int mejorP;
     private String mejorT;
     private final Rect caja = new Rect();
+    /** Filas que ya se tocaron para esta canción y no sonaron (una sugerencia, una playlist con ese nombre): no se repiten */
+    final java.util.Set<String> malas = new java.util.HashSet<>();
+    String ultimaTocada = "";
+    /** Spotify mostró sus resultados y la canción no estaba (distinto a que fallara el internet) */
+    boolean noEsta;
 
     /** Busca en la pantalla de Spotify la fila de esa canción y la toca. Si el buscador salió vacío o sin escribir, escribe la búsqueda */
     void tocar(String titulo, String artista, String consulta, long maximo, Runnable quitarFoto, Fin fin) {
         parar();
         final long desde = SystemClock.elapsedRealtime();
         final String[] antes = {null};
+        final long[] conLista = {0};    // desde cuándo se ven resultados sin que esté la canción
+        noEsta = false;
         final boolean[] sinFoto = {false};
         final int[] pasos = {0, 0};     // cuántas veces se insistió en el buscador, cuántos toques para llegar a él
         final long[] ultima = {desde};  // cuándo se hizo lo último: buscar toma su tiempo, y volver a escribir lo hace empezar de cero
@@ -92,6 +99,9 @@ public class AyudaSpotify extends AccessibilityService {
                 // La misma fila en dos miradas seguidas: la lista ya no se está moviendo
                 if (mejor != null && mejorT.equals(antes[0]) && (mejorP >= 6 || van > 4000 && mejorP >= 4)) { dar(quitarFoto, fin); return; }
                 antes[0] = mejor == null ? null : mejorT;
+                conLista[0] = raiz == null || mejorP >= 4 || !hayResultados(raiz) ? 0 : conLista[0] == 0 ? ahora : conLista[0];
+                // Los resultados llevan rato a la vista, ya se buscó de más de una forma, y no está
+                if (conLista[0] > 0 && malas.isEmpty() && pasos[0] >= 2 && ahora - conLista[0] > 3000) { tarea = null; noEsta = true; fin.listo(false, "no está en los resultados · en pantalla: " + loQueSeVe(raiz)); return; }
                 if (van > maximo) { tarea = null; fin.listo(false, raiz == null ? "no se ve Spotify · ventanas: " + ventanas() : "no reconocí la canción · en pantalla: " + loQueSeVe(raiz)); return; }
                 if (raiz != null && mejorP < 4 && ahora - ultima[0] > (hayCampo(raiz) ? pasos[0] == 0 ? 6000 : 4500 : 1500)) try { if (destrabar(raiz, titulo, artista, consulta, pasos)) ultima[0] = ahora; } catch (Exception ignored) { }
                 ui.postDelayed(this, 250);
@@ -103,6 +113,7 @@ public class AyudaSpotify extends AccessibilityService {
     private void dar(Runnable quitarFoto, Fin fin) {
         tarea = null;
         final AccessibilityNodeInfo n = mejor;
+        ultimaTocada = llano(mejorT);
         final String que = mejorT + " (" + mejorP + ")";
         AccessibilityNodeInfo x = n;
         for (int k = 0; x != null && k < 7; k++, x = x.getParent()) if (sirveTocar(x)) try { if (x.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { fin.listo(true, que); return; } } catch (Exception ignored) { }
@@ -145,6 +156,12 @@ public class AyudaSpotify extends AccessibilityService {
         if (b == null) b = buscarNodo(raiz, 0, n -> { String t = llano(propio(n)); return t.equals("buscar") || t.equals("search") || t.startsWith("buscar pestana") || t.startsWith("search tab"); });
         for (int k = 0; b != null && k < 6; k++, b = b.getParent()) if (sirveTocar(b)) { Musica.reg("al buscador: " + propio(b)); return b.performAction(AccessibilityNodeInfo.ACTION_CLICK); }
         return false;
+    }
+
+    private static boolean hayResultados(AccessibilityNodeInfo raiz) {
+        int[] n = {0};
+        try { buscarNodo(raiz, 0, x -> { if (!x.isEditable() && llano(propio(x)).matches("(.* )?(cancion|song|album|artista|artist|playlist|sencillo|single|podcast|episodio)( .*)?")) n[0]++; return n[0] >= 3; }); } catch (Exception ignored) { }
+        return n[0] >= 3;
     }
 
     private static boolean hayCampo(AccessibilityNodeInfo raiz) { try { return buscarNodo(raiz, 0, n -> n.isEditable()) != null; } catch (Exception e) { return false; } }
@@ -203,7 +220,7 @@ public class AyudaSpotify extends AccessibilityService {
         StringBuilder b = new StringBuilder();
         texto(fila, b, 0);
         int p = puntos(b.toString(), t, a);
-        if (p > mejorP) { mejorP = p; mejor = donde; mejorT = b.toString(); }
+        if (p > mejorP && !malas.contains(llano(b.toString()))) { mejorP = p; mejor = donde; mejorT = b.toString(); }
     }
 
     private static void texto(AccessibilityNodeInfo n, StringBuilder b, int hondo) {
@@ -233,10 +250,17 @@ public class AyudaSpotify extends AccessibilityService {
         if (!a.isEmpty() && resto.contains(" " + a + " ")) { p += 4; suyo = true; }
         // El nombre del artista puede venir un poco distinto en Spotify: basta una palabra propia
         else for (String x : a.split(" ")) if (x.length() >= 4 && resto.contains(" " + x + " ")) { p += 3; suyo = true; break; }
-        if ((" " + resto + " ").matches(".* (cancion|song|canciones) .*")) p += 2;
+        // Spotify escribe aparte "Canción • Artista". La palabra metida en un nombre largo ("… canción famosa viral") no vale
+        boolean rotulo = false;
+        for (String x : fila.split(" [·•|] |, ")) if (llano(x).matches("(cancion|song|e cancion|explicito cancion)( .*)?") && llano(x).split(" ").length <= 2 + a.split(" ").length + 6) rotulo = true;
+        if (rotulo) p += 2;
         if ((" " + resto + " ").matches(".*" + OTRA_COSA + ".*")) p -= 5;
         // Versiones que no se pidieron
         for (String v : new String[]{"karaoke", "en vivo", "live", "remix", "instrumental", "cover", "tributo"}) if ((" " + resto + " ").contains(" " + v + " ") && !llano(titulo).contains(v)) p -= 1;
+        // Sin ese rótulo y con muchas palabras de más: es una sugerencia o una playlist, no la canción
+        int mas = 0;
+        for (String x : resto.trim().split(" ")) if (x.length() > 2 && !(" " + a + " ").contains(" " + x + " ") && !llano(titulo).contains(x)) mas++;
+        if (!rotulo && mas >= 3) return Math.min(Math.max(0, p), 3);
         return Math.max(0, suyo ? p : Math.min(p, 3));   // de otro artista: no es
     }
 }

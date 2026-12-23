@@ -574,6 +574,15 @@
   const guLista = () => { const q = simple(gq); return gu ? gu.canciones.filter((c) => !q || simple(c.t + ' ' + c.a + ' ' + (c.al || '')).includes(q)) : []; };
   const mzCancion = (d) => (d.l === 'cola' ? roc && roc.cola : d.l === 'lista' ? (mzL(mzLista) || {}).canciones : d.l === 'gu' ? guLista() : mzRes || [])[d.i];
   const mzFila = (c, l, i, botones, a) => `<div class="mz-f${l !== 'gu' && guardadaDe(c) ? ' mz-g' : ''}"><button class="mz-q" data-a="${a}" data-l="${l}" data-i="${i}">${mzCara(c)}<span class="mz-t"><b>${esc(c.t)}</b><small>${esc(c.a)}</small></span></button>${botones}</div>`;
+  // En la búsqueda: verde está en Spotify, rojo no está (no se puede poner), gris no se ha probado. Las guardadas suenan siempre
+  const mzEstado = (c) => { const v = ((estado && estado.musica && estado.musica.vistas) || []).filter((x) => x.t === c.t && x.a === c.a).pop(); return v ? v.e : c.e; };
+  const MZ_E = { '1': ['si', 'En Spotify'], '-1': ['no', 'Disponible solo para descargar'], '0': ['nose', 'Por confirmar'] };
+  function mzFilaBusca(c, i, botones, a) {
+    const e = MZ_E[mzEstado(c)];
+    if (guardadaDe(c) || !e) return mzFila(c, 'busca', i, botones, a);
+    const no = e[0] === 'no', q = `${mzCara(c)}<span class="mz-t"><b>${esc(c.t)}</b><small>${esc(c.a)}</small><small class="mz-e">${e[1]}</small></span>`;
+    return `<div class="mz-f mz-x mz-${e[0]}">${no ? `<div class="mz-q">${q}</div>` : `<button class="mz-q" data-a="${a}" data-l="busca" data-i="${i}">${q}</button>`}${botones}</div>`;
+  }
   const mzIc = (a, l, i, ic, nombre, on) => `<button class="ic${on ? ' on' : ''}" data-a="${a}" data-l="${l}" data-i="${i}" aria-label="${nombre}">${ic}</button>`;
   const mzVacio = (t, s) => `<div class="mz-v">${NOTA}<b>${t}</b>${s ? `<br>${s}` : ''}</div>`;
   function vRocola() {
@@ -595,8 +604,8 @@
     return `${de ? `<div class="mz-n"><span>Agregando a <b>${esc(de.nombre)}</b></span><button class="vt-usar" data-a="mzListo">Listo</button></div>` : ''}
       <div class="mz-b">${IM.lupa}<input id="mzCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder="Canción, artista o enlace" aria-label="Canción, artista o enlace" value="${esc(mzQ)}">${mzQ ? `<button data-a="mzLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>
       ${mzBuscando && !(mzRes && mzRes.length) ? mzVacio('Buscando') : mzError ? mzVacio(esc(mzError)) : !mzRes ? '' : !mzRes.length ? mzVacio('No se encontró', 'Prueba con el nombre del artista')
-        : `${de ? '' : `<p class="ayuda mz-tip">Toca la canción para ponerla. ${IM.baja} la guarda en la máquina</p>`}<div class="mz-r">${mzRes.map((c, i) => de ? mzFila(c, 'busca', i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
-          : mzFila(c, 'busca', i, botonBajar(c, 'busca', i) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
+        : `${de ? '' : `<p class="ayuda mz-tip">Toca la canción para ponerla. ${IM.baja} la guarda en la máquina</p>`}<div class="mz-r">${mzRes.map((c, i) => de ? mzFilaBusca(c, i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
+          : mzFilaBusca(c, i, botonBajar(c, 'busca', i) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
   }
   function vCola() {
     const c = roc ? roc.cola : [];

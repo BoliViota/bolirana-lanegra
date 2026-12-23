@@ -551,3 +551,6 @@ body.con-barra .toast { bottom: calc(142px + env(safe-area-inset-bottom)); }
 .mz-v br ~ svg { display: inline; width: 16px; height: 16px; margin: 0 1px; vertical-align: -3px; }
 .mz-av span { flex: 1; min-width: 0; } .mz-av .vt-usar { flex: none; }
 .mz-reg { max-height: 62vh; overflow-y: auto; text-align: left; font-size: 12px; line-height: 1.4; } .mz-reg p { margin: 0 0 7px; overflow-wrap: anywhere; }
+.mz-x { border: 1px solid; border-radius: 14px; padding: 8px; margin: 0 0 8px; }
+.mz-si { border-color: #1db954; background: rgba(29,185,84,.13); } .mz-no { border-color: #c9403a; background: rgba(201,64,58,.15); } .mz-nose { border-color: var(--ln); }
+.mz-x .mz-e { font-size: 12px; margin-top: 2px; white-space: normal; } .mz-si .mz-e { color: #4be07f; } .mz-no .mz-e { color: #ff8f88; } div.mz-q { cursor: default; }

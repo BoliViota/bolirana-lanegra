@@ -269,6 +269,8 @@ public class Musica {
         porCodigo = false;
         reintento = false;
         buscada = tocada = false;
+        toques = 0;
+        if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.malas.clear();
         lista = null;
         turno = 0;
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
@@ -295,6 +297,7 @@ public class Musica {
     private void anotar(boolean atendio) { android.content.SharedPreferences p = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE); p.edit().putInt("sinRespuesta", atendio ? 0 : Math.min(9, p.getInt("sinRespuesta", 0) + 1)).apply(); }
 
     private boolean porCodigo, reintento, abierta, buscada, tocada;
+    private int toques;   // filas tocadas en Spotify para esta canción
     private JSONObject sinPermiso;   // la que se pidió antes de activar el permiso: suena apenas lo activen
     private List<String> lista;    // códigos de la canción pedida; null mientras se buscan
     private int turno;
@@ -345,10 +348,21 @@ public class Musica {
             ay.tocar(esta.optString("t"), esta.optString("a"), consulta(esta), 20000, this::destapar, (toco, que) -> {
                 if (pedida != esta || conTitulo.length() > 0) return;
                 reg((toco ? "tocada: " : "sin tocar: ") + que);
-                if (toco) { tocada = true; ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 4000); }
-                else noSono("No pude poner " + corto(esta.optString("t"), 40));
+                if (toco) { tocada = true; toques++; ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 3500); }
+                else { if (ay.noEsta) marcar(esta, false); noSono((ay.noEsta ? "No está en Spotify: " : "No pude poner ") + corto(esta.optString("t"), 40)); }
             });
         });
+    }
+
+    // Las últimas que se supo si están o no en Spotify: el celular les cambia el color al momento
+    private final org.json.JSONArray vistas = new org.json.JSONArray();
+
+    private void marcar(JSONObject c, boolean esta) {
+        codigos.anotar(c, esta);
+        try {
+            while (vistas.length() >= 12) vistas.remove(0);
+            vistas.put(new JSONObject().put("t", c.optString("t")).put("a", c.optString("a")).put("e", codigos.estado(c)));
+        } catch (org.json.JSONException ignored) { }
     }
 
     private void noSono(String por) {
@@ -376,6 +390,7 @@ public class Musica {
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
         if (pedida != null && Rocola.mismoTitulo(t, pedida.optString("t"))) {
             if (!porCodigo) anotar(true);
+            marcar(pedida, true);
             MediaMetadata m = actual == null ? null : actual.getMetadata();
             String u = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
             codigos.aprender(pedida, CodigoSpotify.valido(u) ? u : porCodigo && !buscada && lista != null && turno > 0 ? lista.get(turno - 1) : null);
@@ -507,6 +522,14 @@ public class Musica {
         if (!porCodigo) { anotar(false); porCodigo = true; if (lista == null) sinDemora(pedida); else abrirCodigo(); return; }   // no la atendió: se abre por su código
         if (esa && !reintento) { reintento = true; try { actual.getTransportControls().play(); } catch (Exception ignored) { } ui.postDelayed(comprueba, 1800); return; }   // quedó puesta pero en pausa
         reintento = false;
+        // Se tocó algo que no era la canción: se vuelve al buscador y se toca la siguiente
+        if (tocada && toques < 3 && AyudaSpotify.vivo != null) {
+            reg("eso no era la canción: se prueba con otra");
+            AyudaSpotify.vivo.malas.add(AyudaSpotify.vivo.ultimaTocada);
+            tocada = false;
+            buscarYTocar(false);
+            return;
+        }
         abrirCodigo();
     }
 
@@ -711,6 +734,7 @@ public class Musica {
             if (sinPantalla) o.put("sinPantalla", true);
             if (escuchando && faltaVolver()) o.put("faltaVolver", true);
             if (fallo.length() > 0) o.put("fallo", fallo);
+            if (vistas.length() > 0) o.put("vistas", vistas);
             if (local != null) {
                 // Suena un archivo guardado en la máquina
                 suenaAhora = false;
