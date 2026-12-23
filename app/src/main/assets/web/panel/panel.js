@@ -511,9 +511,10 @@
   function vDesafioVivo(d) {
     return `<h1>${esc(d.nombre)}</h1>
       <div class="card on lanza"><span><span class="ayuda" style="margin:0">Turno ${d.turno} de ${d.de}</span><br><b style="font-size:22px">${esc(d.jugador || '')}</b></span></div>
+      ${d.espera ? `<button class="btn" data-a="c" data-c="finTurno">${d.sigue ? 'Sigue ' + esc(d.sigue) : 'Ver resultado'}</button>` : ''}
       ${d.posiciones.map((q, i) => `<div class="fila"><span class="t"><b>${i + 1}°</b> ${esc(q.nombre)}<small>${q.tiros} ${q.tiros === 1 ? 'tiro' : 'tiros'}${q.fin ? ' · terminó' : ''}</small></span><b class="num">${fmt(q.valor)}</b></div>`).join('')}
       <div class="grid3" style="margin:8px 0 12px">
-        <button class="acc" data-a="c" data-c="finTurno">${IC.skip}Terminar turno</button>
+        <button class="acc" data-a="c" data-c="finTurno">${IC.skip}${d.espera ? 'Siguiente' : 'Terminar turno'}</button>
         <button class="acc" data-a="c" data-c="callar">${IC.mute}Silenciar</button>
         <button class="acc" data-a="salirDesafio">${IC.stop}Salir</button>
       </div>`;
@@ -1735,7 +1736,7 @@ ${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y buscar nuevas')}
           tipo + ' · ronda ' + st.ronda, 'finTurno|Siguiente turno;deshacer|Deshacer'];
       } else if (st.pantalla === 'desafio' && st.desafio) {
         const d = st.desafio, yo = (d.posiciones || []).find((q) => q.nombre === d.jugador) || {};
-        a = ['Desafío · ' + (d.jugador || ''), d.nombre + ' · ' + fmt(yo.valor || 0) + ' · turno ' + d.turno + ' de ' + d.de, 'Desafío', 'finTurno|Terminar turno'];
+        a = ['Desafío · ' + (d.jugador || ''), d.nombre + ' · ' + fmt(yo.valor || 0) + ' · turno ' + d.turno + ' de ' + d.de, 'Desafío', d.espera ? 'finTurno|' + (d.sigue ? 'Siguiente jugador' : 'Ver resultado') : 'finTurno|Terminar turno'];
       } else if (st.capa === 'ganador' && st.fase === 'fin' && st.comps) {
         const g = st.comps.slice().sort((x, y) => x.puesto - y.puesto)[0] || {};
         a = ['Ganó ' + (g.nombre || ''), '¿Revancha? Ábrela desde la app', 'Chico terminado', ''];

@@ -40,8 +40,11 @@
   window.BLAjustarFoto = function (img) {
     var caja = img.parentNode; if (!caja || !img.naturalWidth) return;
     var horizontal = img.naturalWidth / img.naturalHeight >= 1.2;
+    horizontales[img.getAttribute('src')] = horizontal;   // se recuerda: al redibujar la pantalla no se pierde
     caja.classList.toggle('llena', horizontal);
   };
+  var horizontales = {};
+  function claseFoto(j) { return 'foto entera' + (horizontales[B.fotoJugador(cfg, j).url] ? ' llena' : ''); }
   var avisoT = null;
   function aviso(t, ms) {
     var a = $('aviso'); a.textContent = t; a.classList.remove('oculto');
@@ -883,7 +886,7 @@
   }
   function tarjeta(c) {
     var m = c.miembros[c.mi % c.miembros.length];
-    return '<div class="tj card" data-id="' + esc(c.id) + '"><div class="foto entera">' + fotoEntera(m) + '<span class="tag badge">' + esc(T.lanzando) + '</span><span class="tag puesto" style="display:none"></span></div>' +
+    return '<div class="tj card" data-id="' + esc(c.id) + '"><div class="' + claseFoto(m) + '">' + fotoEntera(m) + '<span class="tag badge">' + esc(T.lanzando) + '</span><span class="tag puesto" style="display:none"></span></div>' +
       '<div class="cu"><div class="f jb" style="align-items:baseline"><span class="disp nom"></span><span class="faltan mu" style="font-size:22px"></span></div><span class="miembro"></span>' +
       '<span class="num pts">0</span><div class="bar"><i></i></div><div class="pie2"><span class="blq"></span><span class="lanza-caja"><span class="esf esf-t"></span><span class="tur"></span></span></div></div></div>';
   }
@@ -923,6 +926,8 @@
     var yo = ++turnoN;
     Sonido.turno(j, n, function (ms) { if (yo === turnoN) { terminarConstruccion(); anunciarTurno(comp, j, n, ms); } });
   }
+  /** Fuera el cartel del turno (y el que venga en camino): se usa al terminar, para que no tape los resultados */
+  function quitarCartel() { turnoN++; terminarConstruccion(); var ct = $('c-turno'); if (ct) ct.className = ''; }
   function anunciarTurno(comp, j, n, ms) {
     if (capa || !comp || !j || (pant !== 'partida' && pant !== 'desafio')) return;
     var el = $('c-turno');
@@ -978,10 +983,12 @@
     } else if (tipo === 'ruleta') {
       setTimeout(function () { mostrarRuleta(d); }, 900);
     } else if (tipo === 'ganador') {
+      quitarCartel();
       if (!d.fin) setTimeout(function () { mostrarGanador(d.comp, false); }, 700);
       // Llegaron varios en la misma ronda: los demás quedan en los puestos siguientes
       if (d.otros && d.otros.length) setTimeout(function () { aviso('También llegaron: ' + d.otros.map(function (x) { return x.nombre + ' ' + x.puesto + '°'; }).join(' · '), 5000); }, 1400);
     } else if (tipo === 'fin') {
+      quitarCartel();
       if (motor.st.tipo === 'liga' && motor.st.ligaRes) {
         // La fecha se pone sola: el día en que empezó la partida (si termina pasada la medianoche, sigue siendo la de esa noche)
         var dia = partidaDesde && partidaDesde.getFullYear() >= 2025 ? partidaDesde : new Date();
@@ -1223,48 +1230,19 @@
         var P = cfg.liga.puntos || [], k = 0;
         var lista = [], sum = 0;
         orden.forEach(function (x) { if (sum < P.length && lista.length < 7) { lista.push(x); if (!x.invitado) sum++; } });
-        var fila = Math.max(48, Math.min(62, Math.floor(470 / Math.max(1, lista.length)) - 8));
         var pg = st.ligaPago, pozo = B.pozoLiga(cfg.liga).total + (pg && !cfg.liga.rondas.some(function (r) { return r.id === pg.id; }) ? pg.pagaron * pg.aporte : 0);
-        cuerpo = '<div class="fc ac" style="position:absolute;left:60px;right:60px;top:36px;bottom:70px;gap:26px">' +
-          '<div class="fc ac" style="flex:none;max-width:100%"><span class="acc">' + ICO.trofeo + '</span><span class="lb" style="font-size:22px;margin-top:6px">' + esc(T.chicoTerminado) + '</span>' +
-          '<h1 class="h1 corta" style="font-size:' + (c.nombre.length > 12 ? 72 : 96) + 'px;margin-top:6px">' + esc(c.nombre) + '</h1><span class="num" style="font-size:40px;margin-top:4px">' + fmt(c.puntos) + ' puntos</span></div>' +
-          '<div class="f" style="flex:1;min-height:0;gap:40px;align-items:flex-start;justify-content:center;width:100%">' +
-          '<div class="ligares" style="width:1000px;flex:none">' + lista.map(function (x, i) {
-            var pts = x.invitado ? T.noSuma : (k < P.length ? '+' + fmt(P[k++]) : '—');
-            return '<div class="fr row' + (i === 0 ? ' on' : '') + '" style="height:' + fila + 'px;margin-bottom:8px"><b class="disp acc" style="width:80px;font-size:30px;flex:none">' + x.puesto + '°</b><span class="av" style="width:' + (fila - 16) + 'px;height:' + (fila - 16) + 'px;margin-right:16px;flex:none">' + foto(x.miembros[0]) + '</span><b class="fl corta">' + esc(x.nombre) + (x.invitado ? ' <span class="mu" style="font-size:18px">· ' + esc(T.invitado) + '</span>' : '') + '</b><b class="num" style="font-size:32px;flex:none;margin-left:20px">' + esc(pts) + '</b></div>';
-          }).join('') + '</div>' +
-          (pg && pg.aporte ? '<div class="card on fc" style="width:360px;flex:none;padding:24px 28px"><span class="lb">Pozo de la liga</span><span class="num" style="font-size:60px;line-height:1.1">' + B.pesos(pozo) + '</span><span class="mu" style="font-size:20px;margin-top:10px">Esta ronda: ' + pg.pagaron + ' × ' + B.pesos(pg.aporte) + '</span><b style="font-size:26px;margin-top:4px">+' + B.pesos(pg.pagaron * pg.aporte) + '</b></div>' : '') +
-          '</div>' +
-          '<div class="f ac jc" style="flex:none"><span class="disp" style="font-size:44px;margin-right:28px">' + esc(T.revancha) + '</span>' +
-          '<span id="revSi" class="btn" style="font-size:30px;padding:18px 70px;margin-right:24px">' + esc(T.si) + '</span><span id="revNo" class="btn2" style="font-size:30px;padding:18px 70px">' + esc(T.no) + '</span></div></div>';
+        cuerpo = resultadosGrandes({ titulo: T.chicoTerminado, j: c.miembros[0], nombre: c.nombre, valor: fmt(c.puntos), unidad: 'puntos', pregunta: T.revancha,
+          filas: lista.map(function (x) { return { puesto: x.puesto, j: x.miembros[0], nombre: x.nombre, nota: x.invitado ? T.invitado : fmt(x.puntos) + ' pts', valor: x.invitado ? '' : (k < P.length ? '+' + fmt(P[k++]) : '—'), texto: x.invitado ? T.noSuma : '' }; }),
+          extra: pg && pg.aporte ? '<div class="rg-pozo card on"><span class="lb">Pozo de la liga</span><b class="num">' + B.pesos(pozo) + '</b><span class="rg-ron">Esta ronda<em>' + pg.pagaron + ' × ' + B.pesos(pg.aporte) + '</em></span></div>' : '' });
         el.innerHTML = cuerpo; el.classList.remove('oculto');
         confeti(9000); Sonido.ganador(m, { n: numJugador(c), puesto: 1 });
         pie([['B', T.cambiar], ['START', T.confirmar]]); publicar();
         return;
       } else {
-        var pod = [orden[1], orden[0], orden[2]].filter(Boolean), resto = orden.slice(3);
-        // Podio con los 3 primeros y, al lado, TODOS los demás con su puesto (nadie queda por fuera)
-        var podIzq = resto.length ? 'left:80px;right:auto;width:1040px' : 'left:0;right:0';
-        // Con 4 o más: el ganador (título, nombre y podio) queda centrado a la izquierda y la columna derecha es para los demás puestos
-        if (resto.length) cuerpo = cuerpo.replace('left:0;right:0;top:46px', 'left:80px;width:1040px;top:46px');
-        cuerpo += '<div class="podio' + (resto.length ? ' con-resto' : '') + '" style="position:absolute;' + podIzq + ';top:440px">' + pod.map(function (x) {
-          var alto = x.puesto === 1 ? 360 : x.puesto === 2 ? 300 : 260;
-          return '<div class="pd card' + (x.puesto === 1 ? ' on' : '') + '" style="height:' + alto + 'px"><span class="av" style="width:110px;height:110px">' + foto(x.miembros[0]) + '</span><span class="pz ' + clasePuesto(x, st) + '">' + esc(nombrePuesto(x, st)) + '</span><b style="font-size:32px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.nombre) + '</b><span class="mu" style="font-size:22px">' + fmt(x.puntos) + ' pts</span></div>';
-        }).join('') + '</div>';
-        if (resto.length) {
-          var cols = resto.length > 6 ? 2 : 1, porCol = Math.ceil(resto.length / cols);
-          var fh = Math.max(40, Math.min(92, Math.floor((780 - (porCol - 1) * 10) / porCol))), fav = fh - 12;
-          cuerpo += '<div class="card gn-resto" style="position:absolute;left:1180px;right:70px;top:60px;max-height:910px"><span class="lb" style="font-size:20px">Demás puestos</span>' +
-            '<div class="gn-cols" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + porCol + ',' + fh + 'px);grid-auto-flow:column">' +
-            resto.map(function (x) {
-              return '<div class="f ac gn-fila' + (x.perdio ? ' perdio' : '') + '" style="font-size:' + Math.min(32, Math.round(fh * .4)) + 'px"><b class="disp acc" style="width:' + (cols > 1 ? 52 : 72) + 'px;flex:none">' + x.puesto + '°</b>' +
-                '<span class="av" style="width:' + fav + 'px;height:' + fav + 'px;margin-right:10px;flex:none">' + foto(x.miembros[0]) + '</span><span class="corta fl">' + esc(x.nombre) + '</span>' + (x.perdio ? '<span class="pz pz-acabo pz-mini">Acabó</span>' : '') + '<b class="num" style="font-size:' + Math.min(40, Math.round(fh * .46)) + 'px;margin-left:8px">' + fmt(x.puntos) + '</b></div>';
-            }).join('') + '</div></div>';
-        }
-        var ult = orden[orden.length - 1];
+        // Todos los puestos, del primero al último (nadie queda por fuera)
+        cuerpo = resultadosGrandes({ titulo: T.chicoTerminado, j: m, nombre: c.nombre, valor: fmt(c.puntos), unidad: 'puntos', pregunta: T.revancha,
+          filas: orden.map(function (x) { return { puesto: x.puesto, j: x.miembros[0], nombre: x.nombre, pz: clasePuesto(x, st), nota: nombrePuesto(x, st), gris: !!x.perdio && x.puesto > 3, valor: fmt(x.puntos) }; }) });
       }
-      cuerpo += '<div class="f ac jc" style="position:absolute;' + (st.tipo !== 'liga' && orden.length > 3 ? 'left:80px;width:1040px' : 'left:0;right:0') + ';bottom:110px"><span class="disp" style="font-size:48px;margin-right:28px">' + esc(T.revancha) + '</span>' +
-        '<span id="revSi" class="btn" style="font-size:30px;padding:20px 70px;margin-right:24px">' + esc(T.si) + '</span><span id="revNo" class="btn2" style="font-size:30px;padding:20px 70px">' + esc(T.no) + '</span></div>';
     } else {
       cuerpo = cuerpo.replace('top:46px', 'top:200px') + '<div class="f jc" style="position:absolute;left:0;right:0;top:640px"><span class="av" style="width:220px;height:220px;border:6px solid var(--ac)">' + foto(m) + '</span></div>' +
         '<div class="f jc" style="position:absolute;left:0;right:0;top:900px"><span class="card" style="padding:16px 34px;font-size:28px;font-weight:700">Los demás siguen jugando para definir los puestos</span></div>';
@@ -1989,22 +1967,36 @@
       if (!p || !p.t0 || p.fin) { clearInterval(desReloj); return; }
       var r = Math.max(0, D.seg - (Date.now() - p.t0) / 1000), el = $('desReloj');
       if (el) { el.textContent = Math.ceil(r); el.classList.toggle('poco', r <= 10); }
-      if (r <= 0) desTerminarJugador();
+      if (r <= 0) desTerminarJugador(true);
     }, 200);
   }
-  function desTerminarJugador() {
+  /**
+   * Terminó el turno de un jugador. En los retos por tiros se pasa solo. En el de tiempo (acabado = se acabó el reloj) se espera
+   * a que opriman ACEPTAR: las bolas que le sobraron y sigan cayendo no se le suman a nadie.
+   */
+  function desTerminarJugador(acabado) {
     if (!des) return;
     var p = des.lista[des.i]; if (!p || p.fin) return;
-    p.fin = true; clearInterval(desReloj); rDesafio();
-    setTimeout(function () {
-      if (!des) return;
-      var sig = -1;
-      for (var k = des.i + 1; k < des.lista.length; k++) if (!des.lista[k].fuera) { sig = k; break; }
-      if (sig >= 0) {
-        des.i = sig; var q = des.lista[des.i]; rDesafio();
-        darTurno(q.c, q.j, des.i + 1);
-      } else cerrarRondaDesafio();
-    }, 1600);
+    p.fin = true; clearInterval(desReloj);
+    if (acabado) { des.espera = Date.now(); Sonido.tiempo(); rDesafio(); return; }
+    rDesafio(); setTimeout(function () { desSiguiente(p); }, 1600);
+  }
+  /** El que lanza después del actual (o null si ya lanzaron todos) */
+  function desProximo() {
+    for (var k = des.i + 1; k < des.lista.length; k++) if (!des.lista[k].fuera) return des.lista[k];
+    return null;
+  }
+  function desSiguiente(p) {
+    if (!des || des.lista[des.i] !== p || !p.fin) return;
+    des.espera = 0; desEspera = [];
+    var q = desProximo(); if (!q) { cerrarRondaDesafio(); return; }
+    des.i = des.lista.indexOf(q); rDesafio(); darTurno(q.c, q.j, des.i + 1);
+  }
+  /** ACEPTAR (o el celular) cuando ya se acabó el tiempo. Medio segundo de gracia para no saltarlo con un toque que venía de antes */
+  function desAceptar() {
+    if (!des || !des.espera) return false;
+    if (Date.now() - des.espera > 500 && !(capa && capa.tipo === 'ruleta')) desSiguiente(des.lista[des.i]);
+    return true;
   }
   function rDesafio() {
     if (!des) { ir('inicio'); return; }
@@ -2015,27 +2007,31 @@
       var t = p.tiros[k], r3 = des.modo === 'rana3';
       marcas += '<span class="ds-t' + (t != null ? (r3 && !t ? ' fallo' : ' hecho') : '') + '">' + (t == null ? '' : r3 ? (t ? 'RANA' : '—') : fmt(t)) + '</span>';
     }
-    var reloj = D.seg ? '<div class="fc ac"><span class="lb" style="font-size:24px">Tiempo</span><span class="num ds-reloj" id="desReloj">' + (p.t0 ? Math.max(0, Math.ceil(D.seg - (Date.now() - p.t0) / 1000)) : D.seg) + '</span>' + (p.t0 ? '' : '<span class="mu" style="font-size:28px">Arranca con el primer tiro</span>') + '</div>' : '';
+    var reloj = D.seg ? '<div class="fc"><span class="lb" style="font-size:22px">Tiempo</span><span class="num ds-reloj" id="desReloj">' + (p.t0 ? Math.max(0, Math.ceil(D.seg - (Date.now() - p.t0) / 1000)) : D.seg) + '</span>' + (p.t0 ? '' : '<span class="mu" style="font-size:28px">Arranca con el primer tiro</span>') + '</div>' : '';
+    var sigue = des.espera ? desProximo() : null;
     // Tarjeta del jugador como en la partida: foto grande arriba (entera, sin cortar) y el marcador abajo
     var vivos = des.lista.filter(function (q) { return !q.fuera; }), nTurno = vivos.indexOf(p) + 1;
-    var izq = '<div class="card on ds-act"><div class="foto entera ds-foto">' + fotoEntera(p.j) +
+    var izq = '<div class="card on ds-act"><div class="' + claseFoto(p.j) + ' ds-foto">' + fotoEntera(p.j) +
       '<span class="tag ds-tag1">' + esc(D.nombre) + (des.ronda > 1 ? (des.desempate ? ' · Desempate' : ' · Ronda ' + des.ronda) : '') + '</span>' +
       '<span class="tag ds-tag2">Turno ' + nTurno + ' de ' + vivos.length + '</span></div>' +
       '<div class="ds-cu"><h1 class="h1 corta ds-nom">' + esc(p.j.nombre) + '</h1>' +
-      '<div class="f ac" style="gap:70px"><div class="fc"><span class="lb" style="font-size:22px">' + (des.modo === 'rana3' ? 'Ranas' : 'Puntos') + '</span><span class="num ds-val">' + fmt(valorDesafio(p)) + '</span></div>' +
+      '<div class="f" style="gap:70px;align-items:flex-start"><div class="fc"><span class="lb" style="font-size:22px">' + (des.modo === 'rana3' ? 'Ranas' : 'Puntos') + '</span><span class="num ds-val">' + fmt(valorDesafio(p)) + '</span></div>' +
       reloj + '</div>' +
       (marcas ? '<div class="f ds-tiros">' + marcas + '</div>' : '') +
-      (p.fin ? '<span class="lb acc2" style="font-size:26px;margin-top:10px">Turno terminado</span>' : '') + '</div></div>';
+      (des.espera ? '<div class="ds-sig"><b>¡Tiempo!</b><span><span class="kc">ACEPTAR</span><em>' + (sigue ? 'Sigue ' + esc(sigue.j.nombre) : 'Ver resultado') + '</em></span></div>'
+        : p.fin ? '<span class="lb acc2" style="font-size:26px;margin-top:10px">Turno terminado</span>' : '') + '</div></div>';
+    var hf = Math.min(116, Math.floor(580 / Math.max(1, Math.min(9, orden.length))) - 4);
     var der = '<div class="fc ds-lado"><div class="card fc" style="padding:22px 26px"><span class="lb">Récord</span>' +
       (rec ? '<span class="disp corta" style="font-size:42px">' + esc(rec.nombre) + '</span><span class="num" style="font-size:72px">' + fmt(rec.valor) + ' <small class="mu" style="font-size:22px">' + esc(rec.valor === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</small></span>' : '<span class="mu" style="font-size:30px">Aún no hay récord. ¡Pon el primero!</span>') + '</div>' +
       '<div class="card fc" style="padding:18px 22px;margin-top:18px;flex:1;min-height:0;overflow:hidden"><span class="lb">Posiciones</span>' +
-      orden.slice(0, 9).map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + (q.fuera ? ' fuera' : '') + '"><b class="disp acc" style="width:56px;font-size:34px">' + (k + 1) + '</b><span class="av" style="width:64px;height:64px;margin-right:16px;flex:none">' + foto(q.j) + '</span><span class="fl corta">' + esc(q.j.nombre) + '</span><b class="num" style="font-size:42px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
+      orden.slice(0, 9).map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + (q.fuera ? ' fuera' : '') + '" style="height:' + hf + 'px"><b class="disp acc" style="width:' + (hf > 90 ? 70 : 54) + 'px;font-size:' + Math.round(hf * .4) + 'px">' + (k + 1) + '</b><span class="av" style="width:' + (hf - 22) + 'px;height:' + (hf - 22) + 'px;margin-right:18px;flex:none">' + foto(q.j) + '</span><span class="fl corta" style="font-size:' + Math.round(Math.min(44, hf * .42)) + 'px">' + esc(q.j.nombre) + '</span><b class="num" style="flex:none;margin-left:14px;font-size:' + Math.round(hf * .66) + 'px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
     pintar('<div class="ds">' + izq + der + '</div>');
-    pie([['FIN', 'Bola perdida'], ['ATRÁS', 'Salir']]);
+    pie([['CAMBIAR + ACEPTAR', 'Mantén los dos 2 segundos para salir']]);
     publicar();
   }
   var salirDesT = 0;
   function accDesafio(a) {
+    if ((a === 'B' || a === 'START') && desAceptar()) return;
     if (a === 'ATRAS') {
       if (Date.now() - salirDesT < 3000) { des = null; clearInterval(desReloj); ir('inicio'); }
       else { salirDesT = Date.now(); aviso('Presiona ATRÁS otra vez para salir del desafío'); }
@@ -2066,6 +2062,29 @@
     setTimeout(function () { if (!des) return; var q = des.lista[des.i]; rDesafio(); darTurno(q.c, q.j, des.i + 1); }, 2600);
     rDesafio();
   }
+  /**
+   * Resultados a pantalla completa: el ganador grande a la izquierda (foto, nombre y su número) y todos los puestos a la derecha,
+   * con filas y números que crecen hasta llenar el espacio según cuántos jugaron.
+   */
+  function resultadosGrandes(o) {
+    // Más de 8: dos columnas
+    var F = o.filas.slice(0, 16), dosCol = F.length > 8, n = dosCol ? Math.ceil(F.length / 2) : F.length, libre = 842 - (o.extra ? 166 : 0), alto = Math.min(n < 3 ? 250 : n < 4 ? 220 : 180, Math.floor((libre + 14) / n) - 14);
+    var av = alto - (alto > 110 ? 36 : 18), fn = Math.round(Math.max(32, Math.min(76, alto * .38))), fv = Math.round(Math.max(44, Math.min(150, alto * .66)));
+    // El tamaño lo pone también lo más largo que haya que escribir: ni el número ni el nombre se pisan o se cortan
+    var lv = Math.max.apply(null, F.map(function (x) { return String(x.valor || '').length; }).concat(1)), ln = Math.max.apply(null, F.map(function (x) { return x.nombre.length; }));
+    fv = Math.min(fv, Math.floor(630 / lv));
+    fn = Math.max(26, Math.min(fn, Math.floor((1072 - 68 - 112 - av - 26 - 24 - lv * fv * .62) / (ln * .6))));
+    if (dosCol) { fn = Math.min(fn, 30); fv = Math.min(fv, 48); av = Math.min(av, 70); }
+    var tam = o.nombre.length > 13 ? 56 : o.nombre.length > 9 ? 72 : 100, tv = String(o.valor).length > 5 ? 150 : 190;
+    return '<div class="rg"><div class="rg-gan card on"><div class="' + claseFoto(o.j) + ' rg-foto">' + fotoEntera(o.j) + '<span class="tag rg-t1">' + esc(o.titulo) + '</span>' + (o.record ? '<span class="tag rg-t2">¡Nuevo récord!</span>' : '') + '</div>' +
+      '<div class="rg-cu"><b class="rg-nom" style="font-size:' + tam + 'px">' + esc(o.nombre) + '</b><span class="rg-val"><b class="num" style="font-size:' + tv + 'px">' + esc(o.valor) + '</b><i>' + esc(o.unidad) + '</i></span></div></div>' +
+      '<div class="rg-lista' + (dosCol ? ' dos' : '') + '"' + (dosCol ? ' style="grid-template-rows:repeat(' + n + ',' + alto + 'px)"' : '') + '>' + F.map(function (x, i) {
+        return '<div class="rg-f row' + (i === 0 ? ' on' : '') + (x.gris ? ' gris' : '') + '" style="height:' + alto + 'px"><b class="disp acc" style="width:' + (dosCol ? 62 : alto > 110 ? 112 : 84) + 'px;font-size:' + Math.round(fn * 1.05) + 'px">' + x.puesto + '°</b><span class="av" style="width:' + av + 'px;height:' + av + 'px">' + foto(x.j) + '</span>' +
+          '<span class="rg-n"><b style="font-size:' + fn + 'px">' + esc(x.nombre) + '</b>' + (x.nota ? '<small style="font-size:' + Math.max(dosCol ? 17 : 20, Math.round(fn * .5)) + 'px">' + (x.pz ? '<span class="pz ' + x.pz + '">' + esc(x.nota) + '</span>' : esc(x.nota)) + '</small>' : '') + '</span>' +
+          (x.valor ? '<b class="num" style="font-size:' + fv + 'px">' + esc(x.valor) + '</b>' : '<span class="mu" style="font-size:' + Math.round(fn * .7) + 'px">' + esc(x.texto || '') + '</span>') + '</div>';
+      }).join('') + (o.extra || '') + '</div></div>' +
+      '<div class="rg-preg"><span class="disp">' + esc(o.pregunta) + '</span><span id="revSi" class="btn">' + esc(T.si) + '</span><span id="revNo" class="btn2">' + esc(T.no) + '</span></div>';
+  }
   function finDesafio() {
     var D = parametrosDesafio(), orden = ordenDesafio(), g = orden[0];
     var recs = ((cfg.records || {})[claveRecord(des.modo)] || []).slice(), nuevo = false;
@@ -2077,17 +2096,12 @@
       recs.sort(function (a, b) { return b.valor - a.valor; }); recs = recs.slice(0, 10);
       if (q === g && v > antes) nuevo = true;
     });
-    guardarRecords(claveRecord(des.modo), recs);
+    guardarRecords(claveRecord(des.modo), recs); quitarCartel();
     capa = { tipo: 'desafioFin', sel: 0 };
     var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
-    var fila2 = Math.max(52, Math.min(66, Math.floor(480 / Math.max(1, Math.min(7, orden.length))) - 8));
-    el.innerHTML = '<div class="fc ac" style="position:absolute;left:60px;right:60px;top:36px;bottom:70px;gap:24px">' +
-      '<div class="fc ac" style="flex:none;max-width:100%"><span class="acc">' + ICO.trofeo + '</span><span class="lb" style="font-size:22px;margin-top:6px">' + esc(D.nombre) + (nuevo ? ' · ¡Nuevo récord!' : '') + '</span>' +
-      '<h1 class="h1 corta" style="font-size:96px;margin-top:6px">' + esc(g.j.nombre) + '</h1><span class="num" style="font-size:40px">' + fmt(valorDesafio(g)) + ' ' + esc(valorDesafio(g) === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</span></div>' +
-      '<div class="ligares" style="width:1100px;flex:1;min-height:0">' + orden.slice(0, 7).map(function (q, k) {
-        return '<div class="fr row' + (k === 0 ? ' on' : '') + '" style="height:' + fila2 + 'px;margin-bottom:8px"><b class="disp acc" style="width:70px;font-size:30px;flex:none">' + (k + 1) + '°</b><span class="av" style="width:' + (fila2 - 16) + 'px;height:' + (fila2 - 16) + 'px;margin-right:16px;flex:none">' + foto(q.j) + '</span><b class="fl corta">' + esc(q.j.nombre) + '</b><span class="mu" style="font-size:20px;margin:0 20px;flex:none">' + q.tiros.length + ' tiros</span><b class="num" style="font-size:32px;flex:none">' + fmt(valorDesafio(q)) + '</b></div>';
-      }).join('') + '</div>' +
-      '<div class="f ac jc" style="flex:none"><span class="disp" style="font-size:44px;margin-right:28px">¿Otra vez?</span><span id="revSi" class="btn" style="font-size:30px;padding:18px 70px;margin-right:24px">' + esc(T.si) + '</span><span id="revNo" class="btn2" style="font-size:30px;padding:18px 70px">' + esc(T.no) + '</span></div></div>';
+    var uni = function (v) { return v === 1 ? D.unidad.replace(/s$/, '') : D.unidad; };
+    el.innerHTML = resultadosGrandes({ titulo: D.nombre, record: nuevo, j: g.j, nombre: g.j.nombre, valor: fmt(valorDesafio(g)), unidad: uni(valorDesafio(g)), pregunta: '¿Otra vez?',
+      filas: orden.map(function (q, k) { return { puesto: k + 1, j: q.j, nombre: q.j.nombre, nota: q.tiros.length + (q.tiros.length === 1 ? ' tiro' : ' tiros'), valor: fmt(valorDesafio(q)) }; }) });
     el.classList.remove('oculto');
     confeti(nuevo ? 9000 : 5000); Sonido.ganador(g.j);
     pie([['B', T.cambiar], ['START', T.confirmar]]); publicar();
@@ -2100,7 +2114,7 @@
   function resumenDesafio() {
     if (!des) return null;
     var p = des.lista[des.i];
-    return { modo: des.modo, nombre: DESAFIOS[des.modo].nombre, jugador: p ? p.j.nombre : null, turno: des.i + 1, de: des.lista.length,
+    return { modo: des.modo, espera: !!des.espera, sigue: des.espera && desProximo() ? desProximo().j.nombre : '', nombre: DESAFIOS[des.modo].nombre, jugador: p ? p.j.nombre : null, turno: des.i + 1, de: des.lista.length,
       posiciones: ordenDesafio().map(function (q) { return { nombre: q.j.nombre, valor: valorDesafio(q), tiros: q.tiros.length, fin: q.fin }; }) };
   }
 
@@ -2111,7 +2125,7 @@
       case 'config': cargarConfig(); break;
       case 'iniciar': cerrarCapa(); cargarConfig().then(function () { empezar(true, { orden: c.orden, sinFoto: c.sinFoto }); }); break;
       case 'campeonLiga': cargarConfig().then(function () { mostrarCampeon(c.id); }); break;
-      case 'finTurno': if (pant === 'desafio' && des && !capa) desTerminarJugador(); else if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
+      case 'finTurno': if (pant === 'desafio' && des && !capa) { if (!desAceptar()) desTerminarJugador(); } else if (motor && !capa) { resultado(motor.finTurno()); rPartida(); } break;
       case 'torneoJugar': if (pant === 'torneo' || (pant === 'inicio' && torneo && !torneo.campeon)) jugarPartidoTorneo(); break;
       case 'torneoVer': if (torneo && (!motor || motor.st.fase !== 'jugando')) { cerrarCapa(); motor = null; ir('torneo'); } break;
       case 'torneoTerminar': borrarTorneo(); if (!motor || motor.st.fase !== 'jugando') { cerrarCapa(); motor = null; ir('inicio'); } else publicar(); break;
