@@ -62,6 +62,7 @@ public class Musica {
         r.ponerReproductor(x -> ui.post(() -> tocar(x)));
         oyente = o;
         servicio = new ComponentName(c, OyeMusica.class);
+        AyudaSpotify.alCambiar = () -> ui.post(this::avisar);
         OyeMusica.alConectar = () -> ui.post(this::revisar);
         ui.post(this::revisar);
     }
@@ -242,7 +243,7 @@ public class Musica {
         return b;
     }
 
-    private static String consulta(JSONObject c) { return (c.optString("t") + " " + c.optString("a")).trim(); }
+    private static String consulta(JSONObject c) { return (corto(c.optString("t"), 60) + " " + c.optString("a")).trim(); }
 
     private boolean pedirASpotify(JSONObject c, boolean libre) {
         MediaController m = deSpotify();
@@ -267,35 +268,44 @@ public class Musica {
         if (!escuchando) { pedida = null; fallo = "Primero activa la música de Spotify"; avisar(); return; }
         porCodigo = false;
         reintento = false;
+        buscada = false;
         lista = null;
         turno = 0;
+        if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
         ui.removeCallbacks(comprueba);
         reg("permiso=" + permiso() + " escuchando=" + escuchando + " búsqueda directa: " + (noAtiende() ? "no la atiende" : "por probar"));
         // El código se busca de una vez, mientras tanto se prueba la orden directa (si este Spotify la atiende, no hay que abrirlo)
-        new Thread(() -> { List<String> l = codigos.de(c); ui.post(() -> { if (pedida != c) return; lista = l; reg("códigos: " + l); if (porCodigo) abrirCodigo(); }); }, "codigo").start();
+        new Thread(() -> { List<String> l = codigos.de(c); ui.post(() -> { if (pedida != c || lista != null) return; lista = l; reg("códigos: " + l); if (porCodigo) abrirCodigo(); }); }, "codigo").start();
         if (!noAtiende() && pedirASpotify(c, false)) { ui.postDelayed(comprueba, 2500); return; }
         porCodigo = true;
+        sinDemora(c);
+    }
+
+    /** El código es más rápido, pero no todas las canciones lo tienen a la mano: si demora, se va por el buscador de Spotify */
+    private void sinDemora(JSONObject c) {
+        ui.postDelayed(() -> { if (pedida == c && lista == null && porCodigo) { lista = new java.util.ArrayList<>(); reg("el código demora: por el buscador"); abrirCodigo(); } }, 1800);
     }
 
     // Spotify suele ignorar "busca y pon" cuando lo pide otra app: tras dos veces sin respuesta se va directo por el código
     private boolean noAtiende() { return ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("ignora", 0) >= 2; }
     private void anotar(boolean atendio) { android.content.SharedPreferences p = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE); p.edit().putInt("ignora", atendio ? 0 : Math.min(9, p.getInt("ignora", 0) + 1)).apply(); }
 
-    private boolean porCodigo, reintento, abierta;
+    private boolean porCodigo, reintento, abierta, buscada;
+    private JSONObject sinPermiso;   // la que se pidió antes de activar el permiso: suena apenas lo activen
     private List<String> lista;    // códigos de la canción pedida; null mientras se buscan
     private int turno;
 
-    /** Desde Android 10 una app solo puede volver al frente si le dieron "Mostrar sobre otras apps" */
-    private boolean faltaVolver() { return android.os.Build.VERSION.SDK_INT >= 29 && !Settings.canDrawOverlays(ctx); }
+    /** Sin la ayuda activada no se puede tocar la canción en Spotify ni volver solo al juego */
+    private boolean faltaVolver() { return AyudaSpotify.vivo == null; }
 
     /** Abre la canción en Spotify por su código. El juego queda a la vista (una foto de la pantalla) y se vuelve apenas suena */
     private void abrirCodigo() {
         if (lista == null || pedida == null) return;
+        if (faltaVolver()) { sinPermiso = pedida; fallo = "Falta un permiso en la máquina para poner canciones"; reg("falta activar la ayuda de Spotify (Accesibilidad)"); pedida = null; volverYa(0); avisar(); return; }
         if (turno >= lista.size()) {
-            noSono(lista.isEmpty() ? "No encontré \"" + pedida.optString("t") + "\" en Spotify. Pega su enlace en Buscar y suena" : "Spotify no puso \"" + pedida.optString("t") + "\"");
+            if (!buscada) buscarYTocar(false); else noSono("Spotify no puso " + corto(pedida.optString("t"), 40));
             return;
         }
-        if (faltaVolver()) { fallo = "Falta un permiso en la máquina para poner canciones"; reg("falta el permiso para volver al juego"); pedida = null; avisar(); return; }
         String u = lista.get(turno++);
         final JSONObject esta = pedida;
         telon(() -> {
@@ -312,6 +322,32 @@ public class Musica {
         });
     }
 
+    /** Abre el buscador de Spotify con la canción y la toca, como lo haría una persona. Sirve para cualquiera que esté en Spotify */
+    private void buscarYTocar(boolean otraForma) {
+        buscada = true;
+        final JSONObject esta = pedida;
+        ui.removeCallbacks(comprueba);
+        telon(() -> {
+            if (pedida != esta) { if (pedida == null) quitarTelon(); return; }
+            AyudaSpotify ay = AyudaSpotify.vivo;
+            if (ay == null) { abrirCodigo(); return; }
+            Intent i = otraForma ? new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtras(datosDe(esta)).putExtra(SearchManager.QUERY, consulta(esta)) : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(consulta(esta))));
+            try { ctx.startActivity(i.setPackage(SPOTIFY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+            catch (Exception e) { reg("no se pudo abrir: " + e); if (otraForma) noSono("Spotify no está instalado en la máquina"); else buscarYTocar(true); return; }
+            abierta = true;
+            reg("buscador de Spotify abierto" + (otraForma ? " (otra forma)" : ""));
+            ui.removeCallbacks(volver);
+            ui.postDelayed(volver, 25000);
+            ay.tocar(esta.optString("t"), esta.optString("a"), otraForma ? 7000 : 8000, () -> { reg("la foto tapa a Spotify: se quita"); quitarTelon(); }, (toco, que) -> {
+                if (pedida != esta || conTitulo.length() > 0) return;
+                reg((toco ? "tocada: " : "sin tocar: ") + que);
+                if (toco) { ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 4000); }
+                else if (!otraForma) buscarYTocar(true);
+                else noSono("Spotify no encontró " + corto(esta.optString("t"), 40));
+            });
+        });
+    }
+
     private void noSono(String por) {
         reg("no sonó: " + por);
         fallo = por;
@@ -325,7 +361,7 @@ public class Musica {
         if (Rocola.mismoTitulo(t, pedida.optString("t"))) return true;
         MediaMetadata m = actual == null ? null : actual.getMetadata();
         String u = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
-        return u != null && porCodigo && lista != null && turno > 0 && u.equals(lista.get(turno - 1));
+        return u != null && porCodigo && !buscada && lista != null && turno > 0 && u.equals(lista.get(turno - 1));
     }
 
     /** Ya suena la que se pidió */
@@ -334,25 +370,47 @@ public class Musica {
         fallo = "";
         pedidaT = SystemClock.elapsedRealtime();
         ui.removeCallbacks(comprueba);
+        if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
         if (pedida != null && Rocola.mismoTitulo(t, pedida.optString("t"))) {
             if (!porCodigo) anotar(true);
             MediaMetadata m = actual == null ? null : actual.getMetadata();
             String u = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
-            if (!porCodigo || turno > 0) codigos.aprender(pedida, CodigoSpotify.valido(u) ? u : porCodigo && lista != null ? lista.get(turno - 1) : null);
+            codigos.aprender(pedida, CodigoSpotify.valido(u) ? u : porCodigo && !buscada && lista != null && turno > 0 ? lista.get(turno - 1) : null);
         }
         reg("listo: suena \"" + t + "\"");
         volverYa(450);
     }
 
-    private final Runnable volver = () -> { abierta = false; volverAlJuego(); ui.postDelayed(this::quitarTelon, 600); };
+    private final Runnable volver = () -> {
+        abierta = false;
+        volverAlJuego();
+        ui.postDelayed(this::quitarTelon, 600);
+        // Si Android no dejó pasar al juego adelante, con el botón Atrás
+        ui.postDelayed(this::asegurarVuelta, 1600);
+    };
+
+    private void asegurarVuelta() {
+        if (abierta || AyudaSpotify.vivo == null || !(ctx instanceof android.app.Activity) || ((android.app.Activity) ctx).hasWindowFocus()) return;
+        reg("volver con Atrás");
+        AyudaSpotify.vivo.atras();
+    }
+
+    /** Los nombres larguísimos (popurrís) se cortan en una palabra completa */
+    static String corto(String t, int n) {
+        t = t.trim();
+        if (t.length() <= n) return t;
+        int i = t.lastIndexOf(' ', n);
+        return t.substring(0, i > n / 2 ? i : n).replaceAll("[\\s/:,(\\[-]+$", "");
+    }
     private void volverYa(long ms) { ui.removeCallbacks(volver); if (abierta) ui.postDelayed(volver, ms); else quitarTelon(); }
 
     // La foto de la pantalla que tapa a Spotify mientras arranca. Los botones y las bolas siguen llegando al juego
     private android.view.View telon;
+    private android.view.WindowManager telonW;
 
     private void telon(Runnable luego) {
         if (telon != null) { luego.run(); return; }   // ya está puesta: se pidió otra enseguida
-        if (android.os.Build.VERSION.SDK_INT < 26 || !(ctx instanceof android.app.Activity) || !Settings.canDrawOverlays(ctx)) { luego.run(); return; }
+        if (android.os.Build.VERSION.SDK_INT < 26 || !(ctx instanceof android.app.Activity) || AyudaSpotify.vivo == null) { luego.run(); return; }
         android.app.Activity a = (android.app.Activity) ctx;
         android.view.View raiz = a.getWindow().getDecorView();
         if (raiz.getWidth() <= 0 || !a.hasWindowFocus()) { luego.run(); return; }
@@ -365,10 +423,11 @@ public class Musica {
                     v.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
                     v.setFocusable(true);
                     v.setSystemUiVisibility(raiz.getSystemUiVisibility() | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-                    android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(-1, -1, android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(-1, -1, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                             android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.OPAQUE);
                     if (android.os.Build.VERSION.SDK_INT >= 28) p.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                    ((android.view.WindowManager) ctx.getApplicationContext().getSystemService(Context.WINDOW_SERVICE)).addView(v, p);
+                    telonW = (android.view.WindowManager) AyudaSpotify.vivo.getSystemService(Context.WINDOW_SERVICE);
+                    telonW.addView(v, p);
                     telon = v;
                     v.requestFocus();
                 } catch (Exception e) { reg("sin foto de pantalla: " + e); telon = null; }
@@ -380,14 +439,14 @@ public class Musica {
     private void quitarTelon() {
         android.view.View v = telon;
         telon = null;
-        if (v != null) try { ((android.view.WindowManager) ctx.getApplicationContext().getSystemService(Context.WINDOW_SERVICE)).removeViewImmediate(v); } catch (Exception ignored) { }
+        if (v != null) try { telonW.removeViewImmediate(v); } catch (Exception ignored) { }
     }
 
-    /** El dueño lo permite una vez: "Mostrar sobre otras apps". Apenas lo activa, se vuelve solo al juego */
+    /** El dueño lo activa una vez: Ajustes, Accesibilidad. Apenas lo activa, se vuelve solo al juego */
     private void abrirPermisoVolver() {
         if (!faltaVolver()) { fallo = ""; avisar(); return; }
-        if (!abrir(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.getPackageName()))) && !abrir(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))) return;
-        volverT = SystemClock.elapsedRealtime() + 90000;
+        if (!abrir(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) return;
+        volverT = SystemClock.elapsedRealtime() + 150000;
         ui.removeCallbacks(esperaVolver);
         ui.postDelayed(esperaVolver, 1000);
     }
@@ -399,6 +458,9 @@ public class Musica {
         fallo = "";
         avisar();
         volverAlJuego();
+        JSONObject c = sinPermiso;
+        sinPermiso = null;
+        if (c != null && !faltaVolver()) ui.postDelayed(() -> tocar(c), 2500);   // la que habían pedido
     }
 
     private void volverAlJuego() {
@@ -413,7 +475,7 @@ public class Musica {
         reg("comprobar: " + describir(actual) + " antes=\"" + antesDe + "\"");
         boolean esa = esLaPedida(t);
         if (suena(actual) && (esa || (porCodigo && abierta && t.length() > 0 && !t.equals(antesDe)))) { llego(t); vigilarFin(); return; }
-        if (!porCodigo) { anotar(false); porCodigo = true; abrirCodigo(); return; }   // no la atendió: se abre por su código
+        if (!porCodigo) { anotar(false); porCodigo = true; if (lista == null) sinDemora(pedida); else abrirCodigo(); return; }   // no la atendió: se abre por su código
         if (esa && !reintento) { reintento = true; try { actual.getTransportControls().play(); } catch (Exception ignored) { } ui.postDelayed(comprueba, 1800); return; }   // quedó puesta pero en pausa
         reintento = false;
         abrirCodigo();
@@ -668,5 +730,5 @@ public class Musica {
         return cara;
     }
 
-    public void cerrar() { soltarLocal(); OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); ui.removeCallbacks(esperaVolver); ui.removeCallbacks(volver); quitarTelon(); dejar(); }
+    public void cerrar() { AyudaSpotify.alCambiar = null; soltarLocal(); OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); ui.removeCallbacks(esperaVolver); ui.removeCallbacks(volver); quitarTelon(); dejar(); }
 }

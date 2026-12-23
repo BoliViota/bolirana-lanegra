@@ -44,7 +44,9 @@
 
   // ------------------------------------------------------------ utilidades
   let toastT = null;
-  function toast(t, ms) { const el = $('toast'); el.textContent = t; el.classList.remove('oculto'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('oculto'), ms || 2200); }
+  // Aviso corto: una tarjeta de lado a lado sobre la barra de abajo, máximo dos renglones; se quita al tocarlo
+  const TO_IC = { mal: '<circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.500v.1"/>', musica: '<circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 18V5l12-2v13"/>', bien: '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5.500-6.500"/>' };
+  function toast(t, ms) { const el = $('toast'), k = /^(No |Sin |Falta|Primero|Spotify no|Esa |Esta |Esas )/.test(t) ? 'mal' : /^(Poniendo|Suena)/.test(t) ? 'musica' : 'bien'; el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TO_IC[k] + '</svg><span></span>'; el.lastChild.textContent = t; el.dataset.k = k; el.onclick = () => el.classList.add('oculto'); el.classList.remove('oculto'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('oculto'), ms || 2200); }
   let guardarT = null;
   // Respuesta visual al tocar: todo botón se hunde mientras el dedo está encima y destella al soltarlo.
   // (En iPhone :active casi no se ve sin esto.) En Android además vibra un instante.
@@ -457,7 +459,7 @@
       <button class="ic" data-a="musica" data-v="siguiente" aria-label="Canción siguiente">${SV('<path d="m5 4 10 8-10 8zM19 5v14"/>')}</button></div>`;
   }
   // ------------------------------------------------------------ pestaña Música: el celular pide, la máquina busca y se lo ordena a Spotify
-  // (o, si la canción está guardada en la máquina, suena el archivo: sin internet). DMusic la baja con ⬇.
+  // (o, si la canción está guardada en la máquina, suena el archivo: sin internet). DMusic la baja.
   const IM = { baja: SV('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'), basura: SV('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'), alerta: SV('<path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>'), lupa: SV('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'), play: SV('<path d="M7 4l13 8-13 8z"/>'), cola: SV('<path d="M4 6h16M4 12h10M4 18h7M17 13v8M13 17h8"/>'), mas: SV('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), x: SV('<path d="M6 6l12 12M18 6L6 18"/>'), sube: SV('<path d="M6 15l6-6 6 6"/>'), suma: SV('<path d="M12 5v14M5 12h14"/>'), listo: SV('<path d="M5 13l5 5 9-11"/>'), atras: SV('<path d="M15 5l-7 7 7 7"/>') };
   let mzVista = 'buscar', mzQ = '', mzRes = null, mzBuscando = false, mzError = '', mzT = 0, mzN = 0, roc = null, rocV = -1, mzLista = '', mzDestino = '', mzFallo = '';
   // Música guardada en la máquina y descargas de DMusic
@@ -507,7 +509,7 @@
   // Anillo de avance dibujado en SVG (un círculo completo dentro del botón: nunca se corta). Sin porcentaje todavía: gira
   const centroAnillo = (x) => { const gira = x.estado === 'buscando' || x.estado === 'preparando' && x.pct <= 2, p = gira ? 28 : anillo(x);
     return `<svg class="dmr${gira ? ' gira' : ''}${x.estado === 'espera' || !p ? ' quieto' : ''}" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle class="p" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${p} 100"/></svg>${x.estado === 'bajando' ? `<span>${x.pct}</span>` : ''}`; };
-  /** El botón ⬇ de una canción: guardada (✓), bajando (anillo con %), falló (!) o para bajar */
+  /** El botón de bajar una canción: guardada (✓), bajando (anillo con %), falló (!) o para bajar */
   const hayDM = () => !!(estado && estado.guardada != null);   // una máquina sin actualizar no trae DMusic
   function botonBajar(c, l, i) {
     if (!hayDM()) return '';
@@ -534,9 +536,11 @@
       <div class="card mz-esp"><span><b>${cuantas(gu.canciones.length)}</b><small>Ocupan ${pesoMB(gu.usa || 0)} · quedan ${pesoMB(gu.libre || 0)}</small></span></div>
       ${gu.canciones.length ? `<div class="mz-b">${IM.lupa}<input id="mzGuCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100" placeholder="Buscar en la máquina" aria-label="Buscar en la máquina" value="${esc(gq)}">${gq ? `<button data-a="mzGuLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>`
         + (l.length ? `<div class="mz-r">${l.slice(0, 300).map((c, i) => mzFila(c, 'gu', i, mzIc('mzCola', 'gu', i, IM.cola, 'Agregar a la cola') + mzIc('mzBorrarGu', 'gu', i, IM.basura, 'Borrar de la máquina'), 'mzSonar')).join('')}</div>` : mzVacio('No se encontró'))
-        : mzVacio('Aún no hay música guardada', 'En Buscar, toca ⬇ junto a una canción y la máquina la baja. Después suena aunque no haya internet.')}`;
+        : mzVacio('Aún no hay música guardada', `En Buscar, toca ${IM.baja} junto a una canción`)}`;
   }
   const mzL = (id) => ((roc && roc.listas) || []).find((l) => l.id === id);
+  /** Los nombres larguísimos (popurrís) se cortan en una palabra completa */
+  const corto = (t) => { t = String(t || ''); if (t.length <= 42) return t; const i = t.lastIndexOf(' ', 42); return t.slice(0, i > 20 ? i : 42).replace(/[\s/:,([-]+$/, '') + '…'; };
   const cuantas = (n) => n === 1 ? '1 canción' : n + ' canciones';
   const mzSinCara = new Set();   // carátulas que no cargaron: se queda la nota musical
   const mzCara = (c) => `<span class="mz-c">${NOTA}${c && c.c && !mzSinCara.has(c.c) ? `<img src="${esc(c.c)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
@@ -581,7 +585,7 @@
     const nc = roc ? roc.cola.length : 0, act = dmActivas().length;
     // Se permite una sola vez: sin esto la máquina no puede volver al juego después de abrir la canción en Spotify
     const volver = m.faltaVolver ? `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Poner canciones</b><small>Falta un permiso</small></span><button class="vt-usar" data-a="musica" data-v="volver">Activar</button></div>` : '';
-    return `<h1 class="mz-h">Música</h1>${ahora}${volver}${m.fallo ? `<p class="ayuda" style="margin:-4px 0 12px">${esc(m.fallo)}</p>` : ''}
+    return `<h1 class="mz-h">Música</h1>${ahora}${volver}${m.fallo && !m.faltaVolver ? `<div class="mz-av">${IM.alerta}<span>${esc(m.fallo)}</span></div>` : ''}
       <div class="seg mz-seg">${[['buscar', 'Buscar'], ['cola', nc ? 'Cola · ' + nc : 'Cola'], ['listas', 'Playlists']].concat(hayDM() ? [['guardada', act ? `Guardada<i class="dm-pt">${act}</i>` : 'Guardada']] : []).map((x) => `<button class="${mzVista === x[0] ? 'on' : ''}" data-a="mzVista" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
       ${act && mzVista !== 'guardada' ? (() => { const y = dmActivas().find((x) => x.estado !== 'espera') || dmActivas()[0]; return `<button class="dm-aviso" data-a="mzVerBajadas"><span class="ic dmb va" data-dm="${esc(y.id)}" aria-hidden="true">${centroAnillo(y)}</span><span>Bajando ${cuantas(act)} a la máquina<small>${esc(y.t)}</small></span></button>`; })() : ''}
       <div class="mz-p" data-p="${mzVista}">${mzVista === 'cola' ? vCola() : mzVista === 'listas' ? vPlaylists() : mzVista === 'guardada' && hayDM() ? vGuardada() : vBuscar()}</div>`;
@@ -591,7 +595,7 @@
     return `${de ? `<div class="mz-n"><span>Agregando a <b>${esc(de.nombre)}</b></span><button class="vt-usar" data-a="mzListo">Listo</button></div>` : ''}
       <div class="mz-b">${IM.lupa}<input id="mzCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder="Canción, artista o enlace" aria-label="Canción, artista o enlace" value="${esc(mzQ)}">${mzQ ? `<button data-a="mzLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>
       ${mzBuscando && !(mzRes && mzRes.length) ? mzVacio('Buscando') : mzError ? mzVacio(esc(mzError)) : !mzRes ? '' : !mzRes.length ? mzVacio('No se encontró', 'Prueba con el nombre del artista')
-        : `${de ? '' : '<p class="ayuda mz-tip">Toca la canción para ponerla · ⬇ la guarda en la máquina</p>'}<div class="mz-r">${mzRes.map((c, i) => de ? mzFila(c, 'busca', i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
+        : `${de ? '' : `<p class="ayuda mz-tip">Toca la canción para ponerla. ${IM.baja} la guarda en la máquina</p>`}<div class="mz-r">${mzRes.map((c, i) => de ? mzFila(c, 'busca', i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
           : mzFila(c, 'busca', i, botonBajar(c, 'busca', i) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
   }
   function vCola() {
@@ -621,7 +625,7 @@
     abrirModal(`<div class="mz-d">${mzCara(c)}<span class="mz-t"><b>${esc(c.t)}</b><small>${esc(c.a)}</small></span></div>
       <button class="btn" id="mcYa">Poner ahora</button><button class="btn2" id="mcSig">Que suene después de esta</button><button class="btn2" id="mcCola">Al final de la cola</button><button class="btn2" id="mcLis">Agregar a una playlist</button>${guardadaDe(c) || !hayDM() ? '' : '<button class="btn2" id="mcBaja">Guardar en la máquina (sin internet)</button>'}<button class="btn2" id="mcNo">Cerrar</button>`);
     if ($('mcBaja')) $('mcBaja').onclick = () => { cerrarModal(); bajar([c]); };
-    $('mcYa').onclick = () => { cerrarModal(); mz('sonar', { cancion: c }, 'Poniendo ' + c.t); };
+    $('mcYa').onclick = () => { cerrarModal(); mz('sonar', { cancion: c }, 'Poniendo ' + corto(c.t)); };
     $('mcSig').onclick = () => { cerrarModal(); mz('primera', { cancion: c }, 'Suena después de esta'); };
     $('mcCola').onclick = () => { cerrarModal(); mz('cola', { cancion: c }, 'Agregada a la cola'); };
     $('mcNo').onclick = cerrarModal;
@@ -656,7 +660,7 @@
       case 'dmReintentar': dmAccion('reintentar', d.id); break;
       case 'dmLimpiar': dmAccion('limpiar'); break;
       case 'mzLimpiar': { mzQ = ''; const x = $('mzCampo'); if (x) { x.value = ''; x.focus(); } buscarMusica(); break; }
-      case 'mzSonar': { const x = $('mzCampo'); if (x) x.blur(); mz('sonar', { cancion: c }, 'Poniendo ' + c.t); break; }
+      case 'mzSonar': { const x = $('mzCampo'); if (x) x.blur(); mz('sonar', { cancion: c }, 'Poniendo ' + corto(c.t)); break; }
       case 'mzCola': mz('cola', { cancion: c }, 'Agregada a la cola'); break;
       case 'mzMas': modalCancion(c); break;
       case 'mzSubir': mz('mover', Object.assign(p, { a: p.i - 1 })); break;
@@ -669,7 +673,7 @@
       case 'mzVolver': mzLista = ''; pintar(); break;
       case 'mzToda': mz('listaSonar', { id: mzLista, i: 0 }, 'Poniendo ' + li.nombre); break;
       case 'mzAzar': mz('listaSonar', { id: mzLista, i: 0, azar: true }, 'Poniendo ' + li.nombre + ' al azar'); break;
-      case 'mzDesde': mz('listaSonar', { id: mzLista, i: p.i }, 'Poniendo ' + c.t); break;
+      case 'mzDesde': mz('listaSonar', { id: mzLista, i: p.i }, 'Poniendo ' + corto(c.t)); break;
       case 'mzFuera': mz('listaQuitar', Object.assign(p, { id: mzLista })); break;
       case 'mzMasCanciones': mzDestino = mzLista; mzVista = 'buscar'; pintar(); setTimeout(() => { const x = $('mzCampo'); if (x) x.focus(); }, 60); break;
       case 'mzALista': mz('listaAgregar', { id: mzDestino, cancion: c }, 'Agregada'); break;
@@ -688,7 +692,7 @@
   /** Llegó el estado de la máquina: la canción cambió, o alguien movió la cola desde otro celular */
   function rocolaAlDia() {
     const m = estado.musica || {};
-    if ((m.fallo || '') !== mzFallo) { mzFallo = m.fallo || ''; if (mzFallo) toast(mzFallo, 3500); }
+    if ((m.fallo || '') !== mzFallo) { mzFallo = m.fallo || ''; if (mzFallo && tab !== 'musica') toast(mzFallo, 3500); }
     if (tab !== 'musica') return;
     const fm = JSON.stringify([estado.musica, estado.rocola, estado.guardada]), cambio = fm !== mzFirma; mzFirma = fm;
     if (estado.rocola != null && estado.rocola !== rocV) traerRocola();
@@ -1761,7 +1765,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
       case 'planoHueco': hojaPlano(d.s); break;
       case 'nuevoH': cfg.tablero.push({ id: 'h' + Date.now().toString(36), nombre: 'Hueco nuevo', valor: 10, tipo: 'hueco', tecla: '' }); guardar(); pintar(); break;
       case 'subirPub': elegirArchivo('image/*,video/*', async (f) => { toast('Subiendo…', 20000); try { await api.subir('publicidad', f, ext(f)); aj.publicidad = true; await guardar(true); toast('Publicidad guardada'); recargar(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
-      case 'musica': cmd('musica', { op: d.v }); if (d.v === 'permiso') toast('En la pantalla de la máquina, activa Bolirana LaNegra', 6000); break;
+      case 'musica': cmd('musica', { op: d.v }); if (d.v === 'permiso') toast('En la pantalla de la máquina, activa Bolirana LaNegra', 6000); if (d.v === 'volver') toast('En la máquina: Servicios instalados, Bolirana LaNegra, y actívalo', 9000); break;
       case 'musicaDespues': try { localStorage.setItem('blMusicaNo', '1'); } catch (e2) { } pintar(); toast('Queda en Más, Música de fondo', 2600); break;
       case 'kiosco': cmd('launcher', { activar: d.v === '1' }); toast(d.v === '1' ? 'En la máquina elige Bolirana LaNegra como inicio' : 'Listo', 3500); break;
       case 'red': cmd('redPropia', { activar: d.v === '1' }); toast(d.v === '1' ? 'La máquina mostrará el nombre y la clave de su red' : 'Red propia apagada', 3500); break;
