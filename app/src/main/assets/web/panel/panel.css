@@ -513,15 +513,19 @@ body.con-barra .toast { bottom: calc(142px + env(safe-area-inset-bottom)); }
 .dmb svg { width: 20px; height: 20px; }
 .dmb.ok { color: var(--ac2); border-color: var(--ac2); }
 .dmb.mal { color: var(--ac); border-color: var(--ac); }
-.dmb.va { border-color: transparent; background: conic-gradient(var(--ac2) calc(var(--p, 0) * 1%), var(--s2) 0); }
-.dmb.va::before { content: ''; position: absolute; inset: 3px; border-radius: inherit; background: var(--s1); }
-.dmb.va span { position: relative; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.dmb.va i { position: relative; width: 14px; height: 14px; border: 2px solid var(--ac2); border-right-color: transparent; border-radius: 50%; animation: dmGira .9s linear infinite; }
-@keyframes dmGira { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .dmb.va i { animation: none; } }
+.dmb.va { color: var(--ac2); }
+.dmb .dmr { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; transform: rotate(-90deg); fill: none; stroke-width: 3.2; }
+.dmb .dmr circle { stroke: var(--ln); }
+.dmb .dmr .p { stroke: var(--ac2); stroke-linecap: round; transition: stroke-dasharray .3s ease; }
+.dmb .dmr.quieto .p { stroke: none; }
+.dmb .dmr.gira { animation: dmGira .9s linear infinite; }
+.dmb.va span { position: relative; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--tx); }
+@keyframes dmGira { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+@media (prefers-reduced-motion: reduce) { .dmb .dmr.gira { animation: none; } }
 .dm-aviso { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--s1); border: 1px solid var(--ln); border-radius: var(--rs); color: var(--tx); padding: 6px 12px 6px 6px; margin: 0 0 10px; font-size: 14px; font-weight: 700; }
 .dm-aviso small { display: block; font-weight: 400; color: var(--mu); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 62vw; }
 .dm-aviso .dmb { width: 40px; height: 40px; }
+.dm-aviso .dmb .dmr { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
 .mz-h2 { margin-top: 6px; }
 .dm-f .mz-q { cursor: default; }
 .dm-f[data-e="fallo"] small, .dm-f[data-e="cancelada"] small { color: var(--ac); }
@@ -536,3 +540,4 @@ body.con-barra .toast { bottom: calc(142px + env(safe-area-inset-bottom)); }
 .mz-g .mz-c, .mz-g .mu-c { position: relative; overflow: visible; }
 .mz-g .mz-c img, .mz-g .mu-c img { border-radius: inherit; }
 .mz-g .mz-c::after, .mz-g .mu-c::after { content: ''; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--bg); background: var(--ac2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l5 5 9-11'/%3E%3C/svg%3E") center / 11px no-repeat; }
+.mz-tip { margin: 2px 0 4px; }

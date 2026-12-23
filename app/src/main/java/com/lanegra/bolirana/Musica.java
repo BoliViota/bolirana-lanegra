@@ -66,6 +66,29 @@ public class Musica {
 
     public String estado() { return ultimo; }
 
+    // ------------------------------------------------------------------ registro de lo que pasó al poner canciones (/api/musica/diag)
+    private static final java.util.ArrayDeque<String> REG = new java.util.ArrayDeque<>();
+
+    static void reg(String s) {
+        String h = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date());
+        synchronized (REG) { REG.addLast(h + "  " + s); while (REG.size() > 120) REG.removeFirst(); }
+    }
+
+    /** Lo último que pasó, para revisar desde el navegador cuando una canción no suena */
+    public static String registro() {
+        org.json.JSONArray a = new org.json.JSONArray();
+        synchronized (REG) { for (String x : REG) a.put(x); }
+        return a.toString();
+    }
+
+    private static String describir(MediaController m) {
+        if (m == null) return "ninguna";
+        PlaybackState st = m.getPlaybackState();
+        MediaMetadata md = m.getMetadata();
+        String t = md == null ? "" : md.getString(MediaMetadata.METADATA_KEY_TITLE);
+        return m.getPackageName() + " estado=" + (st == null ? "?" : st.getState()) + " acciones=" + (st == null ? "?" : Long.toHexString(st.getActions())) + " título=\"" + (t == null ? "" : t) + "\"";
+    }
+
     private boolean permiso() {
         String s = Settings.Secure.getString(ctx.getContentResolver(), "enabled_notification_listeners");
         if (s == null) return false;
@@ -121,18 +144,20 @@ public class Musica {
             soltar();
             actual = mejor;
             if (actual != null) actual.registerCallback(oye, ui);
+            reg("sesión elegida: " + describir(actual));
         }
         avisar();
     }
 
     private final MediaController.Callback oye = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata m) { cambioCancion(); avisar(); }
+        @Override public void onMetadataChanged(MediaMetadata m) { reg("cambió canción: " + describir(actual)); cambioCancion(); avisar(); }
         @Override public void onSessionDestroyed() { soltar(); buscarOtra(); }
 
         @Override
         public void onPlaybackStateChanged(PlaybackState s) {
             long ahora = SystemClock.elapsedRealtime();
             int e = s == null ? PlaybackState.STATE_NONE : s.getState();
+            reg("estado reproducción: " + e);
             if ((e == PlaybackState.STATE_PAUSED || e == PlaybackState.STATE_STOPPED) && sonabaAlPedir && ahora - pedidoT < 1500 && ahora - ordenT > 2500) {
                 // Se detuvo justo cuando habló la bolirana (no la pausó nadie): sigue sonando
                 paradas++;
@@ -208,6 +233,7 @@ public class Musica {
     /** Le pide a Spotify esa canción, igual que cuando se le dice por voz al teléfono */
     private void tocar(JSONObject c) {
         JSONObject g = guardada == null ? null : guardada.buscar(c);
+        reg("poner \"" + c.optString("t") + "\" de " + c.optString("a") + (g == null ? " · no está guardada" : " · guardada: " + g.optString("f") + (guardada.archivo(g).isFile() ? "" : " (falta el archivo)")));
         if (g != null && guardada.archivo(g).isFile()) { tocarGuardada(g); return; }
         soltarLocal();
         pedida = c;
@@ -217,9 +243,10 @@ public class Musica {
         intentoApp = false;
         fallo = "";
         MediaController m = deSpotify();
+        reg("permiso=" + permiso() + " escuchando=" + escuchando + " Spotify: " + describir(m));
         if (m == null) { porLaApp(c); return; }
         if (actual == null || !m.getSessionToken().equals(actual.getSessionToken())) { soltar(); actual = m; actual.registerCallback(oye, ui); }
-        try { m.getTransportControls().playFromSearch((c.optString("t") + " " + c.optString("a")).trim(), datosDe(c)); } catch (Exception e) { porLaApp(c); return; }
+        try { m.getTransportControls().playFromSearch((c.optString("t") + " " + c.optString("a")).trim(), datosDe(c)); reg("pedida a Spotify (playFromSearch)"); } catch (Exception e) { reg("playFromSearch falló: " + e); porLaApp(c); return; }
         ui.removeCallbacks(comprueba);
         ui.postDelayed(comprueba, 6000);
     }
@@ -228,7 +255,7 @@ public class Musica {
     private void porLaApp(JSONObject c) {
         intentoApp = true;
         Intent i = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(SPOTIFY).putExtras(datosDe(c)).putExtra(SearchManager.QUERY, (c.optString("t") + " " + c.optString("a")).trim()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { ctx.startActivity(i); } catch (Exception e) { fallo = "Spotify no está instalado en la máquina"; avisar(); return; }
+        try { ctx.startActivity(i); reg("abierta la app de Spotify con la búsqueda"); } catch (Exception e) { reg("no se pudo abrir Spotify: " + e); fallo = "Spotify no está instalado en la máquina"; avisar(); return; }
         ui.postDelayed(this::volverAlJuego, 3500);
         ui.removeCallbacks(comprueba);
         ui.postDelayed(comprueba, 9000);
@@ -243,6 +270,7 @@ public class Musica {
     private void comprobar() {
         if (mp != null || pedida == null || conTitulo.length() > 0) return;
         String t = tituloActual();
+        reg("comprobar: " + describir(actual) + " antes=\"" + antesDe + "\"");
         if (suena(actual) && (Rocola.mismoTitulo(t, pedida.optString("t")) || (t.length() > 0 && !t.equals(antesDe)))) { conTitulo = t; vigilarFin(); return; }
         if (!intentoApp) { porLaApp(pedida); return; }
         fallo = "Spotify no puso \"" + pedida.optString("t") + "\"";
@@ -351,9 +379,10 @@ public class Musica {
         try {
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             p.setDataSource(guardada.archivo(g).getPath());
-            p.setOnPreparedListener(x -> { if (mp != x) return; volumenLocal(); if (!localPausa) x.start(); avisar(); });
+            p.setOnPreparedListener(x -> { reg("archivo listo, suena"); if (mp != x) return; volumenLocal(); if (!localPausa) x.start(); avisar(); });
             p.setOnCompletionListener(x -> { if (mp != x) return; if (rocola.pendiente()) rocola.siguiente(); else { soltarLocal(); avisar(); } });
             p.setOnErrorListener((x, a, b) -> {
+                reg("error al tocar el archivo: " + a + "/" + b);
                 if (mp != x) return true;
                 fallo = "No se pudo poner \"" + g.optString("t") + "\"";
                 soltarLocal();
@@ -363,6 +392,7 @@ public class Musica {
             });
             p.prepareAsync();
         } catch (Exception e) {
+            reg("no se pudo abrir el archivo: " + e);
             fallo = "No se pudo poner \"" + g.optString("t") + "\"";
             soltarLocal();
         }

@@ -481,7 +481,7 @@
       if (tab !== 'musica') return;
       if (!igual) { if ($('modal').classList.contains('oculto')) pintar(); return; }
       r.trabajos.forEach((x) => document.querySelectorAll(`[data-dm="${x.id}"]`).forEach((e) => {
-        if (e.classList.contains('dmb')) { e.style.setProperty('--p', anillo(x)); const n = e.querySelector('span'); if (n) n.textContent = x.pct; }
+        if (e.classList.contains('dmb')) { const c = e.querySelector('.dmr:not(.gira) .p'); if (c) { c.setAttribute('stroke-dasharray', anillo(x) + ' 100'); c.parentNode.classList.toggle('quieto', x.estado === 'espera' || !anillo(x)); } const n = e.querySelector('span'); if (n) n.textContent = x.pct; }
         else { const t = e.querySelector('.mz-t small'); if (t) t.textContent = estadoBajada(x); }
       }));
     } catch (e) { }
@@ -504,7 +504,9 @@
   const pesoMB = (b) => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(0, Math.round(b / 1e6)) + ' MB';
   const dmActivas = () => (dmus ? dmus.trabajos.filter((x) => !['lista', 'fallo', 'cancelada'].includes(x.estado)) : []);
   const anillo = (x) => x.estado === 'bajando' ? x.pct : x.estado === 'preparando' ? Math.max(4, x.pct) : x.estado === 'guardando' ? 100 : 0;
-  const centroAnillo = (x) => x.estado === 'bajando' ? `<span>${x.pct}</span>` : x.estado === 'espera' ? '' : '<i></i>';
+  // Anillo de avance dibujado en SVG (un círculo completo dentro del botón: nunca se corta). Sin porcentaje todavía: gira
+  const centroAnillo = (x) => { const gira = x.estado === 'buscando' || x.estado === 'preparando' && x.pct <= 2, p = gira ? 28 : anillo(x);
+    return `<svg class="dmr${gira ? ' gira' : ''}${x.estado === 'espera' || !p ? ' quieto' : ''}" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle class="p" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${p} 100"/></svg>${x.estado === 'bajando' ? `<span>${x.pct}</span>` : ''}`; };
   /** El botón ⬇ de una canción: guardada (✓), bajando (anillo con %), falló (!) o para bajar */
   const hayDM = () => !!(estado && estado.guardada != null);   // una máquina sin actualizar no trae DMusic
   function botonBajar(c, l, i) {
@@ -512,7 +514,7 @@
     if (guardadaDe(c)) return `<button class="ic dmb ok" data-a="mzGuardadaYa" data-l="${l}" data-i="${i}" aria-label="Guardada en la máquina">${IM.listo}</button>`;
     const b = bajadaDe(c);
     if (b && b.estado === 'fallo') return `<button class="ic dmb mal" data-a="mzBajar" data-l="${l}" data-i="${i}" aria-label="No se pudo bajar: tocar para reintentar">${IM.alerta}</button>`;
-    if (b && !['lista', 'cancelada'].includes(b.estado)) return `<button class="ic dmb va" data-a="mzVerBajadas" data-dm="${esc(b.id)}" style="--p:${anillo(b)}" aria-label="${b.estado === 'espera' ? 'En fila para bajar' : 'Bajando'}">${centroAnillo(b)}</button>`;
+    if (b && !['lista', 'cancelada'].includes(b.estado)) return `<button class="ic dmb va" data-a="mzVerBajadas" data-dm="${esc(b.id)}" aria-label="${b.estado === 'espera' ? 'En fila para bajar' : 'Bajando'}">${centroAnillo(b)}</button>`;
     return `<button class="ic dmb" data-a="mzBajar" data-l="${l}" data-i="${i}" aria-label="Guardar en la máquina (suena sin internet)">${IM.baja}</button>`;
   }
   const estadoBajada = (x) => x.estado === 'espera' ? 'En fila' : x.estado === 'buscando' ? 'Buscando la mejor versión' : x.estado === 'preparando' ? 'Preparando el audio' + (x.pct > 2 ? ' · ' + x.pct + '%' : '') + (x.via === 'respaldo' ? ' (respaldo)' : '')
@@ -522,7 +524,7 @@
     const act = dmActivas().length, fin = dmus.trabajos.length - act;
     return `<h2 class="mz-h2">Bajando a la máquina${act ? ' · ' + act : ''}</h2><div class="dm-l">${dmus.trabajos.slice().reverse().map((x) => `<div class="mz-f dm-f" data-e="${x.estado}" data-dm="${esc(x.id)}"><span class="mz-q">${mzCara(x)}<span class="mz-t"><b>${esc(x.t)}</b><small>${esc(estadoBajada(x))}</small></span></span>
       ${x.estado === 'fallo' || x.estado === 'cancelada' ? `<button class="ic" data-a="dmReintentar" data-id="${esc(x.id)}" aria-label="Reintentar">${SV('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>')}</button>` : ''}
-      ${x.estado === 'lista' ? `<span class="ic dmb ok" aria-hidden="true">${IM.listo}</span>` : x.estado === 'fallo' || x.estado === 'cancelada' ? '' : `<span class="ic dmb va" data-dm="${esc(x.id)}" style="--p:${anillo(x)}" aria-hidden="true">${centroAnillo(x)}</span><button class="ic" data-a="dmCancelar" data-id="${esc(x.id)}" aria-label="Cancelar">${IM.x}</button>`}</div>`).join('')}</div>
+      ${x.estado === 'lista' ? `<span class="ic dmb ok" aria-hidden="true">${IM.listo}</span>` : x.estado === 'fallo' || x.estado === 'cancelada' ? '' : `<span class="ic dmb va" data-dm="${esc(x.id)}" aria-hidden="true">${centroAnillo(x)}</span><button class="ic" data-a="dmCancelar" data-id="${esc(x.id)}" aria-label="Cancelar">${IM.x}</button>`}</div>`).join('')}</div>
       ${fin ? `<button class="btn2" data-a="dmLimpiar" style="margin:10px 0 4px">Quitar las terminadas</button>` : ''}`;
   }
   function vGuardada() {
@@ -531,7 +533,7 @@
     return `${vBajadas()}
       <div class="card mz-esp"><span><b>${cuantas(gu.canciones.length)}</b><small>Ocupan ${pesoMB(gu.usa || 0)} · quedan ${pesoMB(gu.libre || 0)}</small></span></div>
       ${gu.canciones.length ? `<div class="mz-b">${IM.lupa}<input id="mzGuCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100" placeholder="Buscar en la máquina" aria-label="Buscar en la máquina" value="${esc(gq)}">${gq ? `<button data-a="mzGuLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>`
-        + (l.length ? `<div class="mz-r">${l.slice(0, 300).map((c, i) => mzFila(c, 'gu', i, mzIc('mzSonar', 'gu', i, IM.play, 'Poner ahora', 1) + mzIc('mzCola', 'gu', i, IM.cola, 'Agregar a la cola') + mzIc('mzBorrarGu', 'gu', i, IM.basura, 'Borrar de la máquina'), 'mzSonar')).join('')}</div>` : mzVacio('No se encontró'))
+        + (l.length ? `<div class="mz-r">${l.slice(0, 300).map((c, i) => mzFila(c, 'gu', i, mzIc('mzCola', 'gu', i, IM.cola, 'Agregar a la cola') + mzIc('mzBorrarGu', 'gu', i, IM.basura, 'Borrar de la máquina'), 'mzSonar')).join('')}</div>` : mzVacio('No se encontró'))
         : mzVacio('Aún no hay música guardada', 'En Buscar, toca ⬇ junto a una canción y la máquina la baja. Después suena aunque no haya internet.')}`;
   }
   const mzL = (id) => ((roc && roc.listas) || []).find((l) => l.id === id);
@@ -579,7 +581,7 @@
     const nc = roc ? roc.cola.length : 0, act = dmActivas().length;
     return `<h1 class="mz-h">Música</h1>${ahora}${m.fallo ? `<p class="ayuda" style="margin:-4px 0 12px">${esc(m.fallo)}</p>` : ''}
       <div class="seg mz-seg">${[['buscar', 'Buscar'], ['cola', nc ? 'Cola · ' + nc : 'Cola'], ['listas', 'Playlists']].concat(hayDM() ? [['guardada', act ? `Guardada<i class="dm-pt">${act}</i>` : 'Guardada']] : []).map((x) => `<button class="${mzVista === x[0] ? 'on' : ''}" data-a="mzVista" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
-      ${act && mzVista !== 'guardada' ? (() => { const y = dmActivas().find((x) => x.estado !== 'espera') || dmActivas()[0]; return `<button class="dm-aviso" data-a="mzVerBajadas"><span class="ic dmb va" data-dm="${esc(y.id)}" style="--p:${anillo(y)}" aria-hidden="true">${centroAnillo(y)}</span><span>Bajando ${cuantas(act)} a la máquina<small>${esc(y.t)}</small></span></button>`; })() : ''}
+      ${act && mzVista !== 'guardada' ? (() => { const y = dmActivas().find((x) => x.estado !== 'espera') || dmActivas()[0]; return `<button class="dm-aviso" data-a="mzVerBajadas"><span class="ic dmb va" data-dm="${esc(y.id)}" aria-hidden="true">${centroAnillo(y)}</span><span>Bajando ${cuantas(act)} a la máquina<small>${esc(y.t)}</small></span></button>`; })() : ''}
       <div class="mz-p" data-p="${mzVista}">${mzVista === 'cola' ? vCola() : mzVista === 'listas' ? vPlaylists() : mzVista === 'guardada' && hayDM() ? vGuardada() : vBuscar()}</div>`;
   }
   function vBuscar() {
@@ -587,8 +589,8 @@
     return `${de ? `<div class="mz-n"><span>Agregando a <b>${esc(de.nombre)}</b></span><button class="vt-usar" data-a="mzListo">Listo</button></div>` : ''}
       <div class="mz-b">${IM.lupa}<input id="mzCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100" placeholder="Canción o artista" aria-label="Canción o artista" value="${esc(mzQ)}">${mzQ ? `<button data-a="mzLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>
       ${mzBuscando && !(mzRes && mzRes.length) ? mzVacio('Buscando') : mzError ? mzVacio(esc(mzError)) : !mzRes ? '' : !mzRes.length ? mzVacio('No se encontró', 'Prueba con el nombre del artista')
-        : `<div class="mz-r">${mzRes.map((c, i) => de ? mzFila(c, 'busca', i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
-          : mzFila(c, 'busca', i, botonBajar(c, 'busca', i) + mzIc('mzSonar', 'busca', i, IM.play, 'Poner ahora', 1) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
+        : `${de ? '' : '<p class="ayuda mz-tip">Toca la canción para ponerla · ⬇ la guarda en la máquina</p>'}<div class="mz-r">${mzRes.map((c, i) => de ? mzFila(c, 'busca', i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
+          : mzFila(c, 'busca', i, botonBajar(c, 'busca', i) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
   }
   function vCola() {
     const c = roc ? roc.cola : [];

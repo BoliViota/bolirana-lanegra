@@ -623,6 +623,9 @@ public class Servidor {
                 if (post) return Respuesta.json(dm.accion(new JSONObject(new String(cuerpo, StandardCharsets.UTF_8))).toString());
                 return Respuesta.json(dm.datos().toString());
             }
+            // Registro de lo que pasó al poner canciones (para revisar cuando una no suena)
+            case "musica/diag":
+                return Respuesta.json("{\"registro\":" + Musica.registro() + "}");
             case "musica/datos":
                 if (post) {
                     JSONObject rs = rocola.accion(new JSONObject(new String(cuerpo, StandardCharsets.UTF_8)), oyente != null && oyente.musicaSuena());

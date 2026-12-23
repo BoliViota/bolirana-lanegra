@@ -38,7 +38,7 @@ const ok = (c, m) => { if (!c) { console.log('FALLA: ' + m); process.exitCode = 
   await p.screenshot({ path: require('path').join(SALIDA, '4-pestana-guardada.png'), fullPage: true });
   await p.fill('#mzGuCampo', 'lavoe'); await p.waitForTimeout(300);
   ok(await p.locator('.mz-r .mz-f').count() === 1, 'filtro en Guardada');
-  await p.locator('.mz-r .mz-f').first().locator('[data-a=mzSonar]').last().click(); await p.waitForTimeout(1500);
+  await p.locator('.mz-r .mz-f').first().locator('.mz-q').click(); await p.waitForTimeout(1500);
   ok(await p.locator('.card.musica.mz-g').count() === 1, 'suena desde la máquina: tarjeta marca Guardada');
   await p.screenshot({ path: require('path').join(SALIDA, '5-sonando-local.png') });
   // borrar

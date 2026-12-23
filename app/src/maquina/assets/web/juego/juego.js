@@ -144,17 +144,25 @@
       '<div class="ti-led" aria-live="polite"><div class="ti-led-txt" id="tiLed"></div></div>' +
       '<div class="ti-modo"><i></i><span>Modo</span><b>' + esc(nombreTipo(aj.tipoJuego)) + '</b></div>' +
       tarjetaActu() +
-      '<div class="ti-qr">' + (info.ip && !B.WEB ? '<div class="qr">' + B.qrSvg(B.urlPanelMaquina(info.ip, info.puerto), 112) + '</div>' : '') +
+      '<div class="ti-qr' + (B.WEB ? '' : ' dos' + (avisoApp() ? ' app' : '')) + '" id="tiQr"><div class="ti-av">' + (info.ip && !B.WEB ? '<div class="qr">' + B.qrSvg(B.urlPanelMaquina(info.ip, info.puerto), 148) + '</div>' : '') +
       '<div class="ti-qr-tx"><span class="ti-lb">' + esc(T.controlCel) + '</span>' +
       (info.ip && !B.WEB ? '<span class="ti-mu">Escanea con la cámara o abre</span>' : '') +
       '<span class="ti-ip">' + esc(info.ip ? info.ip + ':' + info.puerto : 'Sin WiFi') + '</span>' +
       (info.bt ? '<span class="ti-mu">Bluetooth: <b>' + esc(info.bt) + '</b></span>' : '') + red + '</div></div>' +
+      (B.WEB ? '' : '<div class="ti-av"><div class="qr">' + qrApp() + '</div><div class="ti-qr-tx"><span class="ti-lb">Descarga la app</span><span class="ti-mu">Escanea con la cámara</span><span class="ti-app">Bolirana Operador</span><span class="ti-mu">Celular <b>Android</b> con internet</span></div></div>') + '</div>' +
       '<div class="ti-cta">' + botonB + '<span>Presiona ACEPTAR para jugar</span></div>' +
       '<div class="ti-modos">' + ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'].map(function (t) { return '<span class="' + (t === aj.tipoJuego ? 'on' : '') + '">' + esc(nombreTipo(t)) + '</span>'; }).join('') + '</div>' +
       '<div class="pub oculto" id="pub"></div></div>';
     pie([]);
     iniciarLed();
   }
+  // El aviso de abajo se turna: 7 s control desde el celular y 7 s descargar la app del operador
+  // (el inicio dura 14 s antes de rotar con la liga o la publicidad: así siempre alcanzan a salir los dos)
+  var URL_APP = 'https://github.com/BoliViota/bolirana-lanegra/releases/latest/download/Bolirana-Operador.apk', qrAppH = '';
+  function qrApp() { return qrAppH || (qrAppH = B.qrSvg(URL_APP, 148)); }
+  var avIni = 0;
+  function avisoApp() { return avIni > 0 && Math.floor((Date.now() - avIni) / 7000) % 2 === 1; }
+  setInterval(function () { if (pant !== 'inicio' || document.querySelector('#p-inicio.previa')) { avIni = 0; return; } if (!avIni) avIni = Date.now(); var q = !B.WEB && $('tiQr'); if (q) q.classList.toggle('app', avisoApp()); }, 500);
   // Tablero de luces de la pantalla de inicio: mensajes reales que van cambiando
   var ledT = null, ledI = 0, arrancando = true, configLista = false, entraHasta = 0, entraT = null;
   /** Las piezas del inicio entran una por una, cada una con su golpe. Ya están dibujadas desde antes: solo se mueven */
