@@ -233,13 +233,13 @@ public class Musica {
         return null;
     }
 
-    /** Título y artista para la búsqueda de Spotify. Sin el álbum: el nombre del álbum viene de otro catálogo
-     *  (Deezer/iTunes) y, si no es idéntico al de Spotify, Spotify no encuentra nada y no cambia de canción */
+    /** Título, artista y álbum, tal como iban en la 3.41, que sí ponía las canciones */
     private static Bundle datosDe(JSONObject c) {
         Bundle b = new Bundle();
         b.putString(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio");
         b.putString(MediaStore.EXTRA_MEDIA_TITLE, c.optString("t"));
         if (c.optString("a").length() > 0) b.putString(MediaStore.EXTRA_MEDIA_ARTIST, c.optString("a"));
+        if (c.optString("al").length() > 0) b.putString(MediaStore.EXTRA_MEDIA_ALBUM, c.optString("al"));
         return b;
     }
 
@@ -273,10 +273,11 @@ public class Musica {
         turno = 0;
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
         ui.removeCallbacks(comprueba);
-        reg("permiso=" + permiso() + " escuchando=" + escuchando + " búsqueda directa: " + (noAtiende() ? "no la atiende" : "por probar"));
+        reg("permiso=" + permiso() + " escuchando=" + escuchando + " búsqueda directa: " + (noAtiende() ? "no ha respondido" : "se prueba"));
         // El código se busca de una vez, mientras tanto se prueba la orden directa (si este Spotify la atiende, no hay que abrirlo)
         new Thread(() -> { List<String> l = codigos.de(c); ui.post(() -> { if (pedida != c || lista != null) return; lista = l; reg("códigos: " + l); if (porCodigo) abrirCodigo(); }); }, "codigo").start();
-        if (!noAtiende() && pedirASpotify(c, false)) { ui.postDelayed(comprueba, 2500); return; }
+        // La orden directa va siempre, y con tiempo: Spotify puede demorar varios segundos en cambiar
+        if (pedirASpotify(c, false)) { ui.postDelayed(comprueba, noAtiende() ? 3500 : 6000); return; }
         porCodigo = true;
         sinDemora(c);
     }
@@ -286,9 +287,9 @@ public class Musica {
         ui.postDelayed(() -> { if (pedida == c && lista == null && porCodigo) { lista = new java.util.ArrayList<>(); reg("el código demora: por el buscador"); abrirCodigo(); } }, 1800);
     }
 
-    // Spotify suele ignorar "busca y pon" cuando lo pide otra app: tras dos veces sin respuesta se va directo por el código
-    private boolean noAtiende() { return ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("ignora", 0) >= 2; }
-    private void anotar(boolean atendio) { android.content.SharedPreferences p = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE); p.edit().putInt("ignora", atendio ? 0 : Math.min(9, p.getInt("ignora", 0) + 1)).apply(); }
+    // Tras dos veces sin respuesta se espera menos antes de abrir Spotify, pero la orden directa se manda siempre
+    private boolean noAtiende() { return ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("sinRespuesta", 0) >= 2; }
+    private void anotar(boolean atendio) { android.content.SharedPreferences p = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE); p.edit().putInt("sinRespuesta", atendio ? 0 : Math.min(9, p.getInt("sinRespuesta", 0) + 1)).apply(); }
 
     private boolean porCodigo, reintento, abierta, buscada;
     private JSONObject sinPermiso;   // la que se pidió antes de activar el permiso: suena apenas lo activen
@@ -303,7 +304,7 @@ public class Musica {
         if (lista == null || pedida == null) return;
         if (faltaVolver()) { sinPermiso = pedida; fallo = "Falta un permiso en la máquina para poner canciones"; reg("falta activar la ayuda de Spotify (Accesibilidad)"); pedida = null; volverYa(0); avisar(); return; }
         if (turno >= lista.size()) {
-            if (!buscada) buscarYTocar(false); else noSono("Spotify no puso " + corto(pedida.optString("t"), 40));
+            if (!buscada) buscarYTocar(true); else noSono("No pude poner " + corto(pedida.optString("t"), 40));
             return;
         }
         String u = lista.get(turno++);
@@ -333,17 +334,16 @@ public class Musica {
             if (ay == null) { abrirCodigo(); return; }
             Intent i = otraForma ? new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtras(datosDe(esta)).putExtra(SearchManager.QUERY, consulta(esta)) : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(consulta(esta))));
             try { ctx.startActivity(i.setPackage(SPOTIFY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
-            catch (Exception e) { reg("no se pudo abrir: " + e); if (otraForma) noSono("Spotify no está instalado en la máquina"); else buscarYTocar(true); return; }
+            catch (Exception e) { reg("no se pudo abrir: " + e); if (!otraForma) noSono("Spotify no está instalado en la máquina"); else buscarYTocar(false); return; }
             abierta = true;
-            reg("buscador de Spotify abierto" + (otraForma ? " (otra forma)" : ""));
+            reg("buscador de Spotify abierto" + (otraForma ? " (pon esta canción)" : " (solo buscar)"));
             ui.removeCallbacks(volver);
             ui.postDelayed(volver, 25000);
-            ay.tocar(esta.optString("t"), esta.optString("a"), otraForma ? 7000 : 8000, () -> { reg("la foto tapa a Spotify: se quita"); quitarTelon(); }, (toco, que) -> {
+            ay.tocar(esta.optString("t"), esta.optString("a"), consulta(esta), 15000, this::quitarTelon, (toco, que) -> {
                 if (pedida != esta || conTitulo.length() > 0) return;
                 reg((toco ? "tocada: " : "sin tocar: ") + que);
                 if (toco) { ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 4000); }
-                else if (!otraForma) buscarYTocar(true);
-                else noSono("Spotify no encontró " + corto(esta.optString("t"), 40));
+                else noSono("No pude poner " + corto(esta.optString("t"), 40));
             });
         });
     }
@@ -418,9 +418,26 @@ public class Musica {
             Bitmap foto = Bitmap.createBitmap(raiz.getWidth(), raiz.getHeight(), Bitmap.Config.RGB_565);
             android.view.PixelCopy.request(a.getWindow(), foto, res -> {
                 if (res == android.view.PixelCopy.SUCCESS) try {
-                    android.widget.ImageView v = new android.widget.ImageView(a) { @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return a.dispatchKeyEvent(e); } };
-                    v.setImageBitmap(foto);
-                    v.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+                    android.widget.FrameLayout v = new android.widget.FrameLayout(a) { @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return a.dispatchKeyEvent(e); } };
+                    android.widget.ImageView im = new android.widget.ImageView(a);
+                    im.setImageBitmap(foto);
+                    im.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+                    v.addView(im, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                    // Un letrero, para que no parezca que el juego se trabó
+                    android.widget.TextView tx = new android.widget.TextView(a);
+                    float dp = a.getResources().getDisplayMetrics().density;
+                    tx.setText(pedida == null ? "" : "Poniendo " + corto(pedida.optString("t"), 40));
+                    tx.setTextSize(20);
+                    tx.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    tx.setTextColor(0xFFFFF4D6);
+                    tx.setPadding((int) (26 * dp), (int) (13 * dp), (int) (26 * dp), (int) (13 * dp));
+                    android.graphics.drawable.GradientDrawable fo = new android.graphics.drawable.GradientDrawable();
+                    fo.setColor(0xF0200E04);
+                    fo.setCornerRadius(18 * dp);
+                    fo.setStroke((int) (2 * dp), 0xFFFFB627);
+                    tx.setBackground(fo);
+                    android.widget.FrameLayout.LayoutParams lt = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER);
+                    v.addView(tx, lt);
                     v.setFocusable(true);
                     v.setSystemUiVisibility(raiz.getSystemUiVisibility() | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
                     android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(-1, -1, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -474,7 +491,8 @@ public class Musica {
         String t = tituloActual();
         reg("comprobar: " + describir(actual) + " antes=\"" + antesDe + "\"");
         boolean esa = esLaPedida(t);
-        if (suena(actual) && (esa || (porCodigo && abierta && t.length() > 0 && !t.equals(antesDe)))) { llego(t); vigilarFin(); return; }
+        if (suena(actual) && (esa || ((!porCodigo || abierta) && t.length() > 0 && !t.equals(antesDe)))) {   // cambió por la orden, aunque en Spotify se llame un poco distinto
+            llego(t); vigilarFin(); return; }
         if (!porCodigo) { anotar(false); porCodigo = true; if (lista == null) sinDemora(pedida); else abrirCodigo(); return; }   // no la atendió: se abre por su código
         if (esa && !reintento) { reintento = true; try { actual.getTransportControls().play(); } catch (Exception ignored) { } ui.postDelayed(comprueba, 1800); return; }   // quedó puesta pero en pausa
         reintento = false;

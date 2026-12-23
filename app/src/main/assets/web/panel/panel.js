@@ -585,7 +585,7 @@
     const nc = roc ? roc.cola.length : 0, act = dmActivas().length;
     // Se permite una sola vez: sin esto la máquina no puede volver al juego después de abrir la canción en Spotify
     const volver = m.faltaVolver ? `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Poner canciones</b><small>Falta un permiso</small></span><button class="vt-usar" data-a="musica" data-v="volver">Activar</button></div>` : '';
-    return `<h1 class="mz-h">Música</h1>${ahora}${volver}${m.fallo && !m.faltaVolver ? `<div class="mz-av">${IM.alerta}<span>${esc(m.fallo)}</span></div>` : ''}
+    return `<h1 class="mz-h">Música</h1>${ahora}${volver}${m.fallo && !m.faltaVolver ? `<div class="mz-av">${IM.alerta}<span>${esc(m.fallo)}</span><button class="vt-usar" data-a="mzDetalle">Detalle</button></div>` : ''}
       <div class="seg mz-seg">${[['buscar', 'Buscar'], ['cola', nc ? 'Cola · ' + nc : 'Cola'], ['listas', 'Playlists']].concat(hayDM() ? [['guardada', act ? `Guardada<i class="dm-pt">${act}</i>` : 'Guardada']] : []).map((x) => `<button class="${mzVista === x[0] ? 'on' : ''}" data-a="mzVista" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
       ${act && mzVista !== 'guardada' ? (() => { const y = dmActivas().find((x) => x.estado !== 'espera') || dmActivas()[0]; return `<button class="dm-aviso" data-a="mzVerBajadas"><span class="ic dmb va" data-dm="${esc(y.id)}" aria-hidden="true">${centroAnillo(y)}</span><span>Bajando ${cuantas(act)} a la máquina<small>${esc(y.t)}</small></span></button>`; })() : ''}
       <div class="mz-p" data-p="${mzVista}">${mzVista === 'cola' ? vCola() : mzVista === 'listas' ? vPlaylists() : mzVista === 'guardada' && hayDM() ? vGuardada() : vBuscar()}</div>`;
@@ -659,6 +659,11 @@
       case 'dmCancelar': dmAccion('cancelar', d.id); break;
       case 'dmReintentar': dmAccion('reintentar', d.id); break;
       case 'dmLimpiar': dmAccion('limpiar'); break;
+      case 'mzDetalle': {
+        let r = null; try { r = await api.get('/api/musica/diag'); } catch (e) { }
+        abrirModal(`<h3>Qué pasó</h3><div class="mz-reg">${((r && r.registro) || ['Sin datos']).slice(-16).reverse().map((x) => `<p>${esc(x)}</p>`).join('')}</div><button class="btn2" id="rgNo">Cerrar</button>`);
+        $('rgNo').onclick = cerrarModal; break;
+      }
       case 'mzLimpiar': { mzQ = ''; const x = $('mzCampo'); if (x) { x.value = ''; x.focus(); } buscarMusica(); break; }
       case 'mzSonar': { const x = $('mzCampo'); if (x) x.blur(); mz('sonar', { cancion: c }, 'Poniendo ' + corto(c.t)); break; }
       case 'mzCola': mz('cola', { cancion: c }, 'Agregada a la cola'); break;
