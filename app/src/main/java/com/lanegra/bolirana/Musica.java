@@ -28,6 +28,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.util.List;
+import java.util.Map;
 
 /**
  * La música que suena detrás en la máquina (Spotify u otra app): qué canción es, y pausar, seguir, adelantar o devolver.
@@ -62,9 +63,157 @@ public class Musica {
         r.ponerReproductor(x -> ui.post(() -> tocar(x)));
         oyente = o;
         servicio = new ComponentName(c, OyeMusica.class);
-        AyudaSpotify.alCambiar = () -> ui.post(this::avisar);
+        AyudaSpotify.alCambiar = () -> ui.post(() -> { if (AyudaSpotify.vivo == null && encima != null) encima.soltar(); avisar(); });
         OyeMusica.alConectar = () -> ui.post(this::revisar);
         ui.post(this::revisar);
+        una = this;
+    }
+
+    // ------------------------------------------------------------------ buscar en Spotify de verdad
+    private static volatile Musica una;
+    private final java.util.Map<String, List<String[]>> leidas = new java.util.LinkedHashMap<String, List<String[]>>() { @Override protected boolean removeEldestEntry(Map.Entry<String, List<String[]>> e) { return size() > 40; } };
+    private final Object turnoLeer = new Object();
+    private volatile String quiere = "";
+    private volatile List<String[]> aLaVista;   // la última lista que quedó abierta en Spotify
+
+    private static boolean esta(List<String[]> l, JSONObject c) { if (l != null) for (String[] x : l) if (misma(x, c)) return true; return false; }
+    private boolean leida(JSONObject c) { synchronized (leidas) { for (List<String[]> l : leidas.values()) if (esta(l, c)) return true; } return false; }
+
+    /** Los resultados del catálogo, comparados con lo que Spotify muestra para esa misma búsqueda. Espera unos segundos: no llamar desde la pantalla.
+     *  Las que Spotify no mostró de una vez quedan en 2 (revisando): la máquina las busca una por una y avisa por el estado */
+    static JSONObject enSpotify(String q, JSONObject catalogo) {
+        Musica m = una;
+        JSONObject r = CodigoSpotify.marcar(catalogo);
+        try {
+            q = q == null ? "" : q.trim();
+            if (m == null || q.length() < 2 || q.contains("spotify")) return r;
+            if (q.length() > 80) q = q.substring(0, 80);
+            String k = AyudaSpotify.llano(q);
+            m.quiere = k;
+            List<String[]> s = null;
+            for (int i = 0; i < 2 && s == null && m.quiere.equals(k); i++) s = m.leerSpotify(q, k);
+            if (s == null) { m.ui.post(() -> m.volverYa(0)); return r.put("sinRevisar", true); }
+            r = juntar(s, r.optJSONArray("canciones"));
+            List<JSONObject> faltan = new java.util.ArrayList<>(), estan = new java.util.ArrayList<>();
+            org.json.JSONArray l = r.getJSONArray("canciones");
+            for (int i = 0; i < l.length(); i++) { JSONObject c = l.getJSONObject(i); if (c.optInt("e") == 2) faltan.add(new JSONObject(c.toString())); else if (c.optInt("e") == 1) estan.add(c); }
+            for (JSONObject c : estan) m.codigos.anotar(c, true);
+            String clave = k + "#" + SystemClock.elapsedRealtime(), fq = q;
+            List<String[]> fs = s;
+            m.ui.post(() -> { if (m.quiere.equals(k)) { m.faltan = faltan; m.claveRevisa = clave; m.qRevisa = fq; m.sRevisa = fs; m.revisarUna(); } else m.volverYa(0); });
+            return r.put("clave", clave);
+        } catch (org.json.JSONException e) { return r; }
+    }
+
+    /** Primero las de Spotify (con la carátula del catálogo si es la misma); después las del catálogo: 1 y -1 ya se sabe, 2 falta revisarla */
+    static JSONObject juntar(List<String[]> s, org.json.JSONArray cat) throws org.json.JSONException {
+        org.json.JSONArray l = new org.json.JSONArray();
+        java.util.Set<Integer> usadas = new java.util.HashSet<>();
+        for (String[] x : s) {
+            JSONObject c = new JSONObject().put("t", x[0]).put("a", x[1]).put("al", "").put("c", "").put("d", 0).put("e", 1);
+            for (int i = 0; cat != null && i < cat.length(); i++) {
+                JSONObject y = cat.optJSONObject(i);
+                if (y == null || !misma(x, y)) continue;
+                if (c.optString("c").isEmpty()) c.put("c", y.optString("c")).put("d", y.optInt("d"));
+                usadas.add(i);
+            }
+            l.put(c);
+        }
+        for (int vuelta : new int[]{1, 2, -1}) for (int i = 0; cat != null && i < cat.length(); i++) {
+            JSONObject y = cat.optJSONObject(i);
+            if (y == null || usadas.contains(i)) continue;
+            int e = y.optInt("e");
+            if ((e == 0 ? 2 : e) == vuelta) { usadas.add(i); l.put(y.put("e", vuelta)); }
+        }
+        return new JSONObject().put("canciones", l);
+    }
+
+    // Las que faltan por revisar de la última búsqueda. Si piden una canción, se para y después sigue donde iba
+    private List<JSONObject> faltan = new java.util.ArrayList<>();
+    private String claveRevisa = "", hecha = "", qRevisa = "";
+    private List<String[]> sRevisa;
+    private final java.util.Map<String, Integer> sinContestar = new java.util.HashMap<>();
+
+    private boolean poniendo() { return pedida != null && conTitulo.isEmpty(); }
+
+    private void revisarUna() {
+        if (poniendo()) return;   // al terminar de ponerla sigue
+        if (faltan.isEmpty()) { acaboRevisar(); return; }
+        if (!abierta) { abrirBuscador(qRevisa, va -> { if (va) revisarUna(); else acaboRevisar(); }); return; }
+        AyudaSpotify ay = AyudaSpotify.vivo;
+        if (ay == null) { acaboRevisar(); return; }
+        aLaVista = null;
+        JSONObject c = faltan.get(0);
+        String clave = claveRevisa, t = corto(c.optString("t").replaceAll("\\s*[(\\[].*?[)\\]]", "").trim(), 60), a = c.optString("a").split(" (?:feat\\.?|ft\\.?|&|y|,) |, ")[0];
+        ui.removeCallbacks(volver);
+        ui.postDelayed(volver, 14000);
+        ay.comprobar(t.isEmpty() ? c.optString("t") : t, a, ((t.isEmpty() ? c.optString("t") : t) + " " + a).trim(), 6000, e -> {
+            if (e == AyudaSpotify.PARADO || !clave.equals(claveRevisa)) return;
+            faltan.remove(c);
+            if (e == 0) { int n = sinContestar.merge(clave + c.optString("t") + "|" + c.optString("a"), 1, Integer::sum); if (n < 3) faltan.add(c); }
+            else marcar(c, e > 0);
+            avisar();
+            ui.post(this::revisarUna);
+        });
+    }
+
+    private void acaboRevisar() {
+        hecha = claveRevisa;
+        sinContestar.clear();
+        avisar();
+        if (abierta && aLaVista == null && AyudaSpotify.vivo != null && sRevisa != null) {
+            // Spotify queda otra vez con la búsqueda completa: al tocar una verde, ya está ahí
+            AyudaSpotify.vivo.escribir(qRevisa);
+            List<String[]> l = sRevisa;
+            ui.postDelayed(() -> { if (!poniendo() && abierta) { aLaVista = l; volverYa(0); } }, 900);
+        } else volverYa(0);
+    }
+
+    /** Terminó de poner la canción: si quedaron por revisar, se sigue */
+    private final Runnable seguirRevisando = () -> { if (!poniendo() && !faltan.isEmpty() && !hecha.equals(claveRevisa)) revisarUna(); };
+
+    private void abrirBuscador(String q, java.util.function.Consumer<Boolean> luego) {
+        telon(va -> {
+            // Sin el juego encima no se abre nada: la partida nunca se tapa por una búsqueda
+            if (!va || AyudaSpotify.vivo == null || poniendo()) { luego.accept(false); return; }
+            try { ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(q))).setPackage(SPOTIFY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+            catch (Exception e) { reg("no se pudo abrir: " + e); quitarTelon(); luego.accept(false); return; }
+            abierta = true;
+            ui.removeCallbacks(volver);
+            ui.postDelayed(volver, 16000);
+            luego.accept(true);
+        });
+    }
+
+    private static boolean misma(String[] x, JSONObject y) {
+        if (!Rocola.simple(x[0]).equals(Rocola.simple(y.optString("t")))) return false;
+        String a = " " + AyudaSpotify.llano(x[1]) + " ", b = AyudaSpotify.llano(y.optString("a"));
+        if (a.contains(" " + b + " ") || (" " + b + " ").contains(a)) return true;
+        for (String w : b.split(" ")) if (w.length() >= 4 && a.contains(" " + w + " ")) return true;
+        return false;
+    }
+
+    private List<String[]> leerSpotify(String q, String k) {
+        synchronized (turnoLeer) {
+            synchronized (leidas) { if (leidas.containsKey(k)) return leidas.get(k); }
+            // Primero la música: si se está poniendo una canción, se espera
+            for (int i = 0; i < 60 && poniendo(); i++) SystemClock.sleep(200);
+            if (!quiere.equals(k)) return null;   // mientras esperaba el turno escribieron otra cosa
+            java.util.concurrent.CountDownLatch espera = new java.util.concurrent.CountDownLatch(1);
+            List<String[]>[] r = new List[1];
+            ui.post(() -> {
+                claveRevisa = "";
+                if (AyudaSpotify.vivo != null && !poniendo()) AyudaSpotify.vivo.parar();
+                abrirBuscador(q, va -> {
+                    if (!va) { espera.countDown(); return; }
+                    reg("buscando en Spotify: " + q);
+                    AyudaSpotify.vivo.leer(q, 9000, l -> { r[0] = l; if (l != null) aLaVista = l; espera.countDown(); });
+                });
+            });
+            try { espera.await(14, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            if (r[0] != null) synchronized (leidas) { leidas.put(k, r[0]); }
+            return r[0];
+        }
     }
 
     public String estado() { return ultimo; }
@@ -218,9 +367,10 @@ public class Musica {
     // ------------------------------------------------------------------ rocola: poner una canción y seguir la cola
 
     private static final String SPOTIFY = "com.spotify.music";
-    private JSONObject pedida;         // la última canción que se mandó a poner
+    private volatile JSONObject pedida;         // la última canción que se mandó a poner
     private long pedidaT;
-    private String antesDe = "", conTitulo = "";   // título que sonaba al pedirla, y el que quedó sonando por ella
+    private String antesDe = "";
+    private volatile String conTitulo = "";   // título que sonaba al pedirla, y el que quedó sonando por ella
     private volatile String fallo = "";
 
     public boolean sonando() { return suenaAhora || localSuena(); }
@@ -268,7 +418,7 @@ public class Musica {
         if (!escuchando) { pedida = null; fallo = "Primero activa la música de Spotify"; avisar(); return; }
         porCodigo = false;
         reintento = false;
-        buscada = tocada = false;
+        buscada = tocada = enLista = false;
         toques = 0;
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.malas.clear();
         lista = null;
@@ -278,7 +428,9 @@ public class Musica {
         reg("permiso=" + permiso() + " escuchando=" + escuchando + " búsqueda directa: " + (noAtiende() ? "no ha respondido" : "se prueba"));
         // Las que ya sonaron alguna vez van directo, sin buscar nada
         List<String> ya = codigos.guardados(c);
-        if (!ya.isEmpty() && noAtiende()) { lista = ya; porCodigo = true; reg("código ya conocido"); abrirCodigo(); return; }
+        if (!ya.isEmpty() && !esta(aLaVista, c)) { lista = ya; porCodigo = true; reg("código ya conocido"); abrirCodigo(); return; }
+        // Ya se vio en Spotify al buscarla: directo a tocarla, sin averiguar nada más
+        if (AyudaSpotify.vivo != null && (leida(c) || codigos.estado(c) > 0)) { lista = new java.util.ArrayList<>(); porCodigo = true; enLista = esta(aLaVista, c); reg(enLista ? "está en la lista abierta en Spotify" : "ya se vio en Spotify"); buscarYTocar(!enLista); return; }
         // El código se busca de una vez, mientras tanto se prueba la orden directa (si este Spotify la atiende, no hay que abrirlo)
         new Thread(() -> { List<String> l = codigos.de(c); ui.post(() -> { if (pedida != c || lista != null) return; lista = l; reg("códigos: " + l); if (porCodigo) abrirCodigo(); }); }, "codigo").start();
         // La orden directa va siempre. Las dos primeras veces se le da tiempo; si este Spotify nunca responde, no se espera más
@@ -297,6 +449,7 @@ public class Musica {
     private void anotar(boolean atendio) { android.content.SharedPreferences p = ctx.getSharedPreferences("musica", Context.MODE_PRIVATE); p.edit().putInt("sinRespuesta", atendio ? 0 : Math.min(9, p.getInt("sinRespuesta", 0) + 1)).apply(); }
 
     private boolean porCodigo, reintento, abierta, buscada, tocada;
+    private boolean enLista;   // Spotify quedó con la lista abierta: no hay que volver a buscar
     private int toques;   // filas tocadas en Spotify para esta canción
     private JSONObject sinPermiso;   // la que se pidió antes de activar el permiso: suena apenas lo activen
     private List<String> lista;    // códigos de la canción pedida; null mientras se buscan
@@ -315,14 +468,16 @@ public class Musica {
         }
         String u = lista.get(turno++);
         final JSONObject esta = pedida;
-        telon(() -> {
+        telon(va -> {
             if (pedida != esta) { if (pedida == null) quitarTelon(); return; }
             try {
                 ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setPackage(SPOTIFY).putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://" + ctx.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
                 abierta = true;
                 reg("abierta por código: " + u);
                 ui.removeCallbacks(comprueba);
-                ui.postDelayed(comprueba, 5000);
+                ui.postDelayed(comprueba, 4500);
+                aLaVista = null;
+                if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.darPlay(() -> pedida != esta || conTitulo.length() > 0);
                 ui.removeCallbacks(volver);
                 ui.postDelayed(volver, 15000);   // pase lo que pase, la máquina no se queda en Spotify
             } catch (Exception e) { reg("no se pudo abrir: " + e); quitarTelon(); noSono("Spotify no está instalado en la máquina"); }
@@ -334,21 +489,25 @@ public class Musica {
         buscada = true;
         final JSONObject esta = pedida;
         ui.removeCallbacks(comprueba);
-        telon(() -> {
+        telon(va -> {
             if (pedida != esta) { if (pedida == null) quitarTelon(); return; }
             AyudaSpotify ay = AyudaSpotify.vivo;
             if (ay == null) { abrirCodigo(); return; }
-            Intent i = otraForma ? new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtras(datosDe(esta)).putExtra(SearchManager.QUERY, consulta(esta)) : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(consulta(esta))));
+            Intent abrir = enLista ? ctx.getPackageManager().getLaunchIntentForPackage(SPOTIFY) : null;
+            ay.enLista = enLista = abrir != null;
+            if (!enLista) aLaVista = null;
+            Intent i = enLista ? abrir : otraForma ? new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtras(datosDe(esta)).putExtra(SearchManager.QUERY, consulta(esta)) : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(consulta(esta))));
             try { ctx.startActivity(i.setPackage(SPOTIFY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
             catch (Exception e) { reg("no se pudo abrir: " + e); if (!otraForma) noSono("Spotify no está instalado en la máquina"); else buscarYTocar(false); return; }
             abierta = true;
-            reg("buscador de Spotify abierto" + (otraForma ? " (pon esta canción)" : " (solo buscar)"));
+            reg(enLista ? "Spotify abierto en la lista" : "buscador de Spotify abierto" + (otraForma ? " (pon esta canción)" : " (solo buscar)"));
             ui.removeCallbacks(volver);
             ui.postDelayed(volver, 28000);
-            ay.tocar(esta.optString("t"), esta.optString("a"), consulta(esta), 20000, this::destapar, (toco, que) -> {
+            ay.tocar(esta.optString("t"), esta.optString("a"), consulta(esta), 20000, this::dejarPasar, (toco, que) -> {
                 if (pedida != esta || conTitulo.length() > 0) return;
                 reg((toco ? "tocada: " : "sin tocar: ") + que);
-                if (toco) { tocada = true; toques++; ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 3500); }
+                if (toco) { tocada = true; toques++; ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 3000); }
+                else if (enLista) { enLista = false; buscarYTocar(true); }   // la lista ya no estaba: se busca
                 else { if (ay.noEsta) marcar(esta, false); noSono((ay.noEsta ? "No está en Spotify: " : "No pude poner ") + corto(esta.optString("t"), 40)); }
             });
         });
@@ -360,13 +519,15 @@ public class Musica {
     private void marcar(JSONObject c, boolean esta) {
         codigos.anotar(c, esta);
         try {
-            while (vistas.length() >= 12) vistas.remove(0);
+            while (vistas.length() >= 40) vistas.remove(0);
             vistas.put(new JSONObject().put("t", c.optString("t")).put("a", c.optString("a")).put("e", codigos.estado(c)));
         } catch (org.json.JSONException ignored) { }
     }
 
     private void noSono(String por) {
         reg("no sonó: " + por);
+        ui.removeCallbacks(seguirRevisando);
+        ui.postDelayed(seguirRevisando, 3000);
         fallo = por;
         pedida = null;
         volverYa(0);
@@ -385,6 +546,7 @@ public class Musica {
     private void llego(String t) {
         conTitulo = t;
         fallo = "";
+        reg("tardó " + (SystemClock.elapsedRealtime() - pedidaT) / 100 / 10.0 + " s");
         pedidaT = SystemClock.elapsedRealtime();
         ui.removeCallbacks(comprueba);
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
@@ -396,22 +558,27 @@ public class Musica {
             codigos.aprender(pedida, CodigoSpotify.valido(u) ? u : porCodigo && !buscada && lista != null && turno > 0 ? lista.get(turno - 1) : null);
         }
         reg("listo: suena \"" + t + "\"");
-        volverYa(450);
+        volverYa(150);
+        ui.removeCallbacks(seguirRevisando);
+        ui.postDelayed(seguirRevisando, 3000);
     }
 
     private final Runnable volver = () -> {
         abierta = false;
         volverAlJuego();
-        ui.postDelayed(this::quitarTelon, 600);
-        if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.teclasAlJuego(null);
-        // Si Android no dejó pasar al juego adelante, con el botón Atrás
-        ui.postDelayed(this::asegurarVuelta, 1600);
+        long desde = SystemClock.elapsedRealtime();
+        ui.postDelayed(() -> esperarJuego(desde, false), 60);
     };
 
-    private void asegurarVuelta() {
-        if (abierta || AyudaSpotify.vivo == null || !(ctx instanceof android.app.Activity) || ((android.app.Activity) ctx).hasWindowFocus()) return;
-        reg("volver con Atrás");
-        AyudaSpotify.vivo.atras();
+    /** El juego deja de estar encima solo cuando Spotify ya no está adelante: nunca se alcanza a ver */
+    private void esperarJuego(long desde, boolean atras) {
+        if (abierta || encima == null || !encima.puesto()) return;
+        long van = SystemClock.elapsedRealtime() - desde;
+        if (((MaquinaActivity) ctx).alFrente || van > 6000) { quitarTelon(); return; }
+        // Si Android no dejó pasar al juego adelante, con el botón Atrás
+        if (van > 1200 && !atras) { atras = true; reg("volver con Atrás"); if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.atras(); volverAlJuego(); }
+        final boolean x = atras;
+        ui.postDelayed(() -> esperarJuego(desde, x), 60);
     }
 
     /** Los nombres larguísimos (popurrís) se cortan en una palabra completa */
@@ -423,67 +590,18 @@ public class Musica {
     }
     private void volverYa(long ms) { ui.removeCallbacks(volver); if (abierta) ui.postDelayed(volver, ms); else quitarTelon(); }
 
-    // La foto de la pantalla que tapa a Spotify mientras arranca. Los botones y las bolas siguen llegando al juego
-    private android.view.View telon;
-    private android.view.WindowManager telonW;
+    // El juego sigue vivo por encima de Spotify: ver JuegoEncima
+    private JuegoEncima encima;
 
-    private void telon(Runnable luego) {
-        if (telon != null) { luego.run(); return; }   // ya está puesta: se pidió otra enseguida
-        if (android.os.Build.VERSION.SDK_INT < 26 || !(ctx instanceof android.app.Activity) || AyudaSpotify.vivo == null) { luego.run(); return; }
-        android.app.Activity a = (android.app.Activity) ctx;
-        android.view.View raiz = a.getWindow().getDecorView();
-        if (raiz.getWidth() <= 0 || !a.hasWindowFocus()) { luego.run(); return; }
-        try {
-            Bitmap foto = Bitmap.createBitmap(raiz.getWidth(), raiz.getHeight(), Bitmap.Config.RGB_565);
-            android.view.PixelCopy.request(a.getWindow(), foto, res -> {
-                if (res == android.view.PixelCopy.SUCCESS) try {
-                    android.widget.FrameLayout v = new android.widget.FrameLayout(a) { @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return a.dispatchKeyEvent(e); } };
-                    android.widget.ImageView im = new android.widget.ImageView(a);
-                    im.setImageBitmap(foto);
-                    im.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
-                    v.addView(im, new android.widget.FrameLayout.LayoutParams(-1, -1));
-                    // Un letrero, para que no parezca que el juego se trabó
-                    android.widget.TextView tx = new android.widget.TextView(a);
-                    float dp = a.getResources().getDisplayMetrics().density;
-                    tx.setText(pedida == null ? "" : "Poniendo " + corto(pedida.optString("t"), 40));
-                    tx.setTextSize(20);
-                    tx.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                    tx.setTextColor(0xFFFFF4D6);
-                    tx.setPadding((int) (26 * dp), (int) (13 * dp), (int) (26 * dp), (int) (13 * dp));
-                    android.graphics.drawable.GradientDrawable fo = new android.graphics.drawable.GradientDrawable();
-                    fo.setColor(0xF0200E04);
-                    fo.setCornerRadius(18 * dp);
-                    fo.setStroke((int) (2 * dp), 0xFFFFB627);
-                    tx.setBackground(fo);
-                    android.widget.FrameLayout.LayoutParams lt = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER);
-                    v.addView(tx, lt);
-                    v.setFocusable(true);
-                    v.setSystemUiVisibility(raiz.getSystemUiVisibility() | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-                    android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(-1, -1, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT);   // así Android no da a Spotify por tapado y lo sigue pintando
-                    if (android.os.Build.VERSION.SDK_INT >= 28) p.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                    telonW = (android.view.WindowManager) AyudaSpotify.vivo.getSystemService(Context.WINDOW_SERVICE);
-                    telonW.addView(v, p);
-                    telon = v;
-                    v.requestFocus();
-                } catch (Exception e) { reg("sin foto de pantalla: " + e); telon = null; }
-                luego.run();
-            }, ui);
-        } catch (Exception e) { luego.run(); }
+    /** Pone el juego encima y sigue. puesto=false: no se pudo */
+    private void telon(java.util.function.Consumer<Boolean> luego) {
+        if (!(ctx instanceof MaquinaActivity)) { luego.accept(false); return; }
+        if (encima == null) encima = new JuegoEncima((MaquinaActivity) ctx);
+        encima.poner(((MaquinaActivity) ctx).pantallaJuego(), luego);
     }
 
-    /** Spotify queda a la vista un momento; el juego sigue recibiendo los botones y las bolas */
-    private void destapar() {
-        AyudaSpotify ay = AyudaSpotify.vivo;
-        if (ay != null && ctx instanceof android.app.Activity) ay.teclasAlJuego(e -> abierta && telon == null && ((android.app.Activity) ctx).dispatchKeyEvent(e));
-        quitarTelon();
-    }
-
-    private void quitarTelon() {
-        android.view.View v = telon;
-        telon = null;
-        if (v != null) try { telonW.removeViewImmediate(v); } catch (Exception ignored) { }
-    }
+    private void quitarTelon() { if (encima != null) encima.quitar(() -> abierta); }
+    private void dejarPasar() { if (encima != null) encima.dejarPasarToque(); }
 
     /** El dueño lo activa una vez: Ajustes, Accesibilidad. Apenas lo activa, se vuelve solo al juego */
     private void abrirPermisoVolver() {
@@ -526,7 +644,7 @@ public class Musica {
         if (tocada && toques < 3 && AyudaSpotify.vivo != null) {
             reg("eso no era la canción: se prueba con otra");
             AyudaSpotify.vivo.malas.add(AyudaSpotify.vivo.ultimaTocada);
-            tocada = false;
+            tocada = enLista = false;
             buscarYTocar(false);
             return;
         }
@@ -735,6 +853,7 @@ public class Musica {
             if (escuchando && faltaVolver()) o.put("faltaVolver", true);
             if (fallo.length() > 0) o.put("fallo", fallo);
             if (vistas.length() > 0) o.put("vistas", vistas);
+            if (hecha.length() > 0) o.put("hecha", hecha);
             if (local != null) {
                 // Suena un archivo guardado en la máquina
                 suenaAhora = false;
@@ -783,5 +902,5 @@ public class Musica {
         return cara;
     }
 
-    public void cerrar() { AyudaSpotify.alCambiar = null; soltarLocal(); OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); ui.removeCallbacks(esperaVolver); ui.removeCallbacks(volver); quitarTelon(); dejar(); }
+    public void cerrar() { AyudaSpotify.alCambiar = null; soltarLocal(); OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); ui.removeCallbacks(esperaVolver); ui.removeCallbacks(volver); ui.removeCallbacks(seguirRevisando); if (encima != null) encima.soltar(); dejar(); }
 }

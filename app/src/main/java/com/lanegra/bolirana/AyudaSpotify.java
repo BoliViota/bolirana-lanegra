@@ -9,7 +9,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -41,30 +40,208 @@ public class AyudaSpotify extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
     @Override public void onInterrupt() { }
 
-    interface Teclas { boolean tecla(KeyEvent e); }
-    private Teclas teclas;
-
-    /** Mientras Spotify se ve sin la foto encima, los botones y las bolas se le siguen dando al juego. null: todo como siempre */
-    void teclasAlJuego(Teclas t) { if (teclas == t) return; teclas = t; alDia(); }
-
-    @Override protected boolean onKeyEvent(KeyEvent e) {
-        int c = e.getKeyCode();
-        if (teclas == null || c == KeyEvent.KEYCODE_VOLUME_UP || c == KeyEvent.KEYCODE_VOLUME_DOWN || c == KeyEvent.KEYCODE_VOLUME_MUTE || c == KeyEvent.KEYCODE_HOME || c == KeyEvent.KEYCODE_BACK || c == KeyEvent.KEYCODE_POWER) return false;
-        return teclas.tecla(e);
-    }
-
     /** Android guarda una copia de la pantalla y a veces no la renueva: así la próxima mirada es la de verdad */
     private void alDia() {
         try {
             AccessibilityServiceInfo i = getServiceInfo();
             if (i == null) return;
-            if (teclas != null) i.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS; else i.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
             setServiceInfo(i);
             if (android.os.Build.VERSION.SDK_INT >= 33) clearCache();
         } catch (Exception ignored) { }
     }
 
-    void parar() { if (tarea != null) ui.removeCallbacks(tarea); tarea = null; }
+    void parar() {
+        if (tarea != null) ui.removeCallbacks(tarea);
+        tarea = null;
+        Runnable r = alParar;
+        alParar = null;
+        if (r != null) r.run();   // pidieron una canción mientras se leía: primero la música
+    }
+
+    // ------------------------------------------------------------------ leer los resultados del buscador de Spotify
+
+    /** Las canciones que mostró Spotify: {título, artista}. null si no se pudo leer (que no es lo mismo que "no hay") */
+    interface Lista { void lista(List<String[]> canciones); }
+    private Runnable alParar;
+
+    /** Deja escrita una búsqueda en Spotify, sin leerla */
+    void escribir(String consulta) {
+        try { alDia(); AccessibilityNodeInfo r = raiz(); poner(r == null ? null : buscarNodo(r, 0, n -> n.isEditable()), consulta); } catch (Exception ignored) { }
+    }
+
+    private static boolean poner(AccessibilityNodeInfo campo, String t) {
+        if (campo == null) return false;
+        Bundle b = new Bundle();
+        b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t);
+        return campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+    }
+
+    interface Veredicto { void es(int e); }
+    /** Lo que dice Spotify de una canción: 1 está, -1 buscó y no la tiene, 0 no contestó, y PARADO si pidieron otra cosa */
+    static final int PARADO = 9;
+
+    /** Busca una sola canción, con nombre y artista, en el buscador que ya está abierto */
+    void comprobar(String titulo, String artista, String consulta, long maximo, Veredicto fin) {
+        parar();
+        alParar = () -> fin.es(PARADO);
+        final long desde = SystemClock.elapsedRealtime();
+        final String palabras = llano(consulta);
+        final String[] previa = {null}, antes = {""};
+        final long[] t = {0, 0, -5000};   // desde cuándo está escrita, desde cuándo la lista está quieta, última vez que se escribió
+        tarea = new Runnable() {
+            private void acabar(int e) { tarea = null; alParar = null; fin.es(e); }
+            @Override public void run() {
+                long ahora = SystemClock.elapsedRealtime();
+                try {
+                    alDia();
+                    AccessibilityNodeInfo raiz = raiz();
+                    if (raiz != null) {
+                        AccessibilityNodeInfo campo = buscarNodo(raiz, 0, n -> n.isEditable());
+                        List<List<String>> filas = new java.util.ArrayList<>();
+                        filas(raiz, filas);
+                        String firma = filas.toString();
+                        if (previa[0] == null) previa[0] = firma;
+                        boolean escrita = campo != null && llano(propio(campo)).equals(palabras);
+                        if (!escrita && ahora - t[2] > 1200) { t[2] = ahora; t[0] = 0; if (!poner(campo, consulta)) destrabar(raiz, consulta, "", consulta, new int[]{0, 0}); }
+                        if (escrita && t[0] == 0) t[0] = ahora;
+                        // Lo de la búsqueda anterior no cuenta: tiene que haber cambiado, o haber pasado un buen rato
+                        boolean nueva = t[0] > 0 && (!firma.equals(previa[0]) || ahora - t[0] > 2200);
+                        if (nueva) {
+                            for (List<String> l : filas) if (puntos(String.join(" · ", l), titulo, artista) >= 6) { acabar(1); return; }
+                            boolean nada = llano(loQueSeVe(raiz)).matches(".*(no se encontr|no encontramos|sin resultados|no results|couldn t find).*");
+                            if (!firma.equals(antes[0]) || filas.size() < 2 && !nada) t[1] = ahora;
+                            else if (ahora - t[1] > 1000 && ahora - t[0] > 1500) { acabar(-1); return; }
+                        }
+                        antes[0] = firma;
+                    }
+                } catch (Exception ignored) { }
+                if (ahora - desde > maximo) { acabar(0); return; }
+                ui.postDelayed(this, 150);
+            }
+        };
+        ui.postDelayed(tarea, 60);
+    }
+
+    void leer(String consulta, long maximo, Lista fin) {
+        parar();
+        alParar = () -> fin.lista(null);
+        final long desde = SystemClock.elapsedRealtime();
+        final java.util.LinkedHashMap<String, String[]> van = new java.util.LinkedHashMap<>();
+        final String[] antes = {""};
+        final int[] paso = {0, 0, 0};          // bajadas, veces que se escribió, si ya se tocó "Canciones"
+        final long[] hito = {desde, 0};        // último cambio hecho; desde cuándo está escrita la búsqueda
+        final String palabras = llano(consulta);
+        tarea = new Runnable() {
+            private void acabar(List<String[]> l, String como) {
+                tarea = null;
+                alParar = null;
+                Musica.reg("Spotify mostró " + (l == null ? "nada legible" : l.size() + " canciones") + " en " + (SystemClock.elapsedRealtime() - desde) / 100 / 10.0 + " s · " + como);
+                fin.lista(l);
+            }
+            @Override public void run() {
+                long ahora = SystemClock.elapsedRealtime(), t = ahora - desde;
+                alDia();
+                AccessibilityNodeInfo raiz = raiz();
+                try {
+                    AccessibilityNodeInfo campo = raiz == null ? null : buscarNodo(raiz, 0, n -> n.isEditable());
+                    boolean escrita = campo != null && llano(propio(campo)).equals(palabras);
+                    if (escrita && hito[1] == 0) hito[1] = ahora;
+                    if (raiz != null && !escrita && hito[1] == 0 && t > 1500 && ahora - hito[0] > 1500 && paso[1] < 3) {
+                        paso[1]++;
+                        hito[0] = ahora;
+                        if (campo != null) {
+                            poner(campo, consulta);
+                        } else destrabar(raiz, consulta, "", consulta, new int[]{0, 0});
+                    }
+                    if (hito[1] == 0 && paso[1] >= 3 && ahora - hito[0] > 1200) hito[1] = ahora;   // el renglón no se deja leer: se mira lo que haya
+                    // Un respiro después de escribir: antes de eso lo que se ve es la búsqueda anterior
+                    if (hito[1] > 0 && ahora - hito[1] > 700) {
+                        List<List<String>> filas = new java.util.ArrayList<>();
+                        AccessibilityNodeInfo lista = filas(raiz, filas);
+                        String firma = filas.toString();
+                        if (!filas.isEmpty() && firma.equals(antes[0])) {
+                            AccessibilityNodeInfo chip = paso[2] > 0 ? null : buscarNodo(raiz, 0, n -> llano(propio(n)).matches("canciones|songs"));
+                            if (paso[2] == 0) {
+                                paso[2] = 1;
+                                for (List<String> f : filas) sumar(f, false, van);
+                                for (int k = 0; chip != null && k < 5; k++, chip = chip.getParent()) if (sirveTocar(chip)) { if (chip.performAction(AccessibilityNodeInfo.ACTION_CLICK)) paso[2] = 2; break; }
+                                antes[0] = "";
+                                hito[1] = ahora - (paso[2] == 2 ? 0 : 700);
+                            } else {
+                                for (List<String> f : filas) sumar(f, paso[2] == 2, van);
+                                boolean baja = paso[0] < 3 && van.size() < 30 && lista != null && lista.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+                                if (!baja) {
+                                    if (van.isEmpty()) acabar(null, "en pantalla: " + loQueSeVe(raiz)); else acabar(new java.util.ArrayList<>(van.values()), van.keySet().toString());
+                                    return;
+                                }
+                                paso[0]++;
+                                antes[0] = "";
+                            }
+                        } else antes[0] = firma;
+                    }
+                    if (t > maximo) {
+                        if (van.isEmpty()) acabar(null, raiz == null ? "ventanas: " + ventanas() : "en pantalla: " + loQueSeVe(raiz)); else acabar(new java.util.ArrayList<>(van.values()), van.keySet().toString());
+                        return;
+                    }
+                } catch (Exception e) { Musica.reg("leyendo Spotify: " + e); if (t > maximo) { acabar(null, "error"); return; } }
+                ui.postDelayed(this, 200);
+            }
+        };
+        ui.postDelayed(tarea, 300);
+    }
+
+    private static void sumar(List<String> fila, boolean soloCanciones, java.util.Map<String, String[]> van) {
+        String[] c = cancionDe(fila, soloCanciones);
+        if (c != null) { String k = llano(c[0]) + "|" + llano(c[1]); if (!van.containsKey(k)) van.put(k, c); }
+    }
+
+    /** Los textos de cada fila de la lista de resultados (sin la barra de abajo ni la canción que suena). Devuelve la lista, para bajarla */
+    private static AccessibilityNodeInfo filas(AccessibilityNodeInfo raiz, List<List<String>> filas) {
+        AccessibilityNodeInfo[] mejor = {null};
+        int[] alto = {0};
+        Rect r = new Rect();
+        buscarNodo(raiz, 0, n -> { if (n.isScrollable()) { n.getBoundsInScreen(r); if (r.height() > alto[0]) { alto[0] = r.height(); mejor[0] = n; } } return false; });
+        if (mejor[0] == null) return null;
+        mejor[0].getBoundsInScreen(r);
+        juntar(mejor[0], r.width(), 0, filas);
+        return mejor[0];
+    }
+
+    private static void juntar(AccessibilityNodeInfo n, int ancho, int hondo, List<List<String>> filas) {
+        for (int i = 0; n != null && hondo < 25 && i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo h = n.getChild(i);
+            if (h == null) continue;
+            Rect r = new Rect();
+            h.getBoundsInScreen(r);
+            if (sirveTocar(h) && r.width() > ancho * .3) { List<String> l = new java.util.ArrayList<>(); textos(h, l, 0); if (!l.isEmpty()) filas.add(l); }
+            else juntar(h, ancho, hondo + 1, filas);
+        }
+    }
+
+    private static void textos(AccessibilityNodeInfo n, List<String> l, int hondo) {
+        if (n == null || hondo > 12 || l.size() > 12 || n.isEditable()) return;
+        String t = propio(n).trim();
+        if (!t.isEmpty() && !l.contains(t)) l.add(t);
+        for (int i = 0; i < n.getChildCount(); i++) textos(n.getChild(i), l, hondo + 1);
+    }
+
+    private static final String SEPARA = "\\s*[•·|]\\s*|,\\s+(?=(?i:canci[oó]n|song)\\b)|(?<=(?i:canci[oó]n|song)),\\s+", TIPO = "(cancion|song)", MARCA = "(explicito|explicit|e|letra|letras|lyrics|video|video musical|music video|descargada|descargado|downloaded|premium|nuevo|new)";
+
+    /** De los textos de una fila saca {título, artista}. null si no es una canción. soloCanciones: ya está puesto el filtro "Canciones" y Spotify no lo repite */
+    static String[] cancionDe(List<String> fila, boolean soloCanciones) {
+        List<String> p = new java.util.ArrayList<>();
+        boolean es = false;
+        for (String x : fila) for (String y : x.split(SEPARA)) {
+            String l = llano(y);
+            if (l.isEmpty() || l.matches(BOTON) || l.matches(MARCA) || l.matches("[0-9 ]+")) continue;
+            if (p.size() > 0 && l.matches(TIPO)) { es = true; continue; }
+            if (p.size() > 0 && !es && (" " + l + " ").matches(OTRA_COSA)) return null;
+            if (!p.contains(y.trim())) p.add(y.trim());
+        }
+        // Todo junto en un solo texto se repite en la fila: se deja lo que viene por separado
+        if (p.size() < 2 || !(es || soloCanciones)) return null;
+        return new String[]{p.get(0), p.get(1)};
+    }
 
     private AccessibilityNodeInfo mejor;
     private int mejorP;
@@ -75,15 +252,16 @@ public class AyudaSpotify extends AccessibilityService {
     String ultimaTocada = "";
     /** Spotify mostró sus resultados y la canción no estaba (distinto a que fallara el internet) */
     boolean noEsta;
+    /** Spotify quedó mostrando la lista donde está la canción: se toca ahí mismo, sin volver a buscar */
+    boolean enLista;
 
     /** Busca en la pantalla de Spotify la fila de esa canción y la toca. Si el buscador salió vacío o sin escribir, escribe la búsqueda */
-    void tocar(String titulo, String artista, String consulta, long maximo, Runnable quitarFoto, Fin fin) {
+    void tocar(String titulo, String artista, String consulta, long maximo, Runnable dejarPasar, Fin fin) {
         parar();
         final long desde = SystemClock.elapsedRealtime();
         final String[] antes = {null};
         final long[] conLista = {0};    // desde cuándo se ven resultados sin que esté la canción
         noEsta = false;
-        final boolean[] sinFoto = {false};
         final int[] pasos = {0, 0};     // cuántas veces se insistió en el buscador, cuántos toques para llegar a él
         final long[] ultima = {desde};  // cuándo se hizo lo último: buscar toma su tiempo, y volver a escribir lo hace empezar de cero
         tarea = new Runnable() {
@@ -94,23 +272,55 @@ public class AyudaSpotify extends AccessibilityService {
                 AccessibilityNodeInfo raiz = raiz();
                 if (raiz != null) try { recorrer(raiz, titulo, artista, 0); } catch (Exception ignored) { }
                 
-                // Tapado del todo, Spotify puede quedarse sin pintar los resultados: si demora, se destapa
-                if (mejorP < 4 && van > (raiz == null ? 2500 : 4500) && !sinFoto[0]) { sinFoto[0] = true; Musica.reg("todavía sin resultados: se destapa Spotify"); quitarFoto.run(); }
+                if (enLista) {
+                    if (mejor != null && mejorP >= 6) { dar(dejarPasar, fin); return; }
+                    // La lectura terminó abajo: se sube hasta que aparezca
+                    boolean sigue = van < 2600;
+                    if (raiz != null && van > 350 && ahora - ultima[0] > 300) { ultima[0] = ahora; AccessibilityNodeInfo l = filas(raiz, new java.util.ArrayList<>()); if (l == null || !l.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) sigue = van < 900; }
+                    if (!sigue) { tarea = null; fin.listo(false, "la lista ya no está a la vista"); return; }
+                    ui.postDelayed(this, 140);
+                    return;
+                }
                 // La misma fila en dos miradas seguidas: la lista ya no se está moviendo
-                if (mejor != null && mejorT.equals(antes[0]) && (mejorP >= 6 || van > 4000 && mejorP >= 4)) { dar(quitarFoto, fin); return; }
+                if (mejor != null && mejorT.equals(antes[0]) && (mejorP >= 6 || van > 4000 && mejorP >= 4)) { dar(dejarPasar, fin); return; }
                 antes[0] = mejor == null ? null : mejorT;
                 conLista[0] = raiz == null || mejorP >= 4 || !hayResultados(raiz) ? 0 : conLista[0] == 0 ? ahora : conLista[0];
                 // Los resultados llevan rato a la vista, ya se buscó de más de una forma, y no está
                 if (conLista[0] > 0 && malas.isEmpty() && pasos[0] >= 2 && ahora - conLista[0] > 3000) { tarea = null; noEsta = true; fin.listo(false, "no está en los resultados · en pantalla: " + loQueSeVe(raiz)); return; }
                 if (van > maximo) { tarea = null; fin.listo(false, raiz == null ? "no se ve Spotify · ventanas: " + ventanas() : "no reconocí la canción · en pantalla: " + loQueSeVe(raiz)); return; }
                 if (raiz != null && mejorP < 4 && ahora - ultima[0] > (hayCampo(raiz) ? pasos[0] == 0 ? 6000 : 4500 : 1500)) try { if (destrabar(raiz, titulo, artista, consulta, pasos)) ultima[0] = ahora; } catch (Exception ignored) { }
-                ui.postDelayed(this, 250);
+                ui.postDelayed(this, 150);
             }
         };
-        ui.postDelayed(tarea, 300);
+        ui.postDelayed(tarea, enLista ? 120 : 250);
     }
 
-    private void dar(Runnable quitarFoto, Fin fin) {
+    /** Abierta la canción por su código, hay versiones de Spotify que solo la muestran: se le da al botón de reproducir de la página */
+    void darPlay(java.util.function.BooleanSupplier yaSuena) {
+        parar();
+        final long desde = SystemClock.elapsedRealtime();
+        tarea = new Runnable() {
+            @Override public void run() {
+                long van = SystemClock.elapsedRealtime() - desde;
+                if (yaSuena.getAsBoolean() || van > 4000) { tarea = null; return; }
+                try {
+                    alDia();
+                    AccessibilityNodeInfo raiz = raiz();
+                    if (raiz != null) {
+                        Rect r = new Rect(), b = new Rect();
+                        raiz.getBoundsInScreen(r);
+                        // El de abajo es el de la canción que ya estaba: ese no
+                        AccessibilityNodeInfo x = buscarNodo(raiz, 0, n -> { if (!llano(propio(n)).matches("(reproducir|play)( .*)?")) return false; n.getBoundsInScreen(b); return b.centerY() < r.top + r.height() * .78; });
+                        for (int k = 0; x != null && k < 4; k++, x = x.getParent()) if (sirveTocar(x)) { if (x.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { Musica.reg("play en la página de la canción"); tarea = null; return; } break; }
+                    }
+                } catch (Exception ignored) { }
+                ui.postDelayed(this, 200);
+            }
+        };
+        ui.postDelayed(tarea, 900);
+    }
+
+    private void dar(Runnable dejarPasar, Fin fin) {
         tarea = null;
         final AccessibilityNodeInfo n = mejor;
         ultimaTocada = llano(mejorT);
@@ -121,7 +331,7 @@ public class AyudaSpotify extends AccessibilityService {
         n.getBoundsInScreen(caja);
         if (caja.isEmpty()) { fin.listo(false, "sin dónde tocar: " + que); return; }
         final float px = caja.left + caja.width() * .35f, py = caja.exactCenterY();
-        quitarFoto.run();
+        dejarPasar.run();
         ui.postDelayed(() -> {
             Path p = new Path();
             p.moveTo(px, py);

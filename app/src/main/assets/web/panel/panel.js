@@ -568,17 +568,38 @@
       try { r = await api.get('/api/musica/buscar?q=' + encodeURIComponent(q)); } catch (e) { }
       if (n !== mzN) return;   // ya se escribió otra cosa
       mzBuscando = false; mzRes = (r && r.canciones) || []; mzError = r ? r.error || '' : 'Sin conexión con la máquina';
+      const m = (estado && estado.musica) || {};
+      mzSin = false; mzClave = '';
+      mzRevisa = !!(r && !r.error && m.permiso && !m.faltaVolver && !/spotify[.:]/.test(q));
+      if (tab === 'musica') pintar();
+      if (!mzRevisa) return;
+      // Terminó de escribir: la máquina mira esa búsqueda en Spotify y ahí se sabe el color de cada una
+      if (!ya) await new Promise((s) => setTimeout(s, 900));
+      if (n !== mzN) return;
+      let s = null;
+      try { s = await api.get('/api/musica/enspotify?q=' + encodeURIComponent(q)); } catch (e) { }
+      if (n !== mzN) return;
+      if (s && s.canciones && s.canciones.length && !s.sinRevisar) { mzRes = s.canciones; mzClave = s.clave || ''; mzRevisa = mzRes.some((c) => c.e === 2); mzAlDia(); }
+      else { mzRevisa = false; mzSin = true; }
       if (tab === 'musica') pintar();
     }, ya ? 0 : 500);
   }
+  let mzSin = false, mzClave = '';   // Spotify no contestó; y la búsqueda que la máquina está revisando
+  /** La máquina va avisando de cada una si está en Spotify o no */
+  function mzAlDia() {
+    const m = (estado && estado.musica) || {};
+    if (!mzRes) return;
+    for (const x of m.vistas || []) for (const c of mzRes) if (c.e === 2 && c.t === x.t && c.a === x.a && x.e) c.e = x.e;
+    if (mzClave && mzRevisa && (m.hecha === mzClave || !mzRes.some((c) => c.e === 2))) { mzRevisa = false; mzSin = mzRes.some((c) => c.e === 2); }
+  }
+  let mzRevisa = false;
   const guLista = () => { const q = simple(gq); return gu ? gu.canciones.filter((c) => !q || simple(c.t + ' ' + c.a + ' ' + (c.al || '')).includes(q)) : []; };
   const mzCancion = (d) => (d.l === 'cola' ? roc && roc.cola : d.l === 'lista' ? (mzL(mzLista) || {}).canciones : d.l === 'gu' ? guLista() : mzRes || [])[d.i];
   const mzFila = (c, l, i, botones, a) => `<div class="mz-f${l !== 'gu' && guardadaDe(c) ? ' mz-g' : ''}"><button class="mz-q" data-a="${a}" data-l="${l}" data-i="${i}">${mzCara(c)}<span class="mz-t"><b>${esc(c.t)}</b><small>${esc(c.a)}</small></span></button>${botones}</div>`;
-  // En la búsqueda: verde está en Spotify, rojo no está (no se puede poner), gris no se ha probado. Las guardadas suenan siempre
-  const mzEstado = (c) => { const v = ((estado && estado.musica && estado.musica.vistas) || []).filter((x) => x.t === c.t && x.a === c.a).pop(); return v ? v.e : c.e; };
-  const MZ_E = { '1': ['si', 'En Spotify'], '-1': ['no', 'Disponible solo para descargar'], '0': ['nose', 'Por confirmar'] };
+  // En la búsqueda: verde está en Spotify; rojo, se buscó una por una y no está (no se puede poner). Las guardadas suenan siempre
+  const MZ_E = { '1': ['si', 'En Spotify'], '-1': ['no', 'Disponible solo para descargar'] };
   function mzFilaBusca(c, i, botones, a) {
-    const e = MZ_E[mzEstado(c)];
+    const e = MZ_E[c.e] || (mzRevisa ? ['nose', 'Revisando'] : null);
     if (guardadaDe(c) || !e) return mzFila(c, 'busca', i, botones, a);
     const no = e[0] === 'no', q = `${mzCara(c)}<span class="mz-t"><b>${esc(c.t)}</b><small>${esc(c.a)}</small><small class="mz-e">${e[1]}</small></span>`;
     return `<div class="mz-f mz-x mz-${e[0]}">${no ? `<div class="mz-q">${q}</div>` : `<button class="mz-q" data-a="${a}" data-l="busca" data-i="${i}">${q}</button>`}${botones}</div>`;
@@ -604,7 +625,7 @@
     return `${de ? `<div class="mz-n"><span>Agregando a <b>${esc(de.nombre)}</b></span><button class="vt-usar" data-a="mzListo">Listo</button></div>` : ''}
       <div class="mz-b">${IM.lupa}<input id="mzCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder="Canción, artista o enlace" aria-label="Canción, artista o enlace" value="${esc(mzQ)}">${mzQ ? `<button data-a="mzLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>
       ${mzBuscando && !(mzRes && mzRes.length) ? mzVacio('Buscando') : mzError ? mzVacio(esc(mzError)) : !mzRes ? '' : !mzRes.length ? mzVacio('No se encontró', 'Prueba con el nombre del artista')
-        : `${de ? '' : `<p class="ayuda mz-tip">Toca la canción para ponerla. ${IM.baja} la guarda en la máquina</p>`}<div class="mz-r">${mzRes.map((c, i) => de ? mzFilaBusca(c, i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
+        : `${mzRevisa ? `<div class="mz-rv"><i></i>${mzClave ? 'Revisando ' + cuantas(mzRes.filter((c) => c.e === 2).length) : 'Buscando en Spotify'}</div>` : mzSin ? `<div class="mz-av">${IM.alerta}<span>Spotify no contestó</span><button class="vt-usar" data-a="mzOtraVez">Reintentar</button></div>` : ''}${de ? '' : `<p class="ayuda mz-tip">Toca la canción para ponerla. ${IM.baja} la guarda en la máquina</p>`}<div class="mz-r">${mzRes.map((c, i) => mzSin && !MZ_E[c.e] && !guardadaDe(c) ? '' : de ? mzFilaBusca(c, i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
           : mzFilaBusca(c, i, botonBajar(c, 'busca', i) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
   }
   function vCola() {
@@ -668,6 +689,7 @@
       case 'dmCancelar': dmAccion('cancelar', d.id); break;
       case 'dmReintentar': dmAccion('reintentar', d.id); break;
       case 'dmLimpiar': dmAccion('limpiar'); break;
+      case 'mzOtraVez': buscarMusica(true); break;
       case 'mzDetalle': {
         let r = null; try { r = await api.get('/api/musica/diag'); } catch (e) { }
         abrirModal(`<h3>Qué pasó</h3><div class="mz-reg">${((r && r.registro) || ['Sin datos']).slice(-16).reverse().map((x) => `<p>${esc(x)}</p>`).join('')}</div><button class="btn2" id="rgNo">Cerrar</button>`);
@@ -707,6 +729,7 @@
   function rocolaAlDia() {
     const m = estado.musica || {};
     if ((m.fallo || '') !== mzFallo) { mzFallo = m.fallo || ''; if (mzFallo && tab !== 'musica') toast(mzFallo, 3500); }
+    mzAlDia();
     if (tab !== 'musica') return;
     const fm = JSON.stringify([estado.musica, estado.rocola, estado.guardada]), cambio = fm !== mzFirma; mzFirma = fm;
     if (estado.rocola != null && estado.rocola !== rocV) traerRocola();

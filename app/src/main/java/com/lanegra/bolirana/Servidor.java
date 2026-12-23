@@ -601,6 +601,8 @@ public class Servidor {
                 try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); o.put("_v", version()); String mu = oyente == null ? null : oyente.musica(); if (mu != null) { o.put("musica", new JSONObject(mu)); o.put("rocola", rocola.version()); o.put("guardada", guardada.version()); DescargasMusica dm = descargas; if (dm != null) o.put("descargas", dm.version()); } return Respuesta.json(o.toString()); }
                 catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + ",\"_datos\":" + dn + "}"); }
             }
+            // La misma búsqueda, revisada en el Spotify de la máquina: cuáles están allá y cuáles no
+            case "musica/enspotify": return Respuesta.json(Musica.enSpotify(query.get("q"), rocola.buscar(query.get("q"))).toString());
             case "musica/buscar": return Respuesta.json(CodigoSpotify.marcar(rocola.buscar(query.get("q"))).toString());
             // Música guardada en la máquina: la lista, borrar y las carátulas
             case "musica/guardada":

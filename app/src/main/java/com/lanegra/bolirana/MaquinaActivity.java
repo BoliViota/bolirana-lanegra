@@ -395,7 +395,15 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
     @Override public boolean musicaSuena() { return musica != null && musica.sonando(); }
 
     @Override
-    protected void onResume() { super.onResume(); if (musica != null) musica.revisar(); }
+    protected void onPause() { alFrente = false; super.onPause(); }
+
+    /** La actividad del juego es la de adelante (no Spotify) */
+    boolean alFrente;
+    /** La pantalla del juego: se pasa por encima de Spotify mientras se busca o se pone una canción */
+    android.view.View pantallaJuego() { return web; }
+
+    @Override
+    protected void onResume() { super.onResume(); alFrente = true; if (musica != null) musica.revisar(); }
 
     private Object pedidoAudio;
     private final android.media.AudioManager.OnAudioFocusChangeListener oyeAudio = f -> { };
