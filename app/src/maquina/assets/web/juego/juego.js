@@ -244,6 +244,62 @@
     }
   }
 
+  // ============================================================ MENÚS GRANDES (pantalla completa, a todo color)
+  // A la izquierda, la escena viva de lo que está marcado; a la derecha, todas las opciones, cada una con su color.
+  // Todo se mueve solo con transform y opacity, para que no frene el aparato
+  var MG_COL = { am: ['#FFD93B', '#F5A000'], az: ['#3D8BFF', '#0B3FB3'], ro: ['#FF5A4D', '#B8101F'], ve: ['#35D07F', '#0B7A45'], na: ['#FFA13D', '#DB4C00'], ma: ['#FF62AE', '#B31263'], tu: ['#2BD8CF', '#087A8A'], mo: ['#B07CFF', '#5A21B8'] };
+  var mgN = 0, mgAntes = '', mgVal = '', mgVn = 0, mgId = 0;
+  function capaD(d, c, st) { return '<svg viewBox="0 0 200 200" class="dl' + (c ? ' ' + c : '') + '"' + (st ? ' style="' + st + '"' : '') + ' aria-hidden="true">' + d + '</svg>'; }
+  function bolaD(x, y, rr, n, col) {
+    var id = 'mb' + (++mgId % 400);
+    return '<defs><radialGradient id="' + id + '" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="' + (col || '#C9CED6') + '"/><stop offset="1" stop-color="' + (col ? '#3a1200' : '#4d535c') + '"/></radialGradient></defs><circle cx="' + x + '" cy="' + y + '" r="' + rr + '" fill="url(#' + id + ')"/>' +
+      (n != null ? '<circle cx="' + x + '" cy="' + y + '" r="' + rr * .56 + '" fill="#fff"/><text x="' + x + '" y="' + (y + rr * .24) + '" text-anchor="middle" font-family="Inter,sans-serif" font-weight="900" font-size="' + rr * .68 + '" fill="#2a1400">' + n + '</text>' : '');
+  }
+  function arcoD(i, n, R, col) { var a = Math.PI * 2 * i / n, b = Math.PI * 2 * (i + 1) / n; return '<path d="M100 100L' + (100 + R * Math.sin(a)).toFixed(1) + ' ' + (100 - R * Math.cos(a)).toFixed(1) + 'A' + R + ' ' + R + ' 0 0 1 ' + (100 + R * Math.sin(b)).toFixed(1) + ' ' + (100 - R * Math.cos(b)).toFixed(1) + 'z" fill="' + col + '"/>'; }
+  var MG_BAN = ['#FCD116', '#1F5BD8', '#E0202E'];
+  var DIB = {
+    jugar: function () { return capaD('<circle cx="100" cy="100" r="86" fill="#fff" opacity=".18"/>', 'd-late') + capaD('<circle cx="100" cy="100" r="68" fill="#FFF4D6"/><path d="M80 62v76l62-38z" fill="#E0202E" stroke="#E0202E" stroke-width="8" stroke-linejoin="round"/>'); },
+    ruleta: function () { var c = ['#FCD116', '#1F5BD8', '#E0202E', '#1FA35C', '#FF8A1F', '#8E44EC'], a = ''; for (var i = 0; i < 12; i++) a += arcoD(i, 12, 76, c[i % 6]); return capaD('<circle cx="100" cy="100" r="88" fill="#5a2a08"/><circle cx="100" cy="100" r="84" fill="#FFE9A8"/>') + capaD(a + '<circle cx="100" cy="100" r="17" fill="#FFF4D6"/><circle cx="100" cy="100" r="8" fill="#5a2a08"/>', 'd-gira') + capaD('<path d="M100 34L86 4h28z" fill="#fff" stroke="#5a2a08" stroke-width="4" stroke-linejoin="round"/>'); },
+    diana: function () { return capaD('<circle cx="100" cy="108" r="78" fill="#FFF4D6"/><circle cx="100" cy="108" r="62" fill="#1F5BD8"/><circle cx="100" cy="108" r="44" fill="#FFF4D6"/><circle cx="100" cy="108" r="27" fill="#E0202E"/><circle cx="100" cy="108" r="11" fill="#FCD116"/>') + capaD(bolaD(100, 100, 21), 'd-cae'); },
+    exacto: function () { return capaD('<circle cx="100" cy="100" r="80" fill="none" stroke="#FFF4D6" stroke-width="13"/><path d="M100 4v46M100 150v46M4 100h46M150 100h46" stroke="#FFF4D6" stroke-width="13" stroke-linecap="round"/>', 'd-mece') + capaD('<circle cx="100" cy="100" r="30" fill="#E0202E"/><path d="M86 100l10 11 19-22" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', 'd-late'); },
+    podio: function () { return capaD('<path d="M72 78h56v112H72z" fill="#FCD116"/><path d="M12 112h56v78H12z" fill="#D7DEE8"/><path d="M132 132h56v58h-56z" fill="#E58A3C"/><g font-family="Inter,sans-serif" font-weight="900" font-size="36" fill="#3a1700" text-anchor="middle"><text x="100" y="142">1</text><text x="40" y="164">2</text><text x="160" y="176">3</text></g>') + capaD('<path d="M100 8l12 25 27 3-20 19 6 27-25-14-25 14 6-27-20-19 27-3z" fill="#fff" stroke="#F5A000" stroke-width="4" stroke-linejoin="round"/>', 'd-salta'); },
+    loteria: function () { return capaD(bolaD(58, 122, 44, 7, '#E0202E'), 'd-salta') + capaD(bolaD(144, 126, 44, 23, '#1F5BD8'), 'd-salta', 'animation-delay:.25s') + capaD(bolaD(102, 58, 44, 5, '#FCB816'), 'd-salta', 'animation-delay:.5s'); },
+    escudo: function () { return capaD('<path d="M100 10l78 24v62c0 46-32 78-78 94-46-16-78-48-78-94V34z" fill="#FFF4D6"/><path d="M34 44l66-20 66 20v32H34z" fill="#FCD116"/><path d="M34 76h132v20c0 8-1 14-3 22H37c-2-8-3-14-3-22z" fill="#1F5BD8"/><path d="M37 118h126c-8 26-30 46-63 58-33-12-55-32-63-58z" fill="#E0202E"/>') + capaD('<path d="M100 58l13 27 29 4-21 20 5 29-26-14-26 14 5-29-21-20 29-4z" fill="#fff" stroke="#3a1700" stroke-width="3" stroke-linejoin="round"/>', 'd-late'); },
+    llaves: function () { return capaD('<g fill="none" stroke="#FFF4D6" stroke-width="9" stroke-linejoin="round"><path d="M22 34h34v44H22M22 122h34v44H22M56 56h28v88H56M178 34h-34v44h34M178 122h-34v44h34M144 56h-28v88h28"/></g>') + capaD('<path d="M74 72h52v22c0 18-10 28-26 28s-26-10-26-28z" fill="#FCD116" stroke="#8a4b00" stroke-width="4"/><path d="M94 122h12v16H94zM80 138h40v12H80z" fill="#FCD116" stroke="#8a4b00" stroke-width="4"/>', 'd-late'); },
+    reloj: function () { return capaD('<path d="M86 6h28v18H86z" fill="#E0202E"/><circle cx="100" cy="108" r="82" fill="#E0202E"/><circle cx="100" cy="108" r="66" fill="#FFF4D6"/><g stroke="#3a1700" stroke-width="7" stroke-linecap="round"><path d="M100 52v10M100 154v10M44 108h10M146 108h10"/></g>') + capaD('<path d="M100 108V64" stroke="#1F5BD8" stroke-width="11" stroke-linecap="round"/><circle cx="100" cy="108" r="10" fill="#1F5BD8"/>', 'd-aguja'); },
+    camara: function () { return capaD('<path d="M22 62h38l14-22h52l14 22h38v104H22z" fill="#FFF4D6" stroke="#FFF4D6" stroke-width="12" stroke-linejoin="round"/><path d="M16 88h168v18H16z" fill="#FCD116"/><circle cx="100" cy="112" r="42" fill="#3a1700"/><circle cx="100" cy="112" r="30" fill="#1F5BD8"/><circle cx="90" cy="102" r="9" fill="#fff" opacity=".8"/>') + capaD('<path d="M160 6l7 20 20 7-20 7-7 20-7-20-20-7 20-7z" fill="#fff"/>', 'd-flash'); },
+    rana: function (si) { return '<img class="dl' + (si ? ' d-salta' : ' d-gris') + '" src="../img/logo-rana-512.png" alt="">'; },
+    dados: function () { var p = function (x, y, a, c, ps) { return '<g transform="rotate(' + a + ' ' + x + ' ' + y + ')"><rect x="' + (x - 40) + '" y="' + (y - 40) + '" width="80" height="80" rx="17" fill="' + c + '"/>' + ps.map(function (q) { return '<circle cx="' + (x + q[0] * 21) + '" cy="' + (y + q[1] * 21) + '" r="8" fill="' + (c === '#FFF4D6' ? '#E0202E' : '#fff') + '"/>'; }).join('') + '</g>'; }; return capaD(p(64, 118, -14, '#FFF4D6', [[-1, -1], [1, 1], [0, 0], [-1, 1], [1, -1]]), 'd-dado') + capaD(p(140, 76, 16, '#E0202E', [[-1, -1], [1, 1], [0, 0]]), 'd-dado', 'animation-delay:.35s'); },
+    meta: function () { var c = ''; for (var y = 0; y < 4; y++) for (var x = 0; x < 5; x++) c += '<path d="M' + (54 + x * 24) + ' ' + (22 + y * 24) + 'h24v24h-24z" fill="' + ((x + y) % 2 ? '#FFF4D6' : '#2a1400') + '"/>'; return capaD('<path d="M46 12v178" stroke="#FCD116" stroke-width="12" stroke-linecap="round"/>') + capaD(c, 'd-ondea'); },
+    turno: function () { return capaD('<g fill="none" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"><path d="M32 92a70 70 0 01122-38" stroke="#FCD116"/><path d="M158 20v38h-38" stroke="#FCD116"/><path d="M168 108a70 70 0 01-122 38" stroke="#FFF4D6"/><path d="M42 180v-38h38" stroke="#FFF4D6"/></g>', 'd-gira'); },
+    deshacer: function () { return capaD('<ellipse cx="100" cy="160" rx="66" ry="20" fill="#1a0a02"/><ellipse cx="100" cy="157" rx="54" ry="13" fill="#000"/>') + capaD(bolaD(100, 96, 40), 'd-sale') + capaD('<path d="M50 74A56 56 0 01152 80M46 40l2 38 36-8" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>'); },
+    bolas: function (si, n) { var h = ''; for (var i = 0; i < 6; i++) h += capaD(bolaD(44 + (i % 3) * 56, 68 + Math.floor(i / 3) * 62, 24), si ? 'd-turna' : 'd-tenue', 'animation-delay:' + (i * .22).toFixed(2) + 's'); return h; },
+    boton: function (si) { return capaD('<rect x="12" y="52" width="176" height="96" rx="48" fill="' + (si ? '#1FA35C' : '#6b5a4c') + '" stroke="#FFF4D6" stroke-width="9"/>') + capaD('<circle cx="' + (si ? 140 : 60) + '" cy="100" r="37" fill="#FFF4D6"/>', 'd-late'); },
+    trofeo: function () { return capaD('<path d="M56 24h88v44c0 32-17 52-44 52S56 100 56 68z" fill="#FCD116" stroke="#8a4b00" stroke-width="5"/><path d="M56 40H24c0 30 14 44 36 44M144 40h32c0 30-14 44-36 44" fill="none" stroke="#FCD116" stroke-width="13"/><path d="M90 118h20v28H90z" fill="#F5A000"/><path d="M60 146h80v32H60z" fill="#E0202E" stroke="#8a1020" stroke-width="5"/>') + capaD('<path d="M100 38l9 18 20 3-15 14 4 20-18-10-18 10 4-20-15-14 20-3z" fill="#fff"/>', 'd-late'); },
+    puntos: function () { return capaD('<rect x="16" y="26" width="168" height="148" rx="22" fill="#1a0a02" stroke="#FCD116" stroke-width="9"/><path d="M58 100h84" stroke="#FF5A4D" stroke-width="20" stroke-linecap="round"/>', 'd-late'); }
+  };
+  /** Caras de los jugadores en la escena: hasta 8, cada una con su brinquito */
+  function carasMg(L, mas) {
+    var n = Math.min(8, L.length), t = n <= 1 ? 330 : n === 2 ? 250 : n <= 4 ? 200 : 146;
+    return '<div class="mg-caras" style="width:' + (n <= 2 ? 620 : n <= 4 ? 440 : 660) + 'px">' + L.slice(0, n).map(function (j, i) { return '<span class="d-brinca" style="width:' + t + 'px;height:' + t + 'px;border-color:' + MG_BAN[i % 3] + ';animation-delay:' + (i * .14).toFixed(2) + 's">' + foto(j) + '</span>'; }).join('') + (mas || '') + '</div>';
+  }
+  function dibMg(h) { return '<div class="dib">' + h + '</div>'; }
+  /** o: {titulo, chips: [[a, b]], sel, ops: [{id, t, v, col, dib, ancho, oro}], esc: {arte, lb, val, desc, led}, teclas: [[tecla, texto]]} */
+  function htmlMenuGrande(o) {
+    var x = o.ops[o.sel], c = MG_COL[x.col], cl = o.titulo + x.id, vl = String(o.esc.val);
+    if (cl !== mgAntes) { mgAntes = cl; mgVal = vl; mgN++; } else if (vl !== mgVal) { mgVal = vl; mgVn++; }
+    var filas = 0, k = 0; o.ops.forEach(function (p) { k += p.ancho ? 2 : 1; }); filas = Math.ceil(k / 2);
+    var largo = vl.length, fs = largo <= 7 ? 116 : largo <= 11 ? 84 : largo <= 16 ? 60 : 50;
+    var ban = ''; for (var i = 0; i < 32; i++) ban += '<path d="M' + (i * 60) + ' ' + (6 + 16 * Math.sin((i % 8) / 8 * Math.PI)).toFixed(0) + 'h52l-26 44z" fill="' + MG_BAN[i % 3] + '"/>';
+    return '<div class="mg' + (filas > 5 ? ' chico' : '') + '"><svg class="mg-ban" viewBox="0 0 1920 70" aria-hidden="true">' + ban + '</svg>' +
+      '<h1 class="mg-t">' + esc(o.titulo) + '</h1><div class="mg-ch">' + o.chips.map(function (h) { return '<span>' + esc(h[0]) + ' <b>' + esc(h[1]) + '</b></span>'; }).join('') + '</div>' +
+      '<div class="mg-esc" style="background:' + c[1] + '"><svg class="mg-sol" viewBox="0 0 200 200" aria-hidden="true">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (q) { return arcoD(q * 2, 24, 140, c[0]); }).join('') + '</svg>' +
+      '<div class="mg-in e' + (mgN % 2) + '"><div class="mg-arte">' + o.esc.arte + '</div><div class="mg-pie"><span class="mg-lb">' + esc(o.esc.lb) + '</span><b class="mg-val v' + (mgVn % 2) + (largo > 16 ? ' larga' : '') + '" style="font-size:' + fs + 'px">' + esc(vl) + '</b><span class="mg-de">' + esc(o.esc.desc || '') + '</span></div></div><i class="mg-vue" aria-hidden="true"></i></div>' +
+      '<div class="mg-g" style="grid-template-rows:repeat(' + filas + ',minmax(0,1fr))">' + o.ops.map(function (p, i) {
+        var q = MG_COL[p.col]; return '<div class="mg-o' + (i === o.sel ? ' on' : '') + (p.ancho ? ' ancho' : '') + (p.oro ? ' oro' : '') + '" style="background:linear-gradient(135deg,' + q[0] + ',' + q[1] + ')' + (p.orden ? ';order:' + p.orden : '') + '">' + dibMg(p.dib) + '<span class="mg-tx">' + (p.v != null ? '<small>' + esc(p.t) + '</small><b' + (String(p.v).length > 11 ? ' class="lar"' : '') + '>' + esc(p.v) + '</b>' : '<b>' + esc(p.t) + '</b>') + '</span><i class="mg-br" aria-hidden="true"></i></div>'; }).join('') + '</div>' +
+      '<div class="mg-k">' + o.teclas.map(function (h) { return '<span><b>' + h[0] + '</b>' + esc(h[1]) + '</span>'; }).join('') + '</div></div>';
+  }
+
   // ============================================================ CONFIGURACIÓN
   var BOOL = [true, false];
   function opcionesConfig() {
@@ -283,31 +339,68 @@
     torneo: 'Eliminación directa por llaves: partidos uno contra uno, el ganador avanza hasta la final.',
     desafio: 'Reto corto por turnos con su propia tabla de récords.'
   };
+  /** Nombre corto, color, dibujo y explicación de cada opción */
+  var CORTO = { tipoJuego: 'Tipo de juego', nJugadores: 'Jugadores', equipos: 'Juegan', nEquipos: 'Equipos', puntosMeta: 'Puntos para ganar', foto: 'Foto', monona: 'Moñona', descuento: 'Descuento', sorteoSalida: 'Sorteo de salida', cambioAutomatico: 'Pasa el turno', desafio: 'Reto', desafioSeg: 'Tiempo', desafioTiros: 'Tiros' };
+  var COL_OP = { __empezar: 'am', tipoJuego: 'ro', nJugadores: 'az', equipos: 'tu', nEquipos: 'mo', puntosMeta: 've', foto: 'ma', monona: 'na', descuento: 'mo', sorteoSalida: 'az', cambioAutomatico: 'tu', desafio: 'na', desafioSeg: 've', desafioTiros: 've' };
+  var DIB_TIPO = { normal: 'diana', profesional: 'exacto', campeonato: 'podio', loteria: 'loteria', liga: 'escudo', torneo: 'llaves', desafio: 'reloj' };
+  function valorOp(o) {
+    var v = cfg.ajustes[o.k], es = (cfg.ajustes.idioma || 'es') === 'es';
+    if (es && o.k === 'monona') return { sin: 'No', '1rana': '1 rana', '2ranas': '2 ranas', '2ranas1bot': '2 ranas y botella' }[v];
+    if (es && o.k === 'equipos') return v ? 'En equipo' : 'Solos';
+    if (es && o.k === 'cambioAutomatico') return v ? 'Solo' : 'Con botón';
+    return String(lbVal(o, v));
+  }
+  function dibOp(o) {
+    var aj = cfg.ajustes, v = aj[o.k], k = o.k;
+    if (k === '__empezar') return DIB.jugar();
+    if (k === 'tipoJuego') return DIB[DIB_TIPO[v] || 'diana']();
+    if (k === 'nJugadores' || k === 'equipos' || k === 'nEquipos') return capaD('<g fill="#FFF4D6"><circle cx="70" cy="74" r="32"/><path d="M12 176c4-42 26-62 58-62s54 20 58 62z"/></g><g fill="#FCD116"><circle cx="140" cy="88" r="26"/><path d="M96 176c3-34 20-50 44-50s44 16 48 50z"/></g>');
+    if (k === 'puntosMeta') return DIB.meta();
+    if (k === 'foto') return DIB.camara();
+    if (k === 'monona') return DIB.rana(v !== 'sin');
+    if (k === 'descuento') return v === 'ruleta' ? DIB.ruleta() : v === 'ninguno' ? DIB.boton(false) : DIB.puntos();
+    if (k === 'sorteoSalida') return DIB.dados();
+    if (k === 'cambioAutomatico') return DIB.turno();
+    if (k === 'desafio') return v === 'reloj60' ? DIB.reloj() : v === 'rana3' ? DIB.rana(true) : DIB.diana();
+    return k === 'desafioSeg' ? DIB.reloj() : DIB.bolas(true);
+  }
+  /** Los que van a jugar: los elegidos la última vez, y si faltan, los primeros de la lista */
+  function carasConfig(n) {
+    var P = cfg.jugadores, E = (cfg.ajustes.elegidos || []).map(function (id) { return P.filter(function (j) { return j.id === id; })[0]; }).filter(Boolean);
+    P.forEach(function (j) { if (E.indexOf(j) < 0) E.push(j); });
+    for (var i = E.length; i < n; i++) E.push({ id: 'x' + i, nombre: '', av: (i % 19) + 1 });
+    return E.slice(0, n);
+  }
+  function descOp(o) {
+    var aj = cfg.ajustes, v = aj[o.k];
+    switch (o.k) {
+      case '__empezar': return nombreTipo(aj.tipoJuego) + (aj.tipoJuego === 'desafio' ? '' : ' · meta ' + fmt(aj.puntosMeta));
+      case 'tipoJuego': return v === 'desafio' ? parametrosDesafio().desc : DESC[v] || '';
+      case 'nJugadores': return v === 1 ? 'Juega una persona' : 'Juegan ' + v + ' personas';
+      case 'equipos': return v ? 'Suman los puntos entre todos' : 'Cada uno por su cuenta';
+      case 'nEquipos': return 'Se reparten los jugadores';
+      case 'puntosMeta': return aj.tipoJuego === 'profesional' ? 'Hay que llegar exacto' : 'El que llega, gana';
+      case 'foto': return v ? 'Se toma antes de empezar' : 'Se usa la del perfil';
+      case 'monona': return v === 'sin' ? 'No se juega con moñona' : 'Todas las bolas adentro';
+      case 'descuento': return { ninguno: 'Los blanqueos no quitan puntos', ruleta: 'La ruleta dice cuánto se pierde', puntos: 'Los blanqueos quitan puntos', cero: 'Los blanqueos dejan en cero' }[v] || '';
+      case 'sorteoSalida': return v ? 'La suerte dice quién sale' : 'Salen en el orden elegido';
+      case 'cambioAutomatico': return v ? 'Pasa al lanzar la última bola' : 'Se pasa con ACEPTAR';
+      case 'desafio': return parametrosDesafio().desc;
+    }
+    return '';
+  }
   function rConfig() {
     var aj = cfg.ajustes, ops = opcionesConfig(); if (sel >= ops.length) sel = ops.length - 1;
-    chips([[T.modo, nombreTipo(aj.tipoJuego)]]);
-    var filas = ops.map(function (o, i) {
-      if (o.k === '__empezar') return '';
-      return '<div class="op row' + (i === sel ? ' on' : '') + '"><span class="t">' + esc(o.t) + '</span><span class="v"><span class="fl2">' + ICO.izq + '</span>' +
-        esc(lbVal(o, aj[o.k])) + '<span class="fl2">' + ICO.der + '</span></span><span class="n">' + String(i + 1).padStart(2, '0') + '</span></div>';
-    }).join('');
-    var enEmp = ops[sel].k === '__empezar';
-    var nComp = porEquipos() ? aj.nEquipos + ' ' + T.equipos.toLowerCase() : aj.nJugadores + ' ' + T.jugadores.toLowerCase();
-    pintar('<div class="cuerpo" style="display:grid;grid-template-columns:1150px 1fr;grid-gap:48px">' +
-      '<div class="menu"><div class="f jb" style="align-items:flex-end"><h1 class="h1" style="font-size:60px">' + esc(T.config) + '</h1><span class="mu" style="font-size:20px">' + (sel + 1) + ' / ' + ops.length + '</span></div>' + filas + '</div>' +
-      '<div class="fc"><div class="card resumen fc" style="flex:1"><span class="lb">' + esc(T.resumen) + '</span>' +
-      '<span class="disp" style="font-size:50px;line-height:1.05;margin-top:14px">' + esc(nombreTipo(aj.tipoJuego)) + ' · ' + esc(nComp) + '</span>' +
-      (aj.tipoJuego === 'desafio' ? (function () { var D = DESAFIOS[aj.desafio] || DESAFIOS.alto5, rec = ((cfg.records || {})[claveRecord(aj.desafio)] || [])[0];
-        return '<div class="fila"><span class="mu">Reto</span><b>' + esc(D.nombre) + '</b></div>' +
-          '<div class="fila"><span class="mu">' + (D.seg ? 'Tiempo' : 'Tiros') + '</span><b>' + (D.seg ? segDesafio() + ' s' : tirosDesafio()) + '</b></div>' +
-          '<div class="fila"><span class="mu">Récord</span><b>' + (rec ? esc(rec.nombre) + ' · ' + fmt(rec.valor) : '—') + '</b></div>'; })() :
-      '<div class="fila"><span class="mu">' + esc(T.meta) + '</span><b>' + fmt(aj.puntosMeta) + '</b></div>' +
-      '<div class="fila"><span class="mu">' + esc(T.monona) + '</span><b>' + esc(lbVal(ops.filter(function (o) { return o.k === 'monona'; })[0] || {}, aj.monona)) + '</b></div>' +
-      '<div class="fila"><span class="mu">' + esc(T.descuento) + '</span><b>' + esc(T[aj.descuento]) + '</b></div>') +
-      (aj.tipoJuego === 'desafio' ? '' : '<div class="fila"><span class="mu">Bolas por turno</span><b>' + aj.bolasPorTurno + '</b></div>') +
-      '<p class="mu" style="font-size:21px;line-height:1.5;margin-top:auto">' + esc(aj.tipoJuego === 'desafio' ? parametrosDesafio().desc : DESC[aj.tipoJuego] || '') + '</p></div>' +
-      '<span class="btn" style="font-size:34px;padding:26px;margin-top:22px' + (enEmp ? ';outline:4px solid var(--tx);outline-offset:4px' : '') + '">' + esc(T.empezar) + '</span></div></div>');
-    pie([['A', T.siguiente], ['B', T.cambiar], ['START', T.empezar]]);
+    chips([]); pie([]);
+    var es = (aj.idioma || 'es') === 'es', x = ops[sel], emp = x.k === '__empezar', impar = (ops.length - 1) % 2 === 1;
+    var gente = x.k === '__empezar' || x.k === 'nJugadores' || x.k === 'equipos' || x.k === 'nEquipos';
+    var sig = ''; if (x.vals) { var g = aj[x.k]; aj[x.k] = x.vals[(x.vals.indexOf(g) + 1) % x.vals.length]; sig = valorOp(x); aj[x.k] = g; }
+    pintar(htmlMenuGrande({
+      titulo: es ? 'Partida nueva' : T.config, chips: [[T.modo, nombreTipo(aj.tipoJuego)]], sel: sel,
+      ops: ops.map(function (o) { var e = o.k === '__empezar'; return { id: o.k, t: e ? T.empezar : es && CORTO[o.k] || o.t, v: e ? null : valorOp(o), col: COL_OP[o.k] || 'na', dib: dibOp(o), ancho: e || impar && o.k === 'tipoJuego', oro: e, orden: e ? 9 : 0 }; }),
+      esc: { arte: gente ? carasMg(carasConfig(Number(aj.nJugadores) || 2)) : dibMg(dibOp(x)), lb: emp ? (es ? '¿Listos?' : '') : es && CORTO[x.k] || x.t, val: emp ? (es ? '¡A jugar!' : T.empezar) : valorOp(x), desc: es ? descOp(x) : '' },
+      teclas: [['CAMBIAR', T.siguiente], ['ACEPTAR', emp ? T.empezar : es ? 'Poner ' + sig : T.cambiar]]
+    }));
   }
   var guardarT = null;
   function guardarCfg() { clearTimeout(guardarT); guardarT = setTimeout(function () { api.guardar(cfg).catch(function () { }); }, 600); }
@@ -320,7 +413,7 @@
   }
   function accConfig(a) {
     var ops = opcionesConfig();
-    if (a === 'A' || a === 'ABAJO') { sel = (sel + 1) % ops.length; render(); }
+    if (a === 'A' || a === 'ABAJO') { sel = (sel + 1) % ops.length; Sonido.efecto('menu'); render(); }
     else if (a === 'ARRIBA') { sel = (sel - 1 + ops.length) % ops.length; render(); }
     else if (a === 'B' || a === 'DER') { if (ops[sel].k === '__empezar') abrirElegir(); else cambiarOpcion(1); }
     else if (a === 'IZQ') cambiarOpcion(-1);
@@ -1356,25 +1449,45 @@
   function abrirMenuJuego() {
     terminarConstruccion();
     var ct = $('c-turno'); if (ct) ct.className = '';   // el anuncio del turno no queda encima del menú
-    capa = { tipo: 'menu', sel: 0, t0: Date.now() }; dibujarMenuJuego();
+    mgAntes = ''; $('capa').innerHTML = ''; capa = { tipo: 'menu', sel: 0, t0: Date.now() }; dibujarMenuJuego();
   }
   var OPS_MENU = function () { return [['continuar', T.continuar], ['agregar', T.agregar], ['pasar', T.pasarTurno], ['pasador', 'Pasador automático: ' + (cfg.ajustes.cambioAutomatico ? 'Encendido' : 'Apagado')], ['deshacer', T.deshacer], ['ruleta', T.ruletaBonus], ['terminar', T.terminarJuego]].filter(function (o) { return o[0] !== 'agregar' || !motor || motor.st.tipo !== 'torneo'; }); };
   /** Prende o apaga el pasador automático en plena partida (desde el menú de la máquina o el celular) */
   function ponerPasador(v) {
     cfg.ajustes.cambioAutomatico = !!v; guardarCfg();
-    aviso(v ? 'Pasador automático encendido: pasa solo al lanzar las ' + (motor ? motor.bolasTurno() : 6) + ' bolas' : 'Pasador automático apagado: el turno se pasa con ACEPTAR', 3200);
+    if (!capa || capa.tipo !== 'menu') aviso(v ? 'Pasador automático encendido: pasa solo al lanzar las ' + (motor ? motor.bolasTurno() : 6) + ' bolas' : 'Pasador automático apagado: el turno se pasa con ACEPTAR', 3200);
     // Si ya lanzó todas sus bolas, pasa de una vez
     if (v && motor && motor.st.fase === 'jugando' && !motor.st.pendiente && !motor.st.esperaContinuar && motor.st.turno.bolas >= motor.bolasTurno()) programarFinTurno();
     if (!v) clearTimeout(turnoT);
     if (pant === 'partida') rPartida();
   }
+  /** Quién sigue: el próximo que todavía no ha terminado */
+  function proximoComp() { var c = motor.st.comps, n = c.length; for (var i = 1; i < n; i++) { var x = c[(motor.st.actual + i) % n]; if (!x.puesto && !x.perdio) return x; } return motor.actual(); }
+  function caraComp(c) { return c.miembros[(c.mi || 0) % c.miembros.length] || c.miembros[0]; }
+  function nuevoDelMenu() { return cfg.jugadores.filter(function (j) { return !motor.st.comps.some(function (c) { return c.id === j.id; }); })[0]; }
   function dibujarMenuJuego() {
-    var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
-    el.innerHTML = '<div class="card menu" style="position:absolute;left:520px;width:880px;top:120px;padding:40px 44px;background:var(--s1)">' +
-      '<div class="f jb" style="align-items:baseline;margin-bottom:12px"><h1 class="h1" style="font-size:58px">' + esc(T.menu) + '</h1><span class="mu" style="font-size:20px">' + esc(T.ronda) + ' ' + motor.st.ronda + '</span></div>' +
-      OPS_MENU().map(function (o, i) { return '<div class="op row' + (i === capa.sel ? ' on' : '') + '" style="height:80px"><span style="font-size:30px;font-weight:700">' + esc(o[1]) + '</span></div>'; }).join('') + '</div>';
+    var el = $('capa'), st = motor.st, act = motor.actual(), sig = proximoComp(), es = (cfg.ajustes.idioma || 'es') === 'es', L = OPS_MENU(), auto = !!cfg.ajustes.cambioAutomatico;
+    el.className = 'capa velo'; el.style.background = '';
+    var lider = st.comps.slice().sort(function (a, b) { return b.puntos - a.puntos; })[0], empate = st.comps.filter(function (c) { return c.puntos === lider.puntos; }).length > 1;
+    var M = {
+      continuar: ['ro', DIB.jugar(), carasMg([caraComp(act)]), 'Sigue lanzando', act.nombre, fmt(act.puntos) + ' puntos'],
+      agregar: ['az', capaD('<circle cx="82" cy="70" r="36" fill="#FFF4D6"/><path d="M16 178c4-46 30-66 66-66s62 20 66 66z" fill="#FFF4D6"/>') + capaD('<circle cx="152" cy="62" r="34" fill="#1FA35C" stroke="#fff" stroke-width="7"/><path d="M152 46v32M136 62h32" stroke="#fff" stroke-width="9" stroke-linecap="round"/>', 'd-late'), carasMg([nuevoDelMenu() || { id: 'n', nombre: '', av: (st.comps.length % 19) + 1 }]), 'Entra a jugar', (nuevoDelMenu() || {}).nombre || 'Jugador ' + (st.comps.length + 1), 'Empieza en cero'],
+      pasar: ['ve', capaD('<path d="M20 78h84V34l78 66-78 66v-44H20z" fill="#FFF4D6"/>', 'd-empuja'), carasMg(sig === act ? [caraComp(act)] : [caraComp(act), caraComp(sig)]), 'Sigue', sig.nombre, act.nombre + ' termina su turno'],
+      pasador: ['tu', DIB.turno(), dibMg(DIB.boton(auto)), 'Pasa el turno', auto ? 'Solo' : 'Con botón', auto ? 'Pasa al lanzar la última bola' : 'Se pasa con ACEPTAR'],
+      deshacer: ['na', DIB.deshacer(), dibMg(DIB.deshacer()), 'Se borra', 'La última bola', 'Los puntos quedan como estaban'],
+      ruleta: ['mo', DIB.ruleta(), dibMg(DIB.ruleta()), 'Gira para', act.nombre, 'Lo que salga se le suma'],
+      terminar: ['ma', DIB.trofeo(), empate ? dibMg(DIB.trofeo()) : carasMg([caraComp(lider)]), empate ? 'Van' : 'Va ganando', empate ? 'Empatados' : lider.nombre, 'Se acaba la partida ya']
+    }, N = es ? { continuar: 'Continuar', agregar: 'Agregar jugador', pasar: 'Pasar turno', pasador: 'Pasa el turno', deshacer: 'Deshacer', ruleta: 'Ruleta', terminar: 'Terminar' } : {};
+    var impar = L.length % 2 === 1, k = L[capa.sel][0], m = M[k], t = document.createElement('div');
+    t.innerHTML = htmlMenuGrande({
+      titulo: T.menu, chips: [[es ? 'Turno de' : '', act.nombre], [T.ronda, st.ronda]], sel: capa.sel,
+      ops: L.map(function (o, i) { return { id: o[0], t: N[o[0]] || o[1], v: o[0] === 'pasador' && es ? (auto ? 'Solo' : 'Con botón') : null, col: M[o[0]][0], dib: M[o[0]][1], ancho: o[0] === 'continuar' || !impar && i === L.length - 1 }; }),
+      esc: { arte: m[2], lb: m[3], val: m[4], desc: m[5] },
+      teclas: [['CAMBIAR', T.moverse], ['ACEPTAR', T.elegir]]
+    });
+    igualar(el, t);
     el.classList.remove('oculto');
-    pie([['A', T.moverse], ['B', T.elegir]]);
+    pie([]);
   }
   function elegirMenuJuego() {
     var op = OPS_MENU()[capa.sel][0];

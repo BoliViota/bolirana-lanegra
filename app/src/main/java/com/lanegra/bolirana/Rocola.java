@@ -56,6 +56,9 @@ public class Rocola {
 
     public synchronized int version() { return version; }
 
+    /** La que sigue en la cola, sin sacarla */
+    public synchronized JSONObject primera() { return cola.optJSONObject(0); }
+
     public synchronized boolean pendiente() { return activa && cola.length() > 0; }
 
     public synchronized JSONObject datos() throws JSONException {
@@ -171,7 +174,9 @@ public class Rocola {
         if (c == null) return null;
         String t = corta(c.optString("t")), a = corta(c.optString("a")), u = c.optString("c");
         if (t.isEmpty()) return null;
-        return new JSONObject().put("t", t).put("a", a).put("al", corta(c.optString("al"))).put("c", u.startsWith("https://") && u.length() < 400 ? u : "").put("d", Math.max(0, c.optInt("d")));
+        JSONObject r = new JSONObject().put("t", t).put("a", a).put("al", corta(c.optString("al"))).put("c", u.startsWith("https://") && u.length() < 400 ? u : "").put("d", Math.max(0, c.optInt("d")));
+        if (CodigoSpotify.valido(c.optString("u"))) r.put("u", c.optString("u"));   // vino de un enlace de Spotify
+        return r;
     }
 
     private static String corta(String s) { s = s.trim(); return s.length() > 160 ? s.substring(0, 160) : s; }
@@ -222,6 +227,8 @@ public class Rocola {
     public JSONObject buscar(String q) throws JSONException {
         q = q == null ? "" : q.trim();
         if (q.length() < 2) return new JSONObject().put("canciones", new JSONArray());
+        JSONObject pegada = CodigoSpotify.deEnlace(q);
+        if (pegada != null) return new JSONObject().put("canciones", new JSONArray().put(pegada));
         if (q.length() > 120) q = q.substring(0, 120);
         String k = simple(q), ya = buscadas.get(k);
         if (ya != null) return new JSONObject(ya);

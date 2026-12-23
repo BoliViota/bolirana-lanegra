@@ -579,7 +579,9 @@
       ? `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Música de Spotify</b><small>Falta activarla</small></span><button class="vt-usar" data-a="musica" data-v="permiso">Activar</button></div>`
       : m.titulo ? vMusica() : `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Nada sonando</b><small>Busca una canción</small></span></div>`;
     const nc = roc ? roc.cola.length : 0, act = dmActivas().length;
-    return `<h1 class="mz-h">Música</h1>${ahora}${m.fallo ? `<p class="ayuda" style="margin:-4px 0 12px">${esc(m.fallo)}</p>` : ''}
+    // Se permite una sola vez: sin esto la máquina no puede volver al juego después de abrir la canción en Spotify
+    const volver = m.faltaVolver ? `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Poner canciones</b><small>Falta un permiso</small></span><button class="vt-usar" data-a="musica" data-v="volver">Activar</button></div>` : '';
+    return `<h1 class="mz-h">Música</h1>${ahora}${volver}${m.fallo ? `<p class="ayuda" style="margin:-4px 0 12px">${esc(m.fallo)}</p>` : ''}
       <div class="seg mz-seg">${[['buscar', 'Buscar'], ['cola', nc ? 'Cola · ' + nc : 'Cola'], ['listas', 'Playlists']].concat(hayDM() ? [['guardada', act ? `Guardada<i class="dm-pt">${act}</i>` : 'Guardada']] : []).map((x) => `<button class="${mzVista === x[0] ? 'on' : ''}" data-a="mzVista" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
       ${act && mzVista !== 'guardada' ? (() => { const y = dmActivas().find((x) => x.estado !== 'espera') || dmActivas()[0]; return `<button class="dm-aviso" data-a="mzVerBajadas"><span class="ic dmb va" data-dm="${esc(y.id)}" aria-hidden="true">${centroAnillo(y)}</span><span>Bajando ${cuantas(act)} a la máquina<small>${esc(y.t)}</small></span></button>`; })() : ''}
       <div class="mz-p" data-p="${mzVista}">${mzVista === 'cola' ? vCola() : mzVista === 'listas' ? vPlaylists() : mzVista === 'guardada' && hayDM() ? vGuardada() : vBuscar()}</div>`;
@@ -587,7 +589,7 @@
   function vBuscar() {
     const de = mzL(mzDestino), ya = de ? new Set(de.canciones.map((c) => c.t + '|' + c.a)) : null;
     return `${de ? `<div class="mz-n"><span>Agregando a <b>${esc(de.nombre)}</b></span><button class="vt-usar" data-a="mzListo">Listo</button></div>` : ''}
-      <div class="mz-b">${IM.lupa}<input id="mzCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100" placeholder="Canción o artista" aria-label="Canción o artista" value="${esc(mzQ)}">${mzQ ? `<button data-a="mzLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>
+      <div class="mz-b">${IM.lupa}<input id="mzCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder="Canción, artista o enlace" aria-label="Canción, artista o enlace" value="${esc(mzQ)}">${mzQ ? `<button data-a="mzLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>
       ${mzBuscando && !(mzRes && mzRes.length) ? mzVacio('Buscando') : mzError ? mzVacio(esc(mzError)) : !mzRes ? '' : !mzRes.length ? mzVacio('No se encontró', 'Prueba con el nombre del artista')
         : `${de ? '' : '<p class="ayuda mz-tip">Toca la canción para ponerla · ⬇ la guarda en la máquina</p>'}<div class="mz-r">${mzRes.map((c, i) => de ? mzFila(c, 'busca', i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
           : mzFila(c, 'busca', i, botonBajar(c, 'busca', i) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
