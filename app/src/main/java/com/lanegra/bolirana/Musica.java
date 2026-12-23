@@ -5,11 +5,14 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.media.AudioAttributes;
 import android.media.MediaMetadata;
+import android.media.MediaPlayer;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
@@ -29,6 +32,7 @@ import java.util.List;
 /**
  * La música que suena detrás en la máquina (Spotify u otra app): qué canción es, y pausar, seguir, adelantar o devolver.
  * Usa los controles de música de Android, los mismos del bloqueo de pantalla: no pide cuentas ni claves.
+ * Si la canción está guardada en la máquina (la bajó DMusic), suena el archivo, sin internet ni Spotify.
  */
 public class Musica {
     public interface Oyente { void cambio(String json); }
@@ -36,6 +40,7 @@ public class Musica {
     private final Context ctx;
     private final Oyente oyente;
     private final Rocola rocola;
+    private final Guardada guardada;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ComponentName servicio;
     private MediaSessionManager sesiones;
@@ -48,9 +53,10 @@ public class Musica {
     private long pedidoT = -100000, ordenT = -100000;
     private int paradas;
 
-    public Musica(Context c, Rocola r, Oyente o) {
+    public Musica(Context c, Rocola r, Guardada g, Oyente o) {
         ctx = c;
         rocola = r;
+        guardada = g;
         r.ponerReproductor(x -> ui.post(() -> tocar(x)));
         oyente = o;
         servicio = new ComponentName(c, OyeMusica.class);
@@ -156,6 +162,7 @@ public class Musica {
 
     public void orden(String op) {
         if ("permiso".equals(op)) { abrirPermiso(); return; }
+        if (mp != null && ordenLocal(op)) return;
         ordenT = SystemClock.elapsedRealtime();
         if (actual == null) buscarOtra();
         if (actual == null) return;
@@ -179,7 +186,7 @@ public class Musica {
     private boolean intentoApp;
     private volatile String fallo = "";
 
-    public boolean sonando() { return suenaAhora; }
+    public boolean sonando() { return suenaAhora || localSuena(); }
     private volatile boolean suenaAhora;
 
     private String tituloActual() { MediaMetadata m = actual == null ? null : actual.getMetadata(); return m == null ? "" : texto(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE); }
@@ -200,6 +207,9 @@ public class Musica {
 
     /** Le pide a Spotify esa canción, igual que cuando se le dice por voz al teléfono */
     private void tocar(JSONObject c) {
+        JSONObject g = guardada == null ? null : guardada.buscar(c);
+        if (g != null && guardada.archivo(g).isFile()) { tocarGuardada(g); return; }
+        soltarLocal();
         pedida = c;
         pedidaT = ordenT = SystemClock.elapsedRealtime();
         antesDe = tituloActual();
@@ -231,7 +241,7 @@ public class Musica {
     private final Runnable comprueba = this::comprobar;
 
     private void comprobar() {
-        if (pedida == null || conTitulo.length() > 0) return;
+        if (mp != null || pedida == null || conTitulo.length() > 0) return;
         String t = tituloActual();
         if (suena(actual) && (Rocola.mismoTitulo(t, pedida.optString("t")) || (t.length() > 0 && !t.equals(antesDe)))) { conTitulo = t; vigilarFin(); return; }
         if (!intentoApp) { porLaApp(pedida); return; }
@@ -241,6 +251,7 @@ public class Musica {
 
     /** Cambió la canción. Si terminó (o la saltaron en Spotify) la que estaba y hay cola, sigue la cola */
     private void cambioCancion() {
+        if (mp != null) return;
         String t = tituloActual();
         if (t.isEmpty()) return;
         long desde = SystemClock.elapsedRealtime() - pedidaT;
@@ -261,6 +272,7 @@ public class Musica {
     /** Un instante antes de que se acabe la canción se pide la que sigue, para que no alcance a empezar otra */
     private void vigilarFin() {
         ui.removeCallbacks(fin);
+        if (mp != null) return;
         if (!rocola.pendiente() || !suena(actual)) return;
         long falta = faltaMs();
         if (falta > 0) ui.postDelayed(fin, Math.max(200, Math.min(falta - 900, 20000)));
@@ -315,6 +327,95 @@ public class Musica {
         catch (Exception e) { return false; }
     }
 
+    // ------------------------------------------------------------------ música guardada en la máquina (sin internet)
+
+    private MediaPlayer mp;
+    private JSONObject local;                // la canción guardada que suena (o que quedó en pausa)
+    private boolean bajo, localPausa;
+    private String caraLocalDe = "", caraLocalV = "";
+
+    private boolean localSuena() { try { return mp != null && mp.isPlaying(); } catch (Exception e) { return false; } }
+
+    private void tocarGuardada(JSONObject g) {
+        soltarLocal();
+        // Si Spotify estaba sonando, se pausa: no pueden sonar las dos
+        try { MediaController m = actual != null ? actual : deSpotify(); if (m != null && suena(m)) m.getTransportControls().pause(); } catch (Exception ignored) { }
+        ui.removeCallbacks(comprueba);
+        ui.removeCallbacks(fin);
+        pedida = null;
+        fallo = "";
+        local = g;
+        localPausa = false;
+        MediaPlayer p = new MediaPlayer();
+        mp = p;
+        try {
+            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            p.setDataSource(guardada.archivo(g).getPath());
+            p.setOnPreparedListener(x -> { if (mp != x) return; volumenLocal(); if (!localPausa) x.start(); avisar(); });
+            p.setOnCompletionListener(x -> { if (mp != x) return; if (rocola.pendiente()) rocola.siguiente(); else { soltarLocal(); avisar(); } });
+            p.setOnErrorListener((x, a, b) -> {
+                if (mp != x) return true;
+                fallo = "No se pudo poner \"" + g.optString("t") + "\"";
+                soltarLocal();
+                if (rocola.pendiente()) ui.postDelayed(rocola::siguiente, 800);
+                avisar();
+                return true;
+            });
+            p.prepareAsync();
+        } catch (Exception e) {
+            fallo = "No se pudo poner \"" + g.optString("t") + "\"";
+            soltarLocal();
+        }
+        avisar();
+    }
+
+    private void soltarLocal() {
+        MediaPlayer p = mp;
+        mp = null;
+        local = null;
+        if (p != null) { try { p.stop(); } catch (Exception ignored) { } try { p.release(); } catch (Exception ignored) { } }
+    }
+
+    /** Pausar, seguir, siguiente o anterior cuando suena un archivo guardado. false si la orden no es para él */
+    private boolean ordenLocal(String op) {
+        try {
+            switch (op) {
+                case "play": localPausa = false; mp.start(); break;
+                case "pausa": localPausa = true; mp.pause(); break;
+                case "siguiente": if (rocola.pendiente()) rocola.siguiente(); else soltarLocal(); break;
+                case "anterior": mp.seekTo(0); if (!localPausa) mp.start(); break;
+                default: return false;
+            }
+        } catch (Exception e) { soltarLocal(); }
+        avisar();
+        return true;
+    }
+
+    /** Mientras habla la bolirana, la música guardada baja (Android solo baja la de otras apps) */
+    public void volumen(boolean baja) { bajo = baja; volumenLocal(); }
+
+    private void volumenLocal() { try { if (mp != null) { float v = bajo ? .25f : 1f; mp.setVolume(v, v); } } catch (Exception ignored) { } }
+
+    /** La carátula de la canción guardada, en pequeño */
+    private String caraLocal() {
+        String id = local.optString("id");
+        if (id.equals(caraLocalDe)) return caraLocalV;
+        caraLocalDe = id;
+        caraLocalV = "";
+        byte[] b = guardada.cara(id);
+        if (b == null) return "";
+        try {
+            Bitmap g = BitmapFactory.decodeByteArray(b, 0, b.length);
+            if (g == null) return "";
+            int n = 112;
+            Bitmap p = Bitmap.createScaledBitmap(g, n, n, true);
+            ByteArrayOutputStream s = new ByteArrayOutputStream();
+            p.compress(Bitmap.CompressFormat.JPEG, 74, s);
+            caraLocalV = "data:image/jpeg;base64," + Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable e) { caraLocalV = ""; }
+        return caraLocalV;
+    }
+
     // ------------------------------------------------------------------ aviso a la pantalla y a los celulares
 
     private final Runnable avisa = this::emitir;
@@ -343,6 +444,14 @@ public class Musica {
             o.put("permiso", escuchando);
             if (sinPantalla) o.put("sinPantalla", true);
             if (fallo.length() > 0) o.put("fallo", fallo);
+            if (local != null) {
+                // Suena un archivo guardado en la máquina
+                suenaAhora = false;
+                o.put("local", true).put("titulo", local.optString("t")).put("artista", local.optString("a")).put("suena", localSuena());
+                String c = caraLocal();
+                if (c.length() > 0) o.put("cara", c);
+                return o.toString();
+            }
             suenaAhora = suena(actual);
             MediaMetadata m = actual == null ? null : actual.getMetadata();
             String t = m == null ? "" : texto(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
@@ -383,5 +492,5 @@ public class Musica {
         return cara;
     }
 
-    public void cerrar() { OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); dejar(); }
+    public void cerrar() { soltarLocal(); OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); dejar(); }
 }

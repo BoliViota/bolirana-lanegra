@@ -39,6 +39,7 @@ import java.util.zip.ZipOutputStream;
  *   /media/...                                 fotos y nombres grabados
  *   /media/paquetes/<id>/...                   paquetes de sonidos personalizados
  *   /api/...                                   configuración, comandos, estado, teclas, créditos, liga
+ *   /api/musica/...                            rocola, música guardada (sin internet) y descargas de DMusic
  */
 public class Servidor {
 
@@ -71,6 +72,10 @@ public class Servidor {
     private final Oyente oyente;
     /** Cola y playlists de música */
     public final Rocola rocola;
+    /** La música guardada en la máquina (suena sin internet) */
+    public final Guardada guardada;
+    /** DMusic: baja las canciones a la máquina. Solo existe en la máquina (no en el modo demostración del celular) */
+    public volatile DescargasMusica descargas;
     private ServerSocket socket;
     private ExecutorService pool;
     private volatile boolean activo;
@@ -106,6 +111,7 @@ public class Servidor {
         dirPaquetes.mkdirs();
         archivoConfig = new File(base, "config.json");
         rocola = new Rocola(new File(base, "rocola.json"), this::avisarCambio);
+        guardada = Guardada.abrir(base, this::avisarCambio);
     }
 
     // ------------------------------------------------------------------ ciclo de vida
@@ -592,10 +598,31 @@ public class Servidor {
                     e = estado; n = estadoN;
                 }
                 int dn; synchronized (candado) { dn = datosN; }
-                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); o.put("_v", version()); String mu = oyente == null ? null : oyente.musica(); if (mu != null) { o.put("musica", new JSONObject(mu)); o.put("rocola", rocola.version()); } return Respuesta.json(o.toString()); }
+                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); o.put("_v", version()); String mu = oyente == null ? null : oyente.musica(); if (mu != null) { o.put("musica", new JSONObject(mu)); o.put("rocola", rocola.version()); o.put("guardada", guardada.version()); DescargasMusica dm = descargas; if (dm != null) o.put("descargas", dm.version()); } return Respuesta.json(o.toString()); }
                 catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + ",\"_datos\":" + dn + "}"); }
             }
             case "musica/buscar": return Respuesta.json(rocola.buscar(query.get("q")).toString());
+            // Música guardada en la máquina: la lista, borrar y las carátulas
+            case "musica/guardada":
+                if (post) return Respuesta.json(guardada.accion(new JSONObject(new String(cuerpo, StandardCharsets.UTF_8))).toString());
+                return Respuesta.json(guardada.datos().toString());
+            case "musica/cara": {
+                byte[] img = guardada.cara(query.get("id"));
+                return img == null ? new Respuesta(404, "text/plain", new byte[0]) : new Respuesta(200, "image/jpeg", img);
+            }
+            // DMusic: bajar canciones (una o una playlist entera) y ver cómo van
+            case "musica/bajar": {
+                DescargasMusica dm = descargas;
+                if (dm == null) return Respuesta.json("{\"ok\":false,\"error\":\"Esta máquina no puede bajar música\"}");
+                if (!post) return Respuesta.json(405, "{\"ok\":false}");
+                return Respuesta.json(dm.bajar(new JSONObject(new String(cuerpo, StandardCharsets.UTF_8))).toString());
+            }
+            case "musica/descargas": {
+                DescargasMusica dm = descargas;
+                if (dm == null) return Respuesta.json("{\"trabajos\":[],\"version\":0}");
+                if (post) return Respuesta.json(dm.accion(new JSONObject(new String(cuerpo, StandardCharsets.UTF_8))).toString());
+                return Respuesta.json(dm.datos().toString());
+            }
             case "musica/datos":
                 if (post) {
                     JSONObject rs = rocola.accion(new JSONObject(new String(cuerpo, StandardCharsets.UTF_8)), oyente != null && oyente.musicaSuena());

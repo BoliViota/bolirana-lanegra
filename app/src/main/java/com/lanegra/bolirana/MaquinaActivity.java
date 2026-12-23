@@ -74,7 +74,12 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         servidor = new Servidor(this, this);
         servidor.iniciar();
         servidorBT = new ServidorBT(servidor);
-        musica = new Musica(this, servidor.rocola, j -> { servidor.avisarCambio(); js("window.BL&&BL.musica&&BL.musica(" + j + ")"); });
+        musica = new Musica(this, servidor.rocola, servidor.guardada, j -> { servidor.avisarCambio(); js("window.BL&&BL.musica&&BL.musica(" + j + ")"); });
+        // DMusic: la máquina baja las canciones de la rocola para que suenen sin internet
+        // Una sola en todo el proceso: si la pantalla se reinicia, la descarga en curso sigue
+        if (dmusic == null) dmusic = new DescargasMusica(servidor.guardada, new NavegadorOculto(getApplicationContext()), new RedHttp(), null);
+        dmusic.oyente(servidor::avisarCambio);
+        servidor.descargas = dmusic;
         // El control por Bluetooth se levanta solo cuando se prende el Bluetooth (aunque se prenda después)
         receptorBt = new android.content.BroadcastReceiver() {
             @Override
@@ -385,6 +390,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
 
     // ------------------------------------------------------------------ música de otra app detrás (Spotify)
     private Musica musica;
+    private static DescargasMusica dmusic;
     @Override public String musica() { return musica == null ? null : musica.estado(); }
     @Override public boolean musicaSuena() { return musica != null && musica.sonando(); }
 
@@ -399,6 +405,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
     @SuppressWarnings("deprecation")
     private void bajarMusica(boolean baja) {
         ui.removeCallbacks(subirMusica);
+        if (musica != null) musica.volumen(baja);   // la música guardada (archivo propio) se baja a mano
         if (baja && musica != null) { if (!musica.sePuedeBajar()) return; musica.alPedirBajar(); }
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
@@ -474,6 +481,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
     protected void onDestroy() {
         bajarMusica(false);
         if (musica != null) { musica.cerrar(); musica = null; }
+        if (dmusic != null) dmusic.oyente(null);
         apagarRed();
         if (receptorBt != null) { try { unregisterReceiver(receptorBt); } catch (Exception ignored) { } receptorBt = null; }
         if (actualizador != null) actualizador.cerrar();

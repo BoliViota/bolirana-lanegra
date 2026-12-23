@@ -52,6 +52,74 @@ const leerPaq = id => { try { const m = JSON.parse(fs.readFileSync(path.join(PAQ
 const guardarPaq = (id, m) => { fs.mkdirSync(path.join(PAQ, id), { recursive: true }); fs.writeFileSync(path.join(PAQ, id, 'paquete.json'), JSON.stringify(m)); };
 const borrarSlot = (dir, s) => { for (const f of fs.readdirSync(dir)) if (f.startsWith(s + '.')) fs.unlinkSync(path.join(dir, f)); };
 
+
+// --- música (imita Rocola, Musica, Guardada y DescargasMusica de la máquina; las descargas avanzan solas)
+const simple = (x) => { x = String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); const r = x.replace(/[(\[].*?[)\]]/g, ' ').replace(/ - .*$/, ' ').replace(/[^a-z0-9ñ]+/g, ' ').trim(); return r || x.replace(/[^\p{L}0-9]+/gu, ' ').trim(); };
+const claveMz = (c) => simple(c.t) + '|' + simple(c.a);
+const CATALOGO = [['La Gota Fría', 'Carlos Vives', 'Clásicos de la Provincia', 274], ['El Cantante', 'Héctor Lavoe', 'Comedia', 615], ['Pa\' Mayte', 'Carlos Vives', 'El Amor de Mi Tierra', 230], ['Rebelión', 'Joe Arroyo', 'Fuego en Mi Mente', 380], ['Tusa', 'Karol G', 'KG0516', 200], ['Si No Te Hubieras Ido', 'Marco Antonio Solís', 'Trozos de Mi Alma', 270], ['Canción mala de prueba', 'Prueba', '', 180]]
+  .map(([t, a, al, d]) => ({ t, a, al, d, c: '/api/musica/cara?id=x' + simple(t).replace(/ /g, '').slice(0, 10) }));
+const mzE = { version: 1, musica: { permiso: true, titulo: '', artista: '', suena: false }, roc: { version: 1, cola: [], listas: [{ id: 'l1', nombre: 'Fiesta', canciones: CATALOGO.slice(0, 4) }], activa: false },
+  gu: { version: 1, canciones: [Object.assign({ b: 'g1' }, CATALOGO[1], { c: '/api/musica/cara?id=g1' })], usa: 9e6, libre: 21e9 }, dm: { version: 1, trabajos: [] } };
+const mzCambio = (k) => { mzE[k].version++; estadoN++; [...esperanEst].forEach(w => w()); };
+const guBuscar = (c) => mzE.gu.canciones.find((x) => claveMz(x) === claveMz(c));
+function mzTic() {   // avanza la descarga activa (una a la vez, como la máquina)
+  const w = mzE.dm.trabajos.find((x) => ['buscando', 'preparando', 'bajando', 'guardando'].includes(x.estado)) || mzE.dm.trabajos.find((x) => x.estado === 'espera');
+  if (!w) return;
+  if (w.estado === 'espera') w.estado = 'buscando';
+  else if (w.estado === 'buscando') { if (/mala/.test(w.t)) { w.estado = 'fallo'; w.error = 'No se encontró en YouTube'; } else { w.estado = 'preparando'; w.pct = 0; } }
+  else if (w.estado === 'preparando') { w.pct += 50; if (w.pct >= 100) { w.estado = 'bajando'; w.pct = 0; w.total = 4.2e6; w.recibido = 0; w.via = 'dfree'; } }
+  else if (w.estado === 'bajando') { w.recibido = Math.min(w.total, w.recibido + 7e5); w.pct = Math.round(w.recibido * 100 / w.total); if (w.pct >= 100) w.estado = 'guardando'; }
+  else if (w.estado === 'guardando') { w.estado = 'lista'; mzE.gu.canciones.unshift({ b: 'g' + w.id, t: w.t, a: w.a, al: w.al || '', d: w.d || 0, c: w.c }); mzE.gu.usa += w.total; mzCambio('gu'); }
+  mzCambio('dm');
+}
+setInterval(mzTic, +(process.env.MZ_TIC || 700));
+let mzId = 0;
+function musicaApi(a, q, b, json, req, res) {
+  const d = b.length ? JSON.parse(b) : {};
+  if (a === 'musica/buscar') { const k = simple(q.q || ''); return json({ canciones: CATALOGO.filter((c) => simple(c.t + ' ' + c.a).includes(k) || k.split(' ').some((p) => p.length > 2 && simple(c.t + ' ' + c.a).includes(p))) }); }
+  if (a === 'musica/datos') {
+    if (req.method !== 'POST') return json(mzE.roc);
+    const c = d.cancion, R = mzE.roc;
+    if (d.op === 'sonar') { mzE.musica = { permiso: true, titulo: c.t, artista: c.a, suena: true, local: !!guBuscar(c) }; mzCambio('musica'); }
+    else if (d.op === 'cola') R.cola.push(c); else if (d.op === 'primera') R.cola.unshift(c);
+    else if (d.op === 'quitar') R.cola.splice(d.i, 1); else if (d.op === 'vaciar') R.cola = [];
+    else if (d.op === 'listaSonar') { const l = R.listas.find((x) => x.id === d.id); const x = l.canciones[d.i || 0]; mzE.musica = { permiso: true, titulo: x.t, artista: x.a, suena: true, local: !!guBuscar(x) }; R.cola = l.canciones.slice((d.i || 0) + 1); mzCambio('musica'); }
+    else if (d.op === 'listaAgregar') R.listas.find((x) => x.id === d.id).canciones.push(c);
+    else if (d.op === 'listaCrear') R.listas.push({ id: 'l' + Date.now(), nombre: d.nombre, canciones: c ? [c] : d.deLaCola ? R.cola.slice() : [] });
+    R.version++; mzCambio('musica');
+    return json(Object.assign({ ok: true }, R));
+  }
+  if (a === 'musica/guardada') {
+    if (req.method === 'POST' && d.op === 'borrar') { const i = mzE.gu.canciones.findIndex((x) => x.b === d.id); if (i < 0) return json({ ok: false, error: 'Ya no está' }); mzE.gu.canciones.splice(i, 1); mzCambio('gu'); }
+    return json(Object.assign({ ok: true }, mzE.gu));
+  }
+  if (a === 'musica/cara') { res.writeHead(404); return res.end(); }   // sin carátula: queda la nota musical
+  if (a === 'musica/bajar') {
+    const cs = d.canciones || (d.cancion ? [d.cancion] : []); let nuevas = 0, ya = 0, enCola = 0;
+    for (const c of cs) {
+      if (guBuscar(c)) { ya++; continue; }
+      const w = mzE.dm.trabajos.find((x) => claveMz(x) === claveMz(c));
+      if (w && !['fallo', 'cancelada', 'lista'].includes(w.estado)) { enCola++; continue; }
+      if (w) mzE.dm.trabajos.splice(mzE.dm.trabajos.indexOf(w), 1);
+      mzE.dm.trabajos.push({ id: String(++mzId), t: c.t, a: c.a, al: c.al, d: c.d, c: c.c, estado: 'espera', pct: 0, recibido: 0, total: 0, error: '', via: '' }); nuevas++;
+    }
+    mzCambio('dm');
+    return json(Object.assign({ ok: true, nuevas, ya, enCola }, mzE.dm));
+  }
+  if (a === 'musica/descargas') {
+    if (req.method === 'POST') {
+      const T = mzE.dm.trabajos, w = T.find((x) => x.id === d.id);
+      if (d.op === 'cancelar' && w) { w.estado = 'cancelada'; }
+      else if (d.op === 'reintentar' && w) Object.assign(w, { estado: 'espera', pct: 0, error: '' });
+      else if (d.op === 'limpiar') mzE.dm.trabajos = T.filter((x) => !['lista', 'fallo', 'cancelada'].includes(x.estado));
+      else return json({ ok: false, error: 'No se encontró' });
+      mzCambio('dm');
+    }
+    return json(Object.assign({ ok: true }, mzE.dm));
+  }
+  return null;
+}
+
 http.createServer((req, res) => {
   const u = url.parse(req.url, true); const r = decodeURIComponent(u.pathname);
   const body = []; req.on('data', d => body.push(d)); req.on('end', () => {
@@ -60,6 +128,7 @@ http.createServer((req, res) => {
     if (r === '/') { res.writeHead(302, { Location: '/panel/' }); return res.end(); }
     if (r.startsWith('/api/')) {
       const a = r.slice(5), q = u.query, ok = () => { cmds.push({ accion: 'config' }); datosN++; estadoN++; [...esperanEst].forEach(w => w()); };
+      if (a.startsWith('musica/')) { const r = musicaApi(a, q, b, json, req, res); if (r !== null) return r; return json({ ok: false }, 404); }
       if (a === 'ping') return json({ app: 'bolirana-lanegra', version: 3 });
       if (a === 'info') return json({ ip: '127.0.0.1', puerto: 8080, bt: '', version: '3.0', versionCodigo: 3 });
       if (a === 'config') { if (req.method === 'POST') { const n = JSON.parse(b); n.media = config.media || {}; n.contador = config.contador || { creditos: 0, jugadas: 0 }; if (config.liga && !n.liga) n.liga = config.liga; conservar(config, n); config = n; ok(); return json({ ok: true }); } return json(config); }
@@ -99,7 +168,7 @@ http.createServer((req, res) => {
       }
       if (a === 'estado') {
         if (req.method === 'POST') { estado = JSON.parse(b); estadoN++; [...esperanEst].forEach(w => w()); return json({ ok: true }); }
-        const dar = () => json(Object.assign({}, estado, { _n: estadoN, _datos: datosN }));
+        const dar = () => json(Object.assign({}, estado, { musica: mzE.musica, rocola: mzE.roc.version, guardada: mzE.gu.version, descargas: mzE.dm.version }, { _n: estadoN, _datos: datosN }));
         const esp = Math.min(15000, +q.esperar || 0);
         if (esp > 0 && +q.desde >= 0 && estadoN <= +q.desde) { const w = () => { clearTimeout(t); esperanEst.delete(w); dar(); }; const t = setTimeout(w, esp); esperanEst.add(w); return; }
         return dar();

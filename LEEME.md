@@ -107,10 +107,20 @@ GitHub compila las dos APK, crea el Release y las apps lo detectan solas.
 - Se juega con el teclado: **1…0** son los huecos, **Enter** es start y **F** fin de turno.
 - Desde la portada también se descargan las APK de la última versión.
 
+## Música guardada (DMusic)
+- En el celular, pestaña **Música → Buscar**: el botón ⬇ junto a una canción hace que **la máquina** la baje y la guarde. Un anillo muestra el avance; al terminar queda ✓.
+- En una playlist, **Guardar sin internet** baja todas las que faltan (una a la vez). Cuando están todas, la playlist suena aunque no haya internet.
+- Pestaña **Guardada**: lo que hay en la máquina, el espacio que ocupa, las descargas en curso (cancelar, reintentar, quitar las terminadas) y borrar canciones.
+- Si una canción está guardada, al ponerla suena el archivo de la máquina (no Spotify) y la cola sigue sola. Si no está guardada, suena por Spotify como antes.
+- Los MP3 quedan en la carpeta de la app en la máquina (`Android/data/com.lanegra.bolirana/files/musica/Music_Offline`), con título, artista, álbum y carátula.
+- Bajar necesita internet en la máquina; tocar lo guardado no.
+
 ## Probar en el PC sin máquina (opcional)
 Con Node.js instalado, ejecuta `node herramientas/servidor-pruebas.js` y abre:
 - Juego: http://localhost:8080/juego/ (las teclas del teclado simulan los huecos)
 - Panel: http://localhost:8080/panel/
+- La pestaña Música del panel funciona con canciones de prueba; las descargas avanzan solas.
+- Pruebas de la música guardada (`herramientas/pruebas-musica/`): `correr.sh` prueba el motor de descargas (Java + Chromium contra páginas de imitación, sin internet) y `panel.js` prueba la pestaña Música del celular contra `servidor-pruebas.js`.
 
 ## Estructura
 - `COMPILAR/`: los tres .bat para compilar (todo, Bolirana u Operador); usan `herramientas/compilar-base.bat`.
@@ -125,6 +135,8 @@ Con Node.js instalado, ejecuta `node herramientas/servidor-pruebas.js` y abre:
 - `app/src/main/java/com/lanegra/bolirana/`
   - `MaquinaActivity`: el juego a pantalla completa, las teclas, la voz, la cámara y la red propia.
   - `Servidor` y `ServidorBT`: la misma API por WiFi (puerto 8080) y por Bluetooth, incluidos los paquetes de sonidos.
+  - `DescargasMusica`, `NavegadorOculto`, `RedHttp`, `Id3` y `Guardada`: DMusic (buscar, bajar, etiquetar y guardar canciones en la máquina).
+  - `Musica` y `Rocola`: lo que suena (Spotify o lo guardado), la cola y las playlists.
   - `Actualizador`: busca, descarga e instala las versiones nuevas desde GitHub.
   - `ControlActivity`: la app del celular (WiFi o Bluetooth, grabadora, fotos y exportar paquetes).
 - `app/src/main/assets/web/`

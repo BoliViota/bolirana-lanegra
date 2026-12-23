@@ -504,3 +504,35 @@ body.con-barra .toast { bottom: calc(142px + env(safe-area-inset-bottom)); }
 .mz-f .ic { width: 42px; height: 44px; }
 @media (max-width: 374px) { .mz-f { gap: 6px; } .mz-f .mz-c { width: 38px; height: 38px; } .mz-f .mz-q { gap: 8px; } .mz-f .mz-t b { font-size: 14px; } }
 .caja .mz-d { text-align: left; }
+/* DMusic: música guardada en la máquina (suena sin internet) */
+.mz-seg button { padding: 6px 2px; font-size: 13px; }
+.mz-seg button { position: relative; }
+.dm-pt { position: absolute; top: -7px; right: -4px; font-style: normal; min-width: 20px; padding: 0 5px; border-radius: 999px; background: var(--ac); color: #fff; font-size: 11px; font-weight: 800; line-height: 20px; border: 2px solid var(--bg); }
+.mz-sin { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ac2); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 6px; vertical-align: 1px; }
+.dmb { position: relative; }
+.dmb svg { width: 20px; height: 20px; }
+.dmb.ok { color: var(--ac2); border-color: var(--ac2); }
+.dmb.mal { color: var(--ac); border-color: var(--ac); }
+.dmb.va { border-color: transparent; background: conic-gradient(var(--ac2) calc(var(--p, 0) * 1%), var(--s2) 0); }
+.dmb.va::before { content: ''; position: absolute; inset: 3px; border-radius: inherit; background: var(--s1); }
+.dmb.va span { position: relative; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dmb.va i { position: relative; width: 14px; height: 14px; border: 2px solid var(--ac2); border-right-color: transparent; border-radius: 50%; animation: dmGira .9s linear infinite; }
+@keyframes dmGira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dmb.va i { animation: none; } }
+.dm-aviso { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--s1); border: 1px solid var(--ln); border-radius: var(--rs); color: var(--tx); padding: 6px 12px 6px 6px; margin: 0 0 10px; font-size: 14px; font-weight: 700; }
+.dm-aviso small { display: block; font-weight: 400; color: var(--mu); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 62vw; }
+.dm-aviso .dmb { width: 40px; height: 40px; }
+.mz-h2 { margin-top: 6px; }
+.dm-f .mz-q { cursor: default; }
+.dm-f[data-e="fallo"] small, .dm-f[data-e="cancelada"] small { color: var(--ac); }
+.dm-f[data-e="lista"] small { color: var(--ac2); }
+.mz-esp { display: flex; align-items: center; padding: 10px 14px; margin-top: 6px; }
+.mz-esp b { display: block; } .mz-esp small { color: var(--mu); font-size: 13px; }
+.dm-todas { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; }
+.dm-todas svg { width: 18px; height: 18px; }
+.mz-ok { display: flex; align-items: center; gap: 6px; color: var(--ac2); }
+.mz-ok svg { width: 16px; height: 16px; }
+/* canción guardada en la máquina: sello ✓ en la carátula (no le quita espacio al nombre) */
+.mz-g .mz-c, .mz-g .mu-c { position: relative; overflow: visible; }
+.mz-g .mz-c img, .mz-g .mu-c img { border-radius: inherit; }
+.mz-g .mz-c::after, .mz-g .mu-c::after { content: ''; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--bg); background: var(--ac2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l5 5 9-11'/%3E%3C/svg%3E") center / 11px no-repeat; }
