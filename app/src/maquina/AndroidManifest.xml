@@ -16,6 +16,11 @@
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- La app de música a la que se le piden las canciones -->
+    <queries>
+        <package android:name="com.spotify.music" />
+    </queries>
+
     <application android:banner="@drawable/banner">
 
         <activity

@@ -51,6 +51,7 @@ public class Servidor {
         String nombreBluetooth();
         /** La canción que suena detrás en la máquina, o null si este aparato no la sigue */
         default String musica() { return null; }
+        default boolean musicaSuena() { return false; }
     }
 
     /** Respuesta completa (se usa por Bluetooth y para la API). */
@@ -68,6 +69,8 @@ public class Servidor {
     private final File dirPaquetes;
     private final File archivoConfig;
     private final Oyente oyente;
+    /** Cola y playlists de música */
+    public final Rocola rocola;
     private ServerSocket socket;
     private ExecutorService pool;
     private volatile boolean activo;
@@ -102,6 +105,7 @@ public class Servidor {
         //noinspection ResultOfMethodCallIgnored
         dirPaquetes.mkdirs();
         archivoConfig = new File(base, "config.json");
+        rocola = new Rocola(new File(base, "rocola.json"), this::avisarCambio);
     }
 
     // ------------------------------------------------------------------ ciclo de vida
@@ -588,9 +592,17 @@ public class Servidor {
                     e = estado; n = estadoN;
                 }
                 int dn; synchronized (candado) { dn = datosN; }
-                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); o.put("_v", version()); String mu = oyente == null ? null : oyente.musica(); if (mu != null) o.put("musica", new JSONObject(mu)); return Respuesta.json(o.toString()); }
+                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); o.put("_v", version()); String mu = oyente == null ? null : oyente.musica(); if (mu != null) { o.put("musica", new JSONObject(mu)); o.put("rocola", rocola.version()); } return Respuesta.json(o.toString()); }
                 catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + ",\"_datos\":" + dn + "}"); }
             }
+            case "musica/buscar": return Respuesta.json(rocola.buscar(query.get("q")).toString());
+            case "musica/datos":
+                if (post) {
+                    JSONObject rs = rocola.accion(new JSONObject(new String(cuerpo, StandardCharsets.UTF_8)), oyente != null && oyente.musicaSuena());
+                    if (oyente != null) oyente.accionMaquina("musicaCola", rs);
+                    return Respuesta.json(rs.toString());
+                }
+                return Respuesta.json(rocola.datos().toString());
             case "tecla":
                 if (post) {
                     JSONObject t = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));

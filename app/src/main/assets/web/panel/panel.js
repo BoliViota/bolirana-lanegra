@@ -146,7 +146,7 @@
   $('tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (!conectado) { toast('Primero conecta con la máquina'); return; }
-    tab = b.dataset.tab; if (tab === 'sonidos') { paqs = null; sonVista = null; }
+    tab = b.dataset.tab; if (tab === 'sonidos') { paqs = null; sonVista = null; } if (tab === 'musica') traerRocola();
     setTimeout(barraEnJuego, 0);
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x === b));
     window.scrollTo(0, 0); pintar();
@@ -170,7 +170,7 @@
     const webSinMaquina = B.WEB && !modoDemo();
     document.body.classList.toggle('sin-tabs', webSinMaquina);
     const vista = webSinMaquina ? 'conectarWeb' : conectado ? tab : 'conexion';
-    const html = webSinMaquina ? vConectarWeb() : conectado ? { juego: vJuego, jugadores: vJugadores, sonidos: vSonidos, liga: vLiga, mas: vMas }[tab]() : vConexion();
+    const html = webSinMaquina ? vConectarWeb() : conectado ? { juego: vJuego, jugadores: vJugadores, sonidos: vSonidos, liga: vLiga, mas: vMas, musica: vRocola }[tab]() : vConexion();
     if (html === ultimoHtml && vista === ultimaVista) return;
     if (vista !== ultimaVista || !m.firstChild) m.innerHTML = html;
     else { const t = document.createElement('template'); t.innerHTML = html; parchar(m, t.content); }
@@ -455,6 +455,144 @@
       <button class="ic" data-a="musica" data-v="anterior" aria-label="Canción anterior">${SV('<path d="M19 20 9 12l10-8zM5 19V5"/>')}</button>
       <button class="ic on" data-a="musica" data-v="${m.suena ? 'pausa' : 'play'}" aria-label="${m.suena ? 'Pausar' : 'Reproducir'}">${m.suena ? SV('<path d="M8 5v14M16 5v14"/>') : SV('<path d="M7 4l13 8-13 8z"/>')}</button>
       <button class="ic" data-a="musica" data-v="siguiente" aria-label="Canción siguiente">${SV('<path d="m5 4 10 8-10 8zM19 5v14"/>')}</button></div>`;
+  }
+  // ------------------------------------------------------------ pestaña Música: el celular pide, la máquina busca y se lo ordena a Spotify
+  const IM = { lupa: SV('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'), play: SV('<path d="M7 4l13 8-13 8z"/>'), cola: SV('<path d="M4 6h16M4 12h10M4 18h7M17 13v8M13 17h8"/>'), mas: SV('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), x: SV('<path d="M6 6l12 12M18 6L6 18"/>'), sube: SV('<path d="M6 15l6-6 6 6"/>'), suma: SV('<path d="M12 5v14M5 12h14"/>'), listo: SV('<path d="M5 13l5 5 9-11"/>'), atras: SV('<path d="M15 5l-7 7 7 7"/>') };
+  let mzVista = 'buscar', mzQ = '', mzRes = null, mzBuscando = false, mzError = '', mzT = 0, mzN = 0, roc = null, rocV = -1, mzLista = '', mzDestino = '', mzFallo = '';
+  const mzL = (id) => ((roc && roc.listas) || []).find((l) => l.id === id);
+  const cuantas = (n) => n === 1 ? '1 canción' : n + ' canciones';
+  const mzSinCara = new Set();   // carátulas que no cargaron: se queda la nota musical
+  const mzCara = (c) => `<span class="mz-c">${NOTA}${c && c.c && !mzSinCara.has(c.c) ? `<img src="${esc(c.c)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
+  document.addEventListener('error', (e) => { const i = e.target; if (i && i.nodeName === 'IMG' && i.closest('.mz-c')) { mzSinCara.add(i.getAttribute('src')); i.remove(); } }, true);
+  async function traerRocola() {
+    try { const r = await api.get('/api/musica/datos'); if (r && r.cola) { roc = r; rocV = r.version; if (tab === 'musica') pintar(); } } catch (e) { }
+  }
+  /** Manda una orden de música; la máquina responde cómo quedaron la cola y las playlists */
+  async function mz(op, d, dicho) {
+    let r = null;
+    try { r = await api.post('/api/musica/datos', Object.assign({ op }, d || {})); } catch (e) { toast('Sin conexión con la máquina'); return false; }
+    if (!r || !r.ok) { toast((r && r.error) || 'No se pudo', 2600); traerRocola(); return false; }
+    roc = r; rocV = r.version;
+    if (dicho) toast(dicho, 2200);
+    if (tab === 'musica') pintar();
+    return true;
+  }
+  function buscarMusica(ya) {
+    clearTimeout(mzT);
+    const q = mzQ.trim();
+    if (q.length < 2) { mzN++; mzRes = null; mzBuscando = false; mzError = ''; pintar(); return; }
+    mzT = setTimeout(async () => {
+      const n = ++mzN; mzBuscando = true; mzError = ''; if (tab === 'musica') pintar();
+      let r = null;
+      try { r = await api.get('/api/musica/buscar?q=' + encodeURIComponent(q)); } catch (e) { }
+      if (n !== mzN) return;   // ya se escribió otra cosa
+      mzBuscando = false; mzRes = (r && r.canciones) || []; mzError = r ? r.error || '' : 'Sin conexión con la máquina';
+      if (tab === 'musica') pintar();
+    }, ya ? 0 : 500);
+  }
+  const mzCancion = (d) => (d.l === 'cola' ? roc && roc.cola : d.l === 'lista' ? (mzL(mzLista) || {}).canciones : mzRes || [])[d.i];
+  const mzFila = (c, l, i, botones, a) => `<div class="mz-f"><button class="mz-q" data-a="${a}" data-l="${l}" data-i="${i}">${mzCara(c)}<span class="mz-t"><b>${esc(c.t)}</b><small>${esc(c.a)}</small></span></button>${botones}</div>`;
+  const mzIc = (a, l, i, ic, nombre, on) => `<button class="ic${on ? ' on' : ''}" data-a="${a}" data-l="${l}" data-i="${i}" aria-label="${nombre}">${ic}</button>`;
+  const mzVacio = (t, s) => `<div class="mz-v">${NOTA}<b>${t}</b>${s ? `<br>${s}` : ''}</div>`;
+  function vRocola() {
+    const m = estado && estado.musica;
+    if (!m || estado.rocola == null) return `<h1>Música</h1>${mzVacio(estado && estado.musica ? 'Falta actualizar la máquina' : 'La música suena en la bolirana', estado && estado.musica ? 'En Más, Actualizaciones' : 'Conéctate a ella para manejarla desde aquí')}`;
+    const ahora = !m.permiso && !m.sinPantalla
+      ? `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Música de Spotify</b><small>Falta activarla</small></span><button class="vt-usar" data-a="musica" data-v="permiso">Activar</button></div>`
+      : m.titulo ? vMusica() : `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Nada sonando</b><small>Busca una canción</small></span></div>`;
+    const nc = roc ? roc.cola.length : 0;
+    return `<h1 class="mz-h">Música</h1>${ahora}${m.fallo ? `<p class="ayuda" style="margin:-4px 0 12px">${esc(m.fallo)}</p>` : ''}
+      <div class="seg">${[['buscar', 'Buscar'], ['cola', nc ? 'En cola · ' + nc : 'En cola'], ['listas', 'Playlists']].map((x) => `<button class="${mzVista === x[0] ? 'on' : ''}" data-a="mzVista" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
+      <div class="mz-p" data-p="${mzVista}">${mzVista === 'cola' ? vCola() : mzVista === 'listas' ? vPlaylists() : vBuscar()}</div>`;
+  }
+  function vBuscar() {
+    const de = mzL(mzDestino), ya = de ? new Set(de.canciones.map((c) => c.t + '|' + c.a)) : null;
+    return `${de ? `<div class="mz-n"><span>Agregando a <b>${esc(de.nombre)}</b></span><button class="vt-usar" data-a="mzListo">Listo</button></div>` : ''}
+      <div class="mz-b">${IM.lupa}<input id="mzCampo" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100" placeholder="Canción o artista" aria-label="Canción o artista" value="${esc(mzQ)}">${mzQ ? `<button data-a="mzLimpiar" aria-label="Borrar">${IM.x}</button>` : ''}</div>
+      ${mzBuscando && !(mzRes && mzRes.length) ? mzVacio('Buscando') : mzError ? mzVacio(esc(mzError)) : !mzRes ? '' : !mzRes.length ? mzVacio('No se encontró', 'Prueba con el nombre del artista')
+        : `<div class="mz-r">${mzRes.map((c, i) => de ? mzFila(c, 'busca', i, mzIc('mzALista', 'busca', i, ya.has(c.t + '|' + c.a) ? IM.listo : IM.suma, 'Agregar', !ya.has(c.t + '|' + c.a)), 'mzALista')
+          : mzFila(c, 'busca', i, mzIc('mzSonar', 'busca', i, IM.play, 'Poner ahora', 1) + mzIc('mzCola', 'busca', i, IM.cola, 'Agregar a la cola') + mzIc('mzMas', 'busca', i, IM.mas, 'Más opciones'), 'mzSonar')).join('')}</div>`}`;
+  }
+  function vCola() {
+    const c = roc ? roc.cola : [];
+    if (!c.length) return mzVacio('La cola está vacía', 'Agrega canciones desde Buscar');
+    return `${roc.activa && (estado.musica || {}).suena ? '' : `<button class="btn" data-a="mzEmpezar" style="margin:4px 0 8px">Empezar la cola</button>`}
+      ${c.map((x, i) => mzFila(x, 'cola', i, (i ? mzIc('mzSubir', 'cola', i, IM.sube, 'Que suene antes') : '') + mzIc('mzQuitar', 'cola', i, IM.x, 'Quitar'), 'mzMas')).join('')}
+      <div class="grid2" style="margin-top:16px"><button class="btn2" data-a="mzGuardarCola">Guardar como playlist</button><button class="btn2 peligro" data-a="mzVaciar">Vaciar la cola</button></div>`;
+  }
+  function vPlaylists() {
+    const li = mzLista && mzL(mzLista);
+    if (!li) {
+      const ls = roc ? roc.listas : [];
+      return `<button class="btn" data-a="mzCrear" style="margin:4px 0">Crear playlist</button>${ls.length ? `<div class="mz-l">${ls.map((l) => `<button data-a="mzAbrir" data-id="${esc(l.id)}">${mzCara(l.canciones[0])}<span class="mz-t"><b>${esc(l.nombre)}</b><small>${cuantas(l.canciones.length)}</small></span></button>`).join('')}</div>` : mzVacio('Aún no hay playlists')}`;
+    }
+    const n = li.canciones.length;
+    return `<div class="mz-d"><button class="ic" data-a="mzVolver" aria-label="Volver">${IM.atras}</button><span class="mz-t"><b>${esc(li.nombre)}</b><small>${cuantas(n)}</small></span><button class="ic" data-a="mzOpLista" aria-label="Más opciones">${IM.mas}</button></div>
+      ${n ? `<div class="grid2"><button class="btn" data-a="mzToda">Reproducir</button><button class="btn2" data-a="mzAzar">Al azar</button></div>` : ''}
+      <button class="btn2" data-a="mzMasCanciones" style="margin:10px 0 4px">Agregar canciones</button>
+      ${li.canciones.map((c, i) => mzFila(c, 'lista', i, mzIc('mzMas', 'lista', i, IM.mas, 'Más opciones') + mzIc('mzFuera', 'lista', i, IM.x, 'Quitar de la playlist'), 'mzDesde')).join('')}`;
+  }
+  function modalCancion(c) {
+    abrirModal(`<div class="mz-d">${mzCara(c)}<span class="mz-t"><b>${esc(c.t)}</b><small>${esc(c.a)}</small></span></div>
+      <button class="btn" id="mcYa">Poner ahora</button><button class="btn2" id="mcSig">Que suene después de esta</button><button class="btn2" id="mcCola">Al final de la cola</button><button class="btn2" id="mcLis">Agregar a una playlist</button><button class="btn2" id="mcNo">Cerrar</button>`);
+    $('mcYa').onclick = () => { cerrarModal(); mz('sonar', { cancion: c }, 'Poniendo ' + c.t); };
+    $('mcSig').onclick = () => { cerrarModal(); mz('primera', { cancion: c }, 'Suena después de esta'); };
+    $('mcCola').onclick = () => { cerrarModal(); mz('cola', { cancion: c }, 'Agregada a la cola'); };
+    $('mcNo').onclick = cerrarModal;
+    $('mcLis').onclick = () => {
+      const ls = roc ? roc.listas : [];
+      if (!ls.length) { crearLista({ cancion: c }); return; }
+      abrirModal(`<h3>Agregar a</h3><div class="mz-o">${ls.map((l, i) => `<button class="btn2" data-n="${i}">${esc(l.nombre)}</button>`).join('')}</div><button class="btn" id="mlNueva">Playlist nueva</button><button class="btn2" id="mlNo">Cerrar</button>`);
+      $('modalCaja').querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => { const l = ls[b.dataset.n]; cerrarModal(); mz('listaAgregar', { id: l.id, cancion: c }, 'Agregada a ' + l.nombre); }; });
+      $('mlNueva').onclick = () => crearLista({ cancion: c });
+      $('mlNo').onclick = cerrarModal;
+    };
+  }
+  async function crearLista(d, abrir) {
+    const n = await pedirTexto('Nombre de la playlist', '', { si: 'Crear' }); if (!n) return;
+    if (await mz('listaCrear', Object.assign({ nombre: n }, d || {}), 'Playlist creada') && abrir) { mzVista = 'listas'; mzLista = roc.listas[roc.listas.length - 1].id; pintar(); }
+  }
+  async function tocarRocola(a, d) {
+    const c = d.i != null ? mzCancion(d) : null, li = mzL(mzLista), p = c ? { i: Number(d.i), t: c.t } : {};
+    if (d.i != null && !c) return;
+    switch (a) {
+      case 'mzVista': mzVista = d.v; mzLista = ''; mzDestino = ''; pintar(); break;
+      case 'mzLimpiar': { mzQ = ''; const x = $('mzCampo'); if (x) { x.value = ''; x.focus(); } buscarMusica(); break; }
+      case 'mzSonar': { const x = $('mzCampo'); if (x) x.blur(); mz('sonar', { cancion: c }, 'Poniendo ' + c.t); break; }
+      case 'mzCola': mz('cola', { cancion: c }, 'Agregada a la cola'); break;
+      case 'mzMas': modalCancion(c); break;
+      case 'mzSubir': mz('mover', Object.assign(p, { a: p.i - 1 })); break;
+      case 'mzQuitar': mz('quitar', p); break;
+      case 'mzEmpezar': mz('seguir', null, 'Empezando'); break;
+      case 'mzVaciar': if (await confirmar('¿Vaciar la cola?', { si: 'Sí, vaciar' })) mz('vaciar'); break;
+      case 'mzGuardarCola': crearLista({ deLaCola: true }, true); break;
+      case 'mzCrear': crearLista(null, true); break;
+      case 'mzAbrir': mzLista = d.id; window.scrollTo(0, 0); pintar(); break;
+      case 'mzVolver': mzLista = ''; pintar(); break;
+      case 'mzToda': mz('listaSonar', { id: mzLista, i: 0 }, 'Poniendo ' + li.nombre); break;
+      case 'mzAzar': mz('listaSonar', { id: mzLista, i: 0, azar: true }, 'Poniendo ' + li.nombre + ' al azar'); break;
+      case 'mzDesde': mz('listaSonar', { id: mzLista, i: p.i }, 'Poniendo ' + c.t); break;
+      case 'mzFuera': mz('listaQuitar', Object.assign(p, { id: mzLista })); break;
+      case 'mzMasCanciones': mzDestino = mzLista; mzVista = 'buscar'; pintar(); setTimeout(() => { const x = $('mzCampo'); if (x) x.focus(); }, 60); break;
+      case 'mzALista': mz('listaAgregar', { id: mzDestino, cancion: c }, 'Agregada'); break;
+      case 'mzListo': mzLista = mzDestino; mzDestino = ''; mzVista = 'listas'; pintar(); break;
+      case 'mzOpLista': {
+        abrirModal(`<h3>${esc(li.nombre)}</h3><button class="btn2" id="olNom">Cambiar nombre</button><button class="btn2 peligro" id="olBor">Borrar playlist</button><button class="btn2" id="olNo">Cerrar</button>`);
+        $('olNo').onclick = cerrarModal;
+        $('olNom').onclick = async () => { const n = await pedirTexto('Nombre de la playlist', li.nombre); if (n) mz('listaNombre', { id: li.id, nombre: n }, 'Nombre cambiado'); };
+        $('olBor').onclick = async () => { if (await confirmar('¿Borrar ' + li.nombre + '?', { si: 'Sí, borrar' }) && await mz('listaBorrar', { id: li.id }, 'Playlist borrada')) { mzLista = ''; pintar(); } };
+      }
+    }
+  }
+  document.addEventListener('input', (e) => { if (e.target.id === 'mzCampo') { mzQ = e.target.value; buscarMusica(); } });
+  document.addEventListener('keydown', (e) => { if (e.target.id === 'mzCampo' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); buscarMusica(true); } });
+  /** Llegó el estado de la máquina: la canción cambió, o alguien movió la cola desde otro celular */
+  function rocolaAlDia() {
+    const m = estado.musica || {};
+    if ((m.fallo || '') !== mzFallo) { mzFallo = m.fallo || ''; if (mzFallo) toast(mzFallo, 3500); }
+    if (tab !== 'musica') return;
+    if (estado.rocola != null && estado.rocola !== rocV) traerRocola();
+    if ($('modal').classList.contains('oculto')) pintar();
   }
   function vMusicaMas() {
     const m = estado && estado.musica; if (!m) return '';
@@ -1393,6 +1531,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
     const t = e.target.closest('[data-a]');
     if (t) pulsar(t); if (!t || t.tagName === 'SELECT' || t.tagName === 'INPUT') return;
     const d = t.dataset, a = d.a, aj = cfg.ajustes;
+    if (/^mz[A-Z]/.test(a)) { tocarRocola(a, d); return; }
     switch (a) {
       case 'vc': vistaConexion = d.v; encontradas = []; pintar(); break;
       case 'buscar': toast('Buscando…', 15000); N.buscarWifi(); break;
@@ -1828,6 +1967,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
         const fa = JSON.stringify([estado.actualizacion || {}, (estado.musica || {}).permiso, (estado.musica || {}).sinPantalla]);
         if (tab === 'mas' && fa !== firmaActu && $('modal').classList.contains('oculto') && !document.activeElement.matches('input,select')) { firmaActu = fa; pintar(); }
         if (tab === 'juego' && f !== firmaEstado && $('modal').classList.contains('oculto')) { firmaEstado = f; pintar(); }
+        rocolaAlDia();
         espera = estado._n == null ? 1000 : bt ? 600 : 30;
       } catch (e) { marcarConexion(true); espera = 1500; }
     }

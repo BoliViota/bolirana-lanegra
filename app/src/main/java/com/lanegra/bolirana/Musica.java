@@ -1,5 +1,6 @@
 package com.lanegra.bolirana;
 
+import android.app.SearchManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -12,9 +13,11 @@ import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
 
@@ -32,6 +35,7 @@ public class Musica {
 
     private final Context ctx;
     private final Oyente oyente;
+    private final Rocola rocola;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ComponentName servicio;
     private MediaSessionManager sesiones;
@@ -44,8 +48,10 @@ public class Musica {
     private long pedidoT = -100000, ordenT = -100000;
     private int paradas;
 
-    public Musica(Context c, Oyente o) {
+    public Musica(Context c, Rocola r, Oyente o) {
         ctx = c;
+        rocola = r;
+        r.ponerReproductor(x -> ui.post(() -> tocar(x)));
         oyente = o;
         servicio = new ComponentName(c, OyeMusica.class);
         OyeMusica.alConectar = () -> ui.post(this::revisar);
@@ -114,7 +120,7 @@ public class Musica {
     }
 
     private final MediaController.Callback oye = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata m) { avisar(); }
+        @Override public void onMetadataChanged(MediaMetadata m) { cambioCancion(); avisar(); }
         @Override public void onSessionDestroyed() { soltar(); buscarOtra(); }
 
         @Override
@@ -128,6 +134,7 @@ public class Musica {
                 ui.postDelayed(() -> { try { if (actual != null) actual.getTransportControls().play(); } catch (Exception ignored) { } }, 200);
             }
             if (!suena(actual)) buscarOtra();
+            vigilarFin();
             avisar();
         }
     };
@@ -157,11 +164,127 @@ public class Musica {
             switch (op) {
                 case "play": t.play(); break;
                 case "pausa": t.pause(); break;
-                case "siguiente": t.skipToNext(); break;
+                case "siguiente": if (!rocola.pendiente() || !rocola.siguiente()) t.skipToNext(); break;
                 case "anterior": t.skipToPrevious(); break;
             }
         } catch (Exception ignored) { }
     }
+
+    // ------------------------------------------------------------------ rocola: poner una canción y seguir la cola
+
+    private static final String SPOTIFY = "com.spotify.music";
+    private JSONObject pedida;         // la última canción que se mandó a poner
+    private long pedidaT;
+    private String antesDe = "", conTitulo = "";   // título que sonaba al pedirla, y el que quedó sonando por ella
+    private boolean intentoApp;
+    private volatile String fallo = "";
+
+    public boolean sonando() { return suenaAhora; }
+    private volatile boolean suenaAhora;
+
+    private String tituloActual() { MediaMetadata m = actual == null ? null : actual.getMetadata(); return m == null ? "" : texto(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE); }
+
+    private MediaController deSpotify() {
+        if (escuchando) try { for (MediaController m : sesiones.getActiveSessions(servicio)) if (SPOTIFY.equals(m.getPackageName())) return m; } catch (Exception ignored) { }
+        return null;
+    }
+
+    private static Bundle datosDe(JSONObject c) {
+        Bundle b = new Bundle();
+        b.putString(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio");
+        b.putString(MediaStore.EXTRA_MEDIA_TITLE, c.optString("t"));
+        if (c.optString("a").length() > 0) b.putString(MediaStore.EXTRA_MEDIA_ARTIST, c.optString("a"));
+        if (c.optString("al").length() > 0) b.putString(MediaStore.EXTRA_MEDIA_ALBUM, c.optString("al"));
+        return b;
+    }
+
+    /** Le pide a Spotify esa canción, igual que cuando se le dice por voz al teléfono */
+    private void tocar(JSONObject c) {
+        pedida = c;
+        pedidaT = ordenT = SystemClock.elapsedRealtime();
+        antesDe = tituloActual();
+        conTitulo = "";
+        intentoApp = false;
+        fallo = "";
+        MediaController m = deSpotify();
+        if (m == null) { porLaApp(c); return; }
+        if (actual == null || !m.getSessionToken().equals(actual.getSessionToken())) { soltar(); actual = m; actual.registerCallback(oye, ui); }
+        try { m.getTransportControls().playFromSearch((c.optString("t") + " " + c.optString("a")).trim(), datosDe(c)); } catch (Exception e) { porLaApp(c); return; }
+        ui.removeCallbacks(comprueba);
+        ui.postDelayed(comprueba, 6000);
+    }
+
+    /** Spotify estaba cerrado o no atendió: se le abre con la canción y enseguida se vuelve al juego */
+    private void porLaApp(JSONObject c) {
+        intentoApp = true;
+        Intent i = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(SPOTIFY).putExtras(datosDe(c)).putExtra(SearchManager.QUERY, (c.optString("t") + " " + c.optString("a")).trim()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { ctx.startActivity(i); } catch (Exception e) { fallo = "Spotify no está instalado en la máquina"; avisar(); return; }
+        ui.postDelayed(this::volverAlJuego, 3500);
+        ui.removeCallbacks(comprueba);
+        ui.postDelayed(comprueba, 9000);
+    }
+
+    private void volverAlJuego() {
+        try { ctx.startActivity(new Intent(ctx, MaquinaActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+    }
+
+    private final Runnable comprueba = this::comprobar;
+
+    private void comprobar() {
+        if (pedida == null || conTitulo.length() > 0) return;
+        String t = tituloActual();
+        if (suena(actual) && (Rocola.mismoTitulo(t, pedida.optString("t")) || (t.length() > 0 && !t.equals(antesDe)))) { conTitulo = t; vigilarFin(); return; }
+        if (!intentoApp) { porLaApp(pedida); return; }
+        fallo = "Spotify no puso \"" + pedida.optString("t") + "\"";
+        avisar();
+    }
+
+    /** Cambió la canción. Si terminó (o la saltaron en Spotify) la que estaba y hay cola, sigue la cola */
+    private void cambioCancion() {
+        String t = tituloActual();
+        if (t.isEmpty()) return;
+        long desde = SystemClock.elapsedRealtime() - pedidaT;
+        if (pedida != null && conTitulo.isEmpty()) {
+            if (!t.equals(antesDe) || Rocola.mismoTitulo(t, pedida.optString("t"))) { conTitulo = t; fallo = ""; }
+            vigilarFin();
+            return;
+        }
+        if (!t.equals(conTitulo)) {
+            // Al ponerla, Spotify a veces manda primero otro dato y enseguida el bueno: esos primeros segundos no cuentan como cambio
+            if (conTitulo.isEmpty() || desde < 4000 || !rocola.pendiente()) conTitulo = t; else { rocola.siguiente(); return; }
+        }
+        vigilarFin();
+    }
+
+    private final Runnable fin = this::llegoAlFin;
+
+    /** Un instante antes de que se acabe la canción se pide la que sigue, para que no alcance a empezar otra */
+    private void vigilarFin() {
+        ui.removeCallbacks(fin);
+        if (!rocola.pendiente() || !suena(actual)) return;
+        long falta = faltaMs();
+        if (falta > 0) ui.postDelayed(fin, Math.max(200, Math.min(falta - 900, 20000)));
+    }
+
+    private long faltaMs() {
+        MediaMetadata m = actual == null ? null : actual.getMetadata();
+        PlaybackState s = actual == null ? null : actual.getPlaybackState();
+        long dur = m == null ? 0 : m.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        if (dur <= 0 || s == null || s.getPosition() < 0) return -1;
+        long pos = s.getPosition();
+        if (s.getState() == PlaybackState.STATE_PLAYING && s.getLastPositionUpdateTime() > 0) pos += (long) ((SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime()) * (s.getPlaybackSpeed() > 0 ? s.getPlaybackSpeed() : 1f));
+        return Math.max(1, dur - pos);
+    }
+
+    private void llegoAlFin() {
+        if (!rocola.pendiente() || !suena(actual)) return;
+        long falta = faltaMs();
+        if (falta > 0 && falta <= 1300 && SystemClock.elapsedRealtime() - pedidaT > 8000) { rocola.siguiente(); return; }
+        vigilarFin();
+    }
+
+    /** La cola cambió desde el celular */
+    public void colaCambio() { ui.post(() -> { if (conTitulo.isEmpty() && (pedida == null)) conTitulo = tituloActual(); vigilarFin(); }); }
 
     private void abrirPermiso() {
         if (permiso()) { revisar(); return; }
@@ -219,6 +342,8 @@ public class Musica {
             JSONObject o = new JSONObject();
             o.put("permiso", escuchando);
             if (sinPantalla) o.put("sinPantalla", true);
+            if (fallo.length() > 0) o.put("fallo", fallo);
+            suenaAhora = suena(actual);
             MediaMetadata m = actual == null ? null : actual.getMetadata();
             String t = m == null ? "" : texto(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
             if (t.length() > 0) {
@@ -258,5 +383,5 @@ public class Musica {
         return cara;
     }
 
-    public void cerrar() { OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(esperaPermiso); dejar(); }
+    public void cerrar() { OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); dejar(); }
 }

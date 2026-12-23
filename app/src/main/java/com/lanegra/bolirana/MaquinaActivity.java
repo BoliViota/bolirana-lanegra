@@ -74,7 +74,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         servidor = new Servidor(this, this);
         servidor.iniciar();
         servidorBT = new ServidorBT(servidor);
-        musica = new Musica(this, j -> { servidor.avisarCambio(); js("window.BL&&BL.musica&&BL.musica(" + j + ")"); });
+        musica = new Musica(this, servidor.rocola, j -> { servidor.avisarCambio(); js("window.BL&&BL.musica&&BL.musica(" + j + ")"); });
         // El control por Bluetooth se levanta solo cuando se prende el Bluetooth (aunque se prenda después)
         receptorBt = new android.content.BroadcastReceiver() {
             @Override
@@ -243,6 +243,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
                 case "actualizar": actualizador.instalar(); break;
                 case "buscarActualizacion": actualizador.buscar(); break;
                 case "bluetoothVisible": bluetoothVisible(); break;
+                case "musicaCola": if (musica != null) musica.colaCambio(); break;
                 case "musica": if (musica != null) musica.orden(datos.optString("op")); break;
             }
         });
@@ -385,6 +386,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
     // ------------------------------------------------------------------ música de otra app detrás (Spotify)
     private Musica musica;
     @Override public String musica() { return musica == null ? null : musica.estado(); }
+    @Override public boolean musicaSuena() { return musica != null && musica.sonando(); }
 
     @Override
     protected void onResume() { super.onResume(); if (musica != null) musica.revisar(); }
