@@ -164,8 +164,32 @@ public class Musica {
     }
 
     private void abrirPermiso() {
-        try { ctx.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-        catch (Exception e) { sinPantalla = true; avisar(); }
+        if (permiso()) { revisar(); return; }
+        boolean abrio = false;
+        // Android 11 en adelante: directo al interruptor de esta app. Antes: la lista de apps
+        if (android.os.Build.VERSION.SDK_INT >= 30) abrio = abrir(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, servicio.flattenToString()));
+        if (!abrio) abrio = abrir(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        if (!abrio) { sinPantalla = true; avisar(); return; }
+        // Apenas lo activen se vuelve solo al juego; si nadie lo activa, también, para que la máquina no se quede en Ajustes
+        volverT = SystemClock.elapsedRealtime() + 90000;
+        ui.removeCallbacks(esperaPermiso);
+        ui.postDelayed(esperaPermiso, 1000);
+    }
+
+    private long volverT;
+    private final Runnable esperaPermiso = this::mirarPermiso;
+
+    private void mirarPermiso() {
+        boolean p = permiso();
+        if (!p && SystemClock.elapsedRealtime() < volverT) { ui.postDelayed(esperaPermiso, 700); return; }
+        revisar();
+        try { ctx.startActivity(new Intent(ctx, MaquinaActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | (ctx instanceof android.app.Activity ? 0 : Intent.FLAG_ACTIVITY_NEW_TASK))); } catch (Exception ignored) { }
+    }
+
+    private boolean abrir(Intent i) {
+        try { if (!(ctx instanceof android.app.Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i); return true; }
+        catch (Exception e) { return false; }
     }
 
     // ------------------------------------------------------------------ aviso a la pantalla y a los celulares
@@ -234,5 +258,5 @@ public class Musica {
         return cara;
     }
 
-    public void cerrar() { OyeMusica.alConectar = null; ui.removeCallbacks(avisa); dejar(); }
+    public void cerrar() { OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(esperaPermiso); dejar(); }
 }

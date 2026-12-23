@@ -471,3 +471,4 @@ select { -webkit-appearance: none; appearance: none; padding-right: 30px; backgr
 .musica .ic.on { background: var(--ac); color: #1d0e04; }
 /* Con la barra de "Partida en juego" abajo, el aviso sale encima de ella */
 body.con-barra .toast { bottom: calc(142px + env(safe-area-inset-bottom)); }
+.musica .vt-usar { flex: none; }

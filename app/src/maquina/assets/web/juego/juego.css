@@ -853,3 +853,50 @@ body.voz-suena #mus .mu-b i { animation: none; transform: scaleY(.18); }
 /* Los avisos cortos salen en el mismo sitio: mientras hay uno, la canción se esconde */
 body.con-aviso #mus { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { #mus .mu-b i { animation: none; } }
+/* ---- Partido del torneo: los dos frente a frente (foto vertical a toda la tarjeta) y las llaves en el centro */
+.duo.tor { grid-template-columns: 556px 1fr 556px; grid-gap: 20px; top: 138px; bottom: 128px; }
+.duo.tor > .tj:first-child { grid-column: 1; grid-row: 1; }
+.duo.tor > .tj:nth-child(2) { grid-column: 3; grid-row: 1; }
+.duo.tor > .tm { grid-column: 2; grid-row: 1; }
+.duo.tor .tj { background: #0d0704; }
+.duo.tor .tj.inactivo { opacity: .78; }
+.duo.tor .tj .foto, .duo.tor .tj .foto.llena { position: absolute; left: 0; top: 0; right: 0; height: 100%; overflow: hidden; border-radius: inherit; }
+.duo.tor .tj .foto img.fondo, .duo.tor .tj .foto.llena::after { display: none; }
+.duo.tor .tj .foto img.fig, .duo.tor .tj .foto.llena img.fig { position: absolute; left: 0; top: 0; width: 100%; height: 82%; object-fit: cover; object-position: 50% 20%; -webkit-mask-image: none; mask-image: none; }
+.duo.tor .tj .cu { position: absolute; left: 0; right: 0; bottom: 0; height: 464px; flex: none; padding: 92px 28px 26px; background: linear-gradient(180deg, transparent, rgba(13,7,4,.86) 24%, #0d0704 46%); }
+.duo.tor .tj .nom { font-size: 58px; line-height: 66px; height: 66px; min-width: 0; }
+.duo.tor .tj .bar { margin: 8px 0 0; }
+.duo.tor .tj .faltan { position: absolute; left: 28px; bottom: 134px; line-height: 28px; }
+.duo.tor .tj .miembro { display: none; }
+.duo.tor .tj .pts { font-size: 138px; line-height: 124px; }
+.duo.tor .tj .pie2 { min-height: 92px; }
+.duo.tor .tj .pie2 .blq { top: auto; right: 28px; bottom: 134px; height: 28px; }
+.duo.tor .tj .lanza-caja { padding: 6px 8px 6px 18px; }
+.duo.tor .tj .lanza-caja .esf i { width: 28px; height: 28px; margin-right: 6px; }
+.duo.tor .tj .lanza-caja .tur { padding: 4px 20px 4px 16px; gap: 10px; }
+.duo.tor .tj .lanza-caja .tur .lb { display: none; }
+.duo.tor .tj .lanza-caja .esf i:first-child:nth-last-child(n+8), .duo.tor .tj .lanza-caja .esf i:first-child:nth-last-child(n+8) ~ i { width: 21px; height: 21px; margin-right: 5px; }
+.duo.tor .tj .lanza-caja .tur .num { font-size: 56px; }
+.duo.tor .tj.inactivo .pie2::after { content: 'Espera su turno'; flex: 1; text-align: center; font-size: 24px; color: var(--mu); padding: 22px 0; border-radius: 999px; border: 2px solid var(--ln); }
+.duo.tor .an-c { bottom: auto; height: 440px; padding-bottom: 60px; background: linear-gradient(180deg, rgba(38,20,8,.96) 72%, transparent); }
+.tm { display: flex; flex-direction: column; align-items: stretch; padding: 26px 0 24px; min-width: 0; overflow: hidden; }
+.tm-cab { display: flex; flex-direction: column; align-items: center; }
+.tm-cab .disp { font-size: 52px; line-height: 1.05; white-space: nowrap; color: var(--nu); }
+.tm-cab .lb { font-size: 22px; margin-top: 8px; color: var(--mu); }
+.tm-va { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px; }
+.tm-va .lb { font-size: 25px; } .tm-va .num { font-size: 118px; line-height: 1; margin-top: 6px; } .tm-va .disp { font-size: 58px; line-height: 1.05; margin-top: 8px; } .tm-va .vs { font-size: 130px; margin: 0; color: var(--ac); }
+.tm-cuadro { flex: none; position: relative; width: 100%; height: 262px; overflow: hidden; border-top: 2px solid var(--ln); border-bottom: 2px solid var(--ln); background: rgba(8,4,2,.45); }
+.tv.chica { left: 50%; top: 50%; margin: -367px 0 0 -896px; transform: scale(.335); }
+.tv.chica .tv-t, .tv.chica .tv-vs { display: none; }
+.tv.chica .tv-l path { stroke-width: 8; } .tv.chica .tv-l path.ya { stroke-width: 10; }
+.tv.chica .tv-m { box-shadow: 0 0 0 4px rgba(255,214,140,.35); } .tv.chica .tv-m.sig { box-shadow: 0 0 0 14px var(--nu); }
+.tv.chica .tv-m.fin { font-size: 1em; }
+.tv.chica.caras .tv-n { display: none; }
+.tv.chica .tv-p.gana::after { border-width: 10px; }
+.tm-pre { flex: none; display: flex; align-items: center; justify-content: center; height: 134px; margin-top: 22px; padding: 0 24px; }
+.tm-pre .tv-mini { width: 84px; height: 116px; margin-right: 10px; } .tm-pre .acc svg { width: 90px; height: 90px; display: block; }
+.tm-pt { min-width: 0; margin-left: 14px; } .tm-pt .lb { display: block; font-size: 21px; } .tm-pt b { display: block; font-size: 34px; line-height: 1.15; margin-top: 6px; }
+body.construye .tm { animation: cBaja 0.55s calc(var(--D, 1.6s) * 0.180) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .tm-va { animation: cPop 0.45s calc(var(--D, 1.6s) * 0.460) cubic-bezier(.2,1.2,.4,1) both; }
+body.construye .tm-cuadro { animation: cAparece 0.45s calc(var(--D, 1.6s) * 0.600) ease-out both; }
+body.construye .tm-pre { animation: cSube 0.45s calc(var(--D, 1.6s) * 0.720) cubic-bezier(.2,1.2,.4,1) both; }

@@ -588,7 +588,7 @@ public class Servidor {
                     e = estado; n = estadoN;
                 }
                 int dn; synchronized (candado) { dn = datosN; }
-                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); String mu = oyente == null ? null : oyente.musica(); if (mu != null) o.put("musica", new JSONObject(mu)); return Respuesta.json(o.toString()); }
+                try { JSONObject o = new JSONObject(e); o.put("_n", n); o.put("_datos", dn); o.put("_v", version()); String mu = oyente == null ? null : oyente.musica(); if (mu != null) o.put("musica", new JSONObject(mu)); return Respuesta.json(o.toString()); }
                 catch (Exception ex) { return Respuesta.json("{\"_n\":" + n + ",\"_datos\":" + dn + "}"); }
             }
             case "tecla":
@@ -604,6 +604,12 @@ public class Servidor {
 
     /** Cambió la canción: los celulares que esperan novedades la reciben ya */
     public void avisarCambio() { synchronized (candado) { estadoN++; candado.notifyAll(); } }
+
+    private String version;
+    private String version() {
+        if (version == null) try { version = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception e) { version = ""; }
+        return version;
+    }
 
     private void encolar(String json) {
         synchronized (candado) {

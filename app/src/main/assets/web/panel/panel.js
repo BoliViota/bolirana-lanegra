@@ -71,6 +71,7 @@
     if (guardarT || document.activeElement.matches('input,select,textarea') || !$('modal').classList.contains('oculto')) { if ((intento || 0) < 10) setTimeout(() => recargarSeguro((intento || 0) + 1), 1500); return; }
     recargar();
   }
+  let vMaq = '';   // versión de la máquina con la que se abrió esta página
   async function recargar() { try { cfg = await api.config(); cargada = true; migrarClaveVoz(); aplicarTema(); pintar(); } catch (e) { } }
   function aplicarTema() { const t = ['tv', 'neon', 'taberna'].indexOf(cfg.ajustes.tema) >= 0 ? cfg.ajustes.tema : 'taberna'; try { localStorage.setItem('blTema', t); } catch (e) { } ['tv', 'neon', 'taberna'].forEach((x) => document.body.classList.toggle('tema-' + x, x === t)); const mc = document.querySelector('meta[name=theme-color]:last-of-type'); if (mc) mc.content = t === 'taberna' ? '#140A04' : '#07070D'; $('sala').textContent = cfg.nombreSala || 'LaNegra'; }
   function sw(on, a, extra) { return `<button class="sw${on ? ' on' : ''}" data-a="${a}" ${extra || ''} aria-pressed="${!!on}" aria-label="Activar"></button>`; }
@@ -442,9 +443,14 @@
   }
   // ------------------------------------------------------------ música que suena detrás en la máquina (Spotify u otra app)
   const SV = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+  const NOTA = SV('<circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 18V5l12-2v13"/>');
+  const musicaDespues = () => { try { return localStorage.getItem('blMusicaNo') === '1'; } catch (e) { return false; } };
   function vMusica() {
-    const m = conectado && estado && estado.musica; if (!m || !m.titulo) return '';
-    return `<div class="card musica"><span class="mu-c">${/^data:image\//.test(m.cara || '') ? `<img src="${esc(m.cara)}" alt="">` : SV('<circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 18V5l12-2v13"/>')}</span>
+    const m = conectado && estado && estado.musica; if (!m) return '';
+    // Android exige que el dueño lo permita una vez: hasta entonces el botón está a la vista
+    if (!m.permiso) return m.sinPantalla || musicaDespues() ? '' : `<div class="card musica"><span class="mu-c">${NOTA}</span><span class="mu-t"><b>Música de Spotify</b><small>Falta activarla</small></span><button class="vt-usar" data-a="musica" data-v="permiso">Activar</button><button class="ic" data-a="musicaDespues" aria-label="Ahora no">${SV('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>`;
+    if (!m.titulo) return '';
+    return `<div class="card musica"><span class="mu-c">${/^data:image\//.test(m.cara || '') ? `<img src="${esc(m.cara)}" alt="">` : NOTA}</span>
       <span class="mu-t"><b>${esc(m.titulo)}</b>${m.artista ? `<small>${esc(m.artista)}</small>` : ''}</span>
       <button class="ic" data-a="musica" data-v="anterior" aria-label="Canción anterior">${SV('<path d="M19 20 9 12l10-8zM5 19V5"/>')}</button>
       <button class="ic on" data-a="musica" data-v="${m.suena ? 'pausa' : 'play'}" aria-label="${m.suena ? 'Pausar' : 'Reproducir'}">${m.suena ? SV('<path d="M8 5v14M16 5v14"/>') : SV('<path d="M7 4l13 8-13 8z"/>')}</button>
@@ -1510,7 +1516,8 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
       case 'planoHueco': hojaPlano(d.s); break;
       case 'nuevoH': cfg.tablero.push({ id: 'h' + Date.now().toString(36), nombre: 'Hueco nuevo', valor: 10, tipo: 'hueco', tecla: '' }); guardar(); pintar(); break;
       case 'subirPub': elegirArchivo('image/*,video/*', async (f) => { toast('Subiendo…', 20000); try { await api.subir('publicidad', f, ext(f)); aj.publicidad = true; await guardar(true); toast('Publicidad guardada'); recargar(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
-      case 'musica': cmd('musica', { op: d.v }); if (d.v === 'permiso') toast('En la máquina, activa Bolirana LaNegra en la lista', 5000); break;
+      case 'musica': cmd('musica', { op: d.v }); if (d.v === 'permiso') toast('En la pantalla de la máquina, activa Bolirana LaNegra', 6000); break;
+      case 'musicaDespues': try { localStorage.setItem('blMusicaNo', '1'); } catch (e2) { } pintar(); toast('Queda en Más, Música de fondo', 2600); break;
       case 'kiosco': cmd('launcher', { activar: d.v === '1' }); toast(d.v === '1' ? 'En la máquina elige Bolirana LaNegra como inicio' : 'Listo', 3500); break;
       case 'red': cmd('redPropia', { activar: d.v === '1' }); toast(d.v === '1' ? 'La máquina mostrará el nombre y la clave de su red' : 'Red propia apagada', 3500); break;
       case 'actCelBuscar': N.actualizacionBuscar(); toast('Buscando…', 1500); break;
@@ -1812,6 +1819,8 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
           if (ultimosDatos != null && estado._datos !== ultimosDatos) { setTimeout(recargarSeguro, 700); if (tab === 'sonidos') cargarPaquetes(); }
           ultimosDatos = estado._datos;
         }
+        // La máquina se actualizó con esta página abierta: se vuelve a cargar sola, para no quedarse con las opciones de antes
+        if (!B.WEB && !N && estado._v) { if (vMaq && vMaq !== estado._v) { location.reload(); return; } vMaq = estado._v; }
         const fin = estado.fase === 'fin' || estado.capa === 'desafioFin' || estado.capa === 'torneoFin' ? [estado.capa, estado.fase, estado.tipo, (estado.comps || []).length].join() : '';
         if (fin && fin !== ultimoFin) { setTimeout(recargarSeguro, 1500); setTimeout(recargarSeguro, 6000); }
         ultimoFin = fin;

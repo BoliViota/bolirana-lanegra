@@ -822,11 +822,12 @@
     ch.push(['Pasador', aj.cambioAutomatico ? 'Auto' : 'Manual']);
     chips(ch); pie([['CAMBIAR', 'Menú'], ['ACEPTAR', 'Pasar turno']]);
     document.body.classList.toggle('con-barra', !!dos);
-    var f = (dos ? 'duo' : 'grupo:' + act.id + ':' + act.mi) + '|' + st.comps.map(function (c) { return c.id + ':' + c.mi; }).join(',') + '|' + JSON.stringify(cfg.media);
+    var enTor = st.tipo === 'torneo' && torneo && torneo.jugando;
+    var f = (dos ? (enTor ? 'tor:' + torneo.jugando.r + ':' + torneo.jugando.i + ':' : '') + 'duo' : 'grupo:' + act.id + ':' + act.mi) + '|' + st.comps.map(function (c) { return c.id + ':' + c.mi; }).join(',') + '|' + JSON.stringify(cfg.media);
     var cont = $('pant');
     if (f !== firma || !cont.querySelector('.duo,.grupo')) {
       firma = f;
-      if (dos) cont.innerHTML = '<div class="duo' + (n === 1 ? ' uno' : '') + '">' + st.comps.map(tarjeta).join('') + '</div>' +
+      if (dos) cont.innerHTML = '<div class="duo' + (n === 1 ? ' uno' : '') + (enTor ? ' tor' : '') + '">' + st.comps.map(tarjeta).join('') + (enTor ? centroTorneo() : '') + '</div>' +
         '<div class="barra-inf card"><span class="lb">' + esc(T.esferas) + '</span><span class="esf" id="esf"></span><span class="hl" style="width:1px;height:36px"></span>' +
         '<span class="mu" style="font-size:20px">' + esc(T.monona) + ': <b style="color:var(--tx)" id="cMon"></b></span><span class="mu" style="font-size:20px">' + esc(T.descuento) + ': <b style="color:var(--tx)" id="cDes"></b></span>' +
         '<span class="mu" style="font-size:20px;margin-left:auto" id="cExtra"></span></div>';
@@ -843,7 +844,7 @@
       var es = c === act && st.fase === 'jugando' && !st.esperaContinuar && c.puesto == null;
       el.className = 'tj card' + (es ? ' on' : '') + (dos && !es && c.puesto == null && st.fase === 'jugando' ? ' inactivo' : '') + (c.puesto != null ? ' gano' : '');
       el.querySelector('.badge').style.display = es ? '' : 'none';
-      el.querySelector('.nom').textContent = c.nombre;
+      el.querySelector('.nom').textContent = c.nombre; if (enTor) el.querySelector('.nom').style.fontSize = Math.min(58, Math.floor(620 / Math.max(1, c.nombre.length))) + 'px';
       el.querySelector('.miembro').textContent = c.miembros.length > 1 ? T.lanzando + ': ' + c.miembros[c.mi % c.miembros.length].nombre : (c.invitado ? T.invitado : '');
       var p = el.querySelector('.pts'); if (p.textContent !== fmt(c.puntos)) { p.textContent = fmt(c.puntos); p.classList.remove('salto'); void p.offsetWidth; p.classList.add('salto'); }
       el.querySelector('.bar i').style.width = Math.min(100, c.puntos / M * 100) + '%';
@@ -863,6 +864,7 @@
       var pz = el.querySelector('.puesto');
       if (c.puesto != null) { pz.style.display = ''; pz.className = 'tag puesto ' + clasePuesto(c, st); pz.textContent = nombrePuesto(c, st); } else pz.style.display = 'none';
     });
+    vaGanando();
     // La lista se ordena por posición (quien va ganando arriba) y las filas se deslizan a su nuevo lugar
     var filasFj = Array.prototype.slice.call(cont.querySelectorAll('.fj'));
     // Medir la pantalla cuesta: solo se hace si alguien cambió de puesto
@@ -1945,22 +1947,26 @@
     else if (a === 'ATRAS') { if (!torneo.campeon) { selT = 1; abandonar(); } }
     else if (!torneo.campeon) { selT = 1 - selT; salirTorneoT = 0; Sonido.efecto('menu'); rTorneo(); }
   }
-  function rTorneo() {
-    if (!torneo) { ir('inicio'); return; }
-    var total = torneo.rondas.length, sig = siguientePartido(), camp = torneo.campeon, hechos = 0, todos = 0;
-    torneo.rondas.forEach(function (r) { r.forEach(function (m) { if (m.bye) return; todos++; if (m.g) hechos++; }); });
-    chips([[T.modo, nombreTipo('torneo')], ['Jugadores', todos + 1], ['Partidos', hechos + ' de ' + todos]]);
-    var perfil = function (p) { return cfg.jugadores.filter(function (x) { return x.id === p.jid; })[0] || { id: p.jid, nombre: p.nombre, av: p.av }; };
+  function perfilTorneo(p) { return cfg.jugadores.filter(function (x) { return x.id === p.jid; })[0] || { id: p.jid, nombre: p.nombre, av: p.av }; }
+  /** Cuántos partidos tiene el torneo y cuántos van */
+  function cuentaTorneo() {
+    var h = 0, t = 0; torneo.rondas.forEach(function (r) { r.forEach(function (m) { if (m.bye) return; t++; if (m.g) h++; }); });
+    return { hechos: h, todos: t };
+  }
+  /** Dibuja las llaves. sig: el partido resaltado. puntos: {id: puntos} para verlo en vivo. mini: la versión pequeña de la partida */
+  function cuadroTorneo(sig, puntos, mini) {
+    var total = torneo.rondas.length, camp = torneo.campeon, todos = cuentaTorneo().todos;
+    var cara = function (j) { return mini ? '<img src="' + esc(B.fotoJugador(cfg, j, null, total > 2).url) + '" alt="" decoding="async">' : foto(j); };
     // Llave de dos lados: cada mitad avanza hacia la final, que está en el centro. Todo se ubica con medidas, así siempre cabe
     var W = 1792, H = 656, Y0 = 42, lados = total - 1, dosT = todos === 1;
     var cw = dosT ? 900 : total === 2 ? 560 : total === 3 ? 440 : 330, g = total === 2 ? 96 : total === 3 ? 60 : 34;
     var col = lados ? Math.min(430, Math.floor((W - cw - 2 * lados * g) / (2 * lados))) : 0;
     if (lados) g = Math.floor((W - cw - 2 * lados * col) / (2 * lados + (total === 2 ? 2 : 0)));
-    var borde = total === 2 ? g : 0, tit = '', tarj = '', lineas = '', letra = total >= 4 ? 17 : total === 3 ? 25 : 32;
+    var borde = total === 2 ? g : 0, tit = '', tarj = '', lineas = '', letra = total >= 4 ? 17 : total === 3 ? 25 : mini ? 54 : 32;
     var caraV = function (p, m, k, clase) {
       if (!p) return '<span class="tv-p vacio"><i class="disp">?</i></span>';
-      var gana = m.g && m.g.id === p.id, pierde = m.g && !gana, pt = m.marcador ? m.marcador[k] : null;
-      return '<span class="tv-p' + (gana ? ' gana' : '') + (pierde ? ' pierde' : '') + (clase || '') + '">' + foto(perfil(p)) + '<span class="tv-n"><b' + (total >= 4 && p.nombre.length > 9 ? ' style="font-size:' + Math.max(12, Math.round(17 * 9.6 / p.nombre.length)) + 'px"' : '') + '>' + esc(p.nombre) + '</b>' + (pt != null ? '<em>' + fmt(pt) + '</em>' : '') + '</span></span>';
+      var gana = m.g && m.g.id === p.id, pierde = m.g && !gana, pt = m.marcador ? m.marcador[k] : puntos && m === sig.m ? puntos[p.id] || 0 : null;
+      return '<span class="tv-p' + (gana ? ' gana' : '') + (pierde ? ' pierde' : '') + (clase || '') + '">' + cara(perfilTorneo(p)) + '<span class="tv-n"><b' + (total >= 4 && p.nombre.length > 9 ? ' style="font-size:' + Math.max(12, Math.round(17 * 9.6 / p.nombre.length)) + 'px"' : '') + '>' + esc(mini ? p.nombre.split(' ')[0] : p.nombre) + '</b>' + (pt != null ? '<em data-id="' + esc(p.id) + '">' + fmt(pt) + '</em>' : '') + '</span></span>';
     };
     var tarjeta1 = function (m, x, y, w, h, esSig, fin) {
       return '<div class="tv-m' + (esSig ? ' sig' : '') + (m.g ? ' hecho' : '') + (fin ? ' fin' : '') + '" style="left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px">' + caraV(m.a, m, 0) + caraV(m.b, m, 1) + (m.a || m.b ? '<i class="tv-vs disp">VS</i>' : '') + '</div>';
@@ -1987,12 +1993,40 @@
     pone(camp ? 'Campeón' : 'Final', cx, cw);
     if (camp) { var hc = 560, wc = Math.min(cw, 440); tarj += '<div class="tv-m campeon" style="left:' + (W - wc) / 2 + 'px;top:' + (Y0 + (H - hc) / 2) + 'px;width:' + wc + 'px;height:' + hc + 'px">' + caraV(camp, {}, 0) + '<span class="tv-copa">' + ICO.trofeo + '</span></div>'; }
     else tarj += (dosT ? '' : '<span class="tv-copa sola" style="left:' + cx + 'px;width:' + cw + 'px;top:' + (yf - 112) + 'px">' + ICO.trofeo + '</span>') + tarjeta1(F, cx, yf, cw, hf, sig && sig.r === total - 1, true);
+    return '<div class="tv' + (mini ? ' chica' + (total > 2 ? ' caras' : '') : '') + '" style="font-size:' + letra + 'px"><svg class="tv-l" width="' + W + '" height="' + (H + Y0) + '" viewBox="0 0 ' + W + ' ' + (H + Y0) + '" aria-hidden="true">' + lineas + '</svg>' + tit + tarj + '</div>';
+  }
+  /** El centro de la pantalla mientras se juega un partido: en qué va el torneo, quién gana y qué se juegan */
+  function centroTorneo() {
+    var J = torneo.jugando, m = torneo.rondas[J.r][J.i], total = torneo.rondas.length, n = cuentaTorneo(), sg = torneo.rondas[J.r + 1] && torneo.rondas[J.r + 1][Math.floor(J.i / 2)];
+    var riv = sg && (J.i % 2 === 0 ? sg.b : sg.a), previo = sg && torneo.rondas[J.r][J.i % 2 === 0 ? J.i + 1 : J.i - 1], nr = sg ? nombreRondaTorneo(J.r + 1, total) : '';
+    var pts = {}; motor.st.comps.forEach(function (c) { pts[c.id] = c.puntos; });
+    var premio = !sg ? '<span class="acc">' + ICO.trofeo + '</span><span class="tm-pt"><span class="lb">Quien gane</span><b>Es el campeón</b></span>' :
+      (riv ? '<span class="tv-mini">' + foto(perfilTorneo(riv)) + '</span>' : previo && previo.a && previo.b ? '<span class="tv-mini">' + foto(perfilTorneo(previo.a)) + '</span><span class="tv-mini">' + foto(perfilTorneo(previo.b)) + '</span>' : '<span class="acc">' + ICO.trofeo + '</span>') +
+      '<span class="tm-pt"><span class="lb">Quien gane va a ' + esc({ Final: 'la final', Semifinal: 'semifinal', 'Cuartos de final': 'cuartos de final' }[nr] || nr) + '</span><b>' + (riv ? 'Contra ' + esc(riv.nombre) : previo && previo.a && previo.b ? esc(previo.a.nombre) + ' o ' + esc(previo.b.nombre) : 'Rival por definir') + '</b></span>';
+    return '<div class="tm card"><div class="tm-cab"><span class="disp">' + esc(nombreRondaTorneo(J.r, total)) + '</span><span class="lb">Partido ' + (n.hechos + 1) + ' de ' + n.todos + '</span></div>' +
+      '<div class="tm-va" id="tmVa"></div><div class="tm-cuadro">' + cuadroTorneo({ r: J.r, i: J.i, m: m }, pts, true) + '</div><div class="tm-pre">' + premio + '</div></div>';
+  }
+  function vaGanando() {
+    var el = $('tmVa'), st = motor && motor.st; if (!el || !st || st.comps.length < 2) return;
+    var a = st.comps[0], b = st.comps[1], d = Math.abs(a.puntos - b.puntos), g = a.puntos >= b.puntos ? a : b;
+    var h = st.desempate ? '<span class="lb">Desempate</span><b class="disp">' + (d ? esc(g.nombre) + ' +' + fmt(d) : 'Siguen iguales') + '</b>' :
+      !a.puntos && !b.puntos ? '<b class="disp vs">VS</b>' : !d ? '<span class="lb">Van</span><b class="disp">Iguales</b>' :
+      '<span class="lb">Va ganando ' + esc(g.nombre) + '</span><b class="num">+' + fmt(d) + '</b>';
+    if (el._h !== h) { el._h = h; el.innerHTML = h; }
+    Array.prototype.forEach.call(document.querySelectorAll('.tm-cuadro .sig em'), function (e) { var c = st.comps.filter(function (x) { return x.id === e.getAttribute('data-id'); })[0]; if (c) e.textContent = fmt(c.puntos); });
+  }
+  function rTorneo() {
+    if (!torneo) { ir('inicio'); return; }
+    var total = torneo.rondas.length, sig = siguientePartido(), camp = torneo.campeon, hechos = 0, todos = 0;
+    torneo.rondas.forEach(function (r) { r.forEach(function (m) { if (m.bye) return; todos++; if (m.g) hechos++; }); });
+    chips([[T.modo, nombreTipo('torneo')], ['Jugadores', todos + 1], ['Partidos', hechos + ' de ' + todos]]);
+    var perfil = perfilTorneo;
     var mini = function (p) { return '<span class="tv-mini">' + foto(perfil(p)) + '</span>'; };
     var conf = Date.now() - salirTorneoT < 4000;
     var abajo = camp ? '<span class="tl-quien"><span class="lb">Torneo terminado</span><span class="disp corta" style="font-size:46px">¡' + esc(camp.nombre) + ' gana el torneo!</span></span><span class="btn tl-bt">Terminar</span>' :
       sig ? mini(sig.m.a) + mini(sig.m.b) + '<span class="tl-quien"><span class="lb">' + esc(nombreRondaTorneo(sig.r, total)) + ' · Partido ' + (hechos + 1) + ' de ' + todos + '</span><span class="tl-vs"><b class="disp corta">' + esc(sig.m.a.nombre) + '</b><i class="disp acc">vs</i><b class="disp corta">' + esc(sig.m.b.nombre) + '</b></span></span>' +
         '<span class="tl-bts"><span class="' + (selT === 0 ? 'btn' : 'btn2') + ' tl-bt">Jugar partido</span><span class="' + (selT === 1 ? 'btn' : 'btn2') + ' tl-bt chico">' + (conf ? 'Otra vez para abandonar' : 'Abandonar') + '</span></span>' : '';
-    $('pant').innerHTML = '<div class="tl"><div class="tv" style="font-size:' + letra + 'px"><svg class="tv-l" width="' + W + '" height="' + (H + Y0) + '" viewBox="0 0 ' + W + ' ' + (H + Y0) + '" aria-hidden="true">' + lineas + '</svg>' + tit + tarj + '</div><div class="tl-pie card">' + abajo + '</div></div>';
+    $('pant').innerHTML = '<div class="tl">' + cuadroTorneo(sig) + '<div class="tl-pie card">' + abajo + '</div></div>';
     pie(camp ? [['ACEPTAR', 'Terminar']] : [['CAMBIAR', T.moverse], ['ACEPTAR', T.elegir]]);
   }
   function resumenTorneo() {
