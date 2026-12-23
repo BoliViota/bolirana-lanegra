@@ -40,7 +40,7 @@
   }
   function cargarFx() {
     var c = fxAudio(); if (!c) return;
-    ['cambiar', 'aceptar', 'entrada', 'bolas'].forEach(function (n) {
+    ['cambiar', 'aceptar', 'entrada', 'destello', 'bolas'].forEach(function (n) {
       fetch(n === 'bolas' ? '../video/inicio-partida.m4a' : 'fx/' + n + '.wav').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); })
         .then(function (b) { c.decodeAudioData(b, function (a) { fx[n] = a; }, function () { }); }).catch(function () { });
     });
@@ -593,6 +593,7 @@
     },
     /** Las bolas y chispas de la transición. false si no se pudo (se usa el archivo directo) */
     bolas: function () { return !(volMus() > 0) || !!(fxCtx && fxCtx.state === 'running' && tocarFx('bolas', Math.min(1, volMus()))); },
+    destello: function () { tocarFx('destello', 0.85 * volMus()); },
     cortarEntrada: function () {
       var e = entradaSuena; entradaSuena = null; if (!e) return;
       try { e.g.gain.setTargetAtTime(0, fxCtx.currentTime, 0.05); e.s.stop(fxCtx.currentTime + 0.3); } catch (x) { }

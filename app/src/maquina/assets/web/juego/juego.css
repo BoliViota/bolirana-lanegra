@@ -546,7 +546,14 @@ body.en-partida #pie { white-space: nowrap; } body.en-partida #pie .cel { displa
 /* El video trae 60 px de más arriba y abajo para las pantallas más altas que 16:9 */
 .vid { position: absolute; left: -400px; right: -400px; top: -400px; bottom: -400px; z-index: 200; background: #0c0502; opacity: 1; transition: opacity .25s; }
 .vid.sale { opacity: 0; transition: opacity .3s; }
-.vid.sale.funde { transition: opacity .9s cubic-bezier(.45,0,.55,1); }
+.vid.sale.ya { transition: none; }
+/* Destello del cambio: sube en 0,13 s, tapa todo y se apaga dejando ver la portada */
+#destello { position: absolute; left: -400px; right: -400px; top: -400px; bottom: -400px; z-index: 210; opacity: 0; pointer-events: none; background: radial-gradient(1500px 1100px at 50% 52%, #fffdf2 0, #fff0bd 45%, #ffd77a 100%); }
+#destello i { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px 0 0 -450px; border-radius: 50%; border: 26px solid #fff6d6; opacity: 0; }
+#destello.on { animation: deLuz .95s linear both; }
+#destello.on i { animation: deAro .7s .1s ease-out both; }
+@keyframes deLuz { 0% { opacity: 0; animation-timing-function: ease-in; } 13.7% { opacity: 1; } 18% { opacity: 1; animation-timing-function: cubic-bezier(.2,.6,.4,1); } 100% { opacity: 0; } }
+@keyframes deAro { 0% { opacity: .9; transform: scale(.2); } 100% { opacity: 0; transform: scale(2.6); } }
 .vid.sale .vid-saltar { display: none; }
 .vid video { position: absolute; left: 400px; top: 340px; width: 1920px; height: 1200px; object-fit: fill; display: block; background: transparent; }
 .vid-saltar { position: absolute; right: 440px; bottom: 434px; padding: 10px 20px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff4e0; font-size: 20px; font-weight: 700; opacity: .75; }

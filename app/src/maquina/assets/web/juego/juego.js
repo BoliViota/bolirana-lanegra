@@ -446,7 +446,7 @@
     var dir = VID.datos && VID.datos.archivo === archivo ? VID.datos.url : '../video/' + archivo;
     if (VID.abierto !== dir || v.error) v.src = dir;   // si ya se dejó abierto, no se vuelve a cargar
     VID.abierto = null;
-    mostrarConImagen(cont, v); cont.classList.remove('oculto', 'sale', 'funde');
+    mostrarConImagen(cont, v); cont.classList.remove('oculto', 'sale', 'ya');
     arrancar1();
     // Vigila que avance (no un reloj fijo: si el aparato va lento, el video termina igual completo)
     clearInterval(VID.t); VID.t = setInterval(function () {
@@ -456,31 +456,41 @@
       if (quieto > 7000) { diag('intro quieto en ' + v.currentTime.toFixed(1)); terminarVideo(); }
       else if (quieto > 1500 && v.paused) arrancar1();
     }, 500);
-    // El último tramo del video se funde con la portada mientras sigue andando: no hay corte entre los dos
+    // Un instante antes del final sale el destello; en su punto más fuerte se cambia el video por la portada
     (function mirar() {
       if (!VID.activo || v.ended) return;
-      if (v.duration && v.currentTime >= v.duration - FUNDE_S) { terminarVideo(false, true); return; }
+      if (v.duration && v.currentTime >= v.duration - FUNDE_S) { terminarVideo(); return; }
       requestAnimationFrame(mirar);
     })();
   }
-  var FUNDE_S = 0.9;
-  function terminarVideo(sinSeguir, fundir) {
+  var FUNDE_S = 0.22, PICO_MS = 130;
+  /** Destello dorado con su golpe: tapa el cambio de una imagen a otra. enPico se llama cuando está más fuerte */
+  function destello(enPico) {
+    var d = $('destello');
+    if (!d) { d = document.createElement('div'); d.id = 'destello'; d.innerHTML = '<i></i>'; $('escenario').appendChild(d); }
+    d.className = ''; void d.offsetWidth; d.className = 'on';
+    Sonido.destello(); setTimeout(enPico, PICO_MS + 20); setTimeout(function () { d.className = ''; }, 1100);
+  }
+  function terminarVideo(sinSeguir) {
     if (!VID.activo) return false;
-    VID.activo = false; clearInterval(VID.t); quitarCarga();
+    VID.activo = false; clearInterval(VID.t);
     var cont = $('vidCapa'), fin = VID.fin; VID.fin = null;
-    if (cont) {
-      var v = cont.querySelector('video'), n = VID.n = (VID.n || 0) + 1;
-      cont.classList.toggle('funde', !!fundir); cont.classList.add('sale');
-      if (!fundir) { try { v.pause(); } catch (e) { } }
-      else {
-        var v0 = v.volume, t0 = Date.now(), baja = setInterval(function () { var k = 1 - (Date.now() - t0) / (FUNDE_S * 1000); if (k <= 0 || VID.n !== n || VID.activo) { clearInterval(baja); return; } try { v.volume = v0 * k; } catch (e) { } }, 60);
-      }
-      setTimeout(function () { if (!VID.activo && VID.n === n) { try { v.pause(); } catch (e) { } cont.classList.add('oculto'); v.removeAttribute('src'); try { v.load(); } catch (e) { } } }, 2400);
+    var seVeia = !!cont && cont.classList.contains('listo'), conFin = !!fin && !sinSeguir, n = VID.n = (VID.n || 0) + 1;
+    var quitar = function (deUna) {
+      quitarCarga(); if (!cont || VID.n !== n) return;
+      var v = cont.querySelector('video'); try { v.pause(); } catch (e) { }
+      cont.classList.toggle('ya', !!deUna); cont.classList.add('sale');
+      setTimeout(function () { if (!VID.activo && VID.n === n) { cont.classList.add('oculto'); v.removeAttribute('src'); try { v.load(); } catch (e) { } } }, 2400);
+    };
+    if (seVeia && conFin) {
+      arrancando = true;
+      destello(function () { quitar(true); });
+      // Las piezas entran mientras el destello se apaga
+      setTimeout(function () { arrancando = false; fin(); }, PICO_MS + 330);
+      return true;
     }
-    if (fin && !sinSeguir) {
-      // Las piezas entran cuando la portada ya se ve, sobre el final del fundido
-      arrancando = true; setTimeout(function () { arrancando = false; fin(); }, fundir ? FUNDE_S * 1000 - 200 : 200);
-    }
+    quitar(false);
+    if (conFin) { arrancando = true; setTimeout(function () { arrancando = false; fin(); }, 200); }
     return true;
   }
   /** Pantalla de carga: se quita (fundida) cuando el video ya se está viendo o cuando no hay video */
