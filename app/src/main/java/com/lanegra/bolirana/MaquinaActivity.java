@@ -150,14 +150,16 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
 
             @Override
             public void onPermissionRequest(PermissionRequest req) {
-                // Solo la página propia (servidor local) puede usar la cámara
+                // Solo la página propia (servidor local) puede usar la cámara y el micrófono (grabar voces)
                 String origen = req.getOrigin() != null ? req.getOrigin().getHost() : "";
                 if (!"127.0.0.1".equals(origen)) { req.deny(); return; }
-                if (tienePermiso(Manifest.permission.CAMERA)) {
+                String falta = permisoDe(req);
+                if (falta == null) {
                     req.grant(req.getResources());
                 } else {
+                    if (permisoCamaraPendiente != null) try { permisoCamaraPendiente.deny(); } catch (Exception ignored) { }
                     permisoCamaraPendiente = req;
-                    if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERMISOS);
+                    if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{falta}, REQ_PERMISOS);
                 }
             }
         });
@@ -183,6 +185,15 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         else { encenderBluetooth(); servidorBT.iniciar(); }
     }
 
+    /** El permiso de Android que le falta a lo que pide la pantalla (cámara o micrófono), o null si ya está */
+    private String permisoDe(PermissionRequest req) {
+        for (String r : req.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && !tienePermiso(Manifest.permission.CAMERA)) return Manifest.permission.CAMERA;
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && !tienePermiso(Manifest.permission.RECORD_AUDIO)) return Manifest.permission.RECORD_AUDIO;
+        }
+        return null;
+    }
+
     @Override
     public void onRequestPermissionsResult(int req, String[] permisos, int[] resultados) {
         super.onRequestPermissionsResult(req, permisos, resultados);
@@ -190,7 +201,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
             encenderBluetooth();
             servidorBT.iniciar();
             if (permisoCamaraPendiente != null) {
-                if (tienePermiso(Manifest.permission.CAMERA)) permisoCamaraPendiente.grant(permisoCamaraPendiente.getResources());
+                if (permisoDe(permisoCamaraPendiente) == null) permisoCamaraPendiente.grant(permisoCamaraPendiente.getResources());
                 else permisoCamaraPendiente.deny();
                 permisoCamaraPendiente = null;
             }
@@ -510,6 +521,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         if (servidorBT != null) servidorBT.detener();
         if (servidor != null) servidor.detener();
         if (tts != null) tts.shutdown();
+        ui.removeCallbacksAndMessages(null);
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
     }

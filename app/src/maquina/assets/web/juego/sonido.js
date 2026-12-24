@@ -583,6 +583,7 @@
     return esperar(1150);
   }
 
+  var ruidoP = null, truenoT = 0;
   var Sonido = {
     configurar: function (c) { cfg = c; precargar(); },
     precargar: precargar,
@@ -741,6 +742,20 @@
       callarTts(); if (soltarTarea) soltarTarea();
     },
 
+    /** Pólvora: el trueno de un volador al reventar, con su chisporroteo. Hecho al instante, sin archivos */
+    polvora: function (fuerza) {
+      var c = audioCtx(); if (!c || Date.now() - truenoT < 170) return;
+      truenoT = Date.now();
+      if (!ruidoP) { ruidoP = c.createBuffer(1, Math.floor(c.sampleRate * 1.4), c.sampleRate); var dt = ruidoP.getChannelData(0); for (var i = 0; i < dt.length; i++) dt[i] = Math.random() * 2 - 1; }
+      var t = c.currentTime + .01, vol = Math.max(.05, volMus()) * (fuerza || 1), pan = c.createStereoPanner ? c.createStereoPanner() : null, sal = c.createGain();
+      sal.gain.value = vol; if (pan) { pan.pan.value = Math.random() * 1.4 - .7; sal.connect(pan); pan.connect(c.destination); } else sal.connect(c.destination);
+      var n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); n.buffer = ruidoP; f.type = 'lowpass';
+      f.frequency.setValueAtTime(1500 + Math.random() * 900, t); f.frequency.exponentialRampToValueAtTime(110, t + .8);
+      g.gain.setValueAtTime(.95, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.05); n.connect(f); f.connect(g); g.connect(sal); n.start(t); n.stop(t + 1.1);
+      var o = c.createOscillator(), og = c.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(38, t + .35); og.gain.setValueAtTime(.8, t); og.gain.exponentialRampToValueAtTime(.001, t + .45); o.connect(og); og.connect(sal); o.start(t); o.stop(t + .5);
+      for (var k = 0; k < 7; k++) { var q = c.createBufferSource(), h = c.createBiquadFilter(), hg = c.createGain(), tk = t + .3 + Math.random() * .8; q.buffer = ruidoP; h.type = 'highpass'; h.frequency.value = 3200; hg.gain.setValueAtTime(.16 + Math.random() * .16, tk); hg.gain.exponentialRampToValueAtTime(.001, tk + .05); q.connect(h); h.connect(hg); hg.connect(sal); q.start(tk, Math.random()); q.stop(tk + .06); }
+    },
+
     monona: function (jugador) {
       ahora(function () { return celebrar('cel_monona', { nombre: jugador.nombre }, 'mus_cel', 'cel', 2500); });
       celebracion = true;
@@ -755,6 +770,16 @@
       info = info || {};
       Sonido.detenerTodo();
       var g = generacion;
+      // Ya se nombró cuando ganó: aquí solo la celebración, sin decir otra vez quién es
+      if (info.callado) {
+        encolar(function () {
+          if (resolver('cel_ganador', {})) return celebrar('cel_ganador', {}, 'mus_ganador', 'ganador', 6000);
+          if (!conMusica('mus_ganador')) return;
+          var mu = musica('mus_ganador', 'ganador');
+          return esperar(6000).then(function () { mu.parar(1200); });
+        });
+        return;
+      }
       encolar(function () {
         if (!jugador) return;
         var vale = function () { return g === generacion; };
@@ -764,10 +789,10 @@
           : tts(jugador.nombre, 1.1, 1, volVoz()));
         return esperar(300).then(function () { return quien; }).then(function () {
           if (!vale()) return;
-          var slot = info.frase === 'meta' ? 'llego' : 'gano';
+          var slot = 'gano';   // se dice de una que ganó: el puesto exacto se ve en la pantalla
           var r = resolver(slot, { nombre: jugador.nombre });
           if (r) return clip(r.url, volVoz(), 8000);
-          var t = info.frase === 'meta' ? '¡Llegó a la meta!' : (!info.puesto || info.puesto === 1) ? '¡Es el ganador!' : 'Queda en el puesto ' + info.puesto;
+          var t = info.frase === 'meta' ? '¡Ganaste!' : (!info.puesto || info.puesto === 1) ? '¡Es el ganador!' : 'Queda en el puesto ' + info.puesto;
           return tts(t, 1.15, 1.05, volVoz());
         }).then(function () { if (vale()) return celebrar('cel_ganador', { nombre: jugador.nombre }, 'mus_ganador', 'ganador', 6000); });
       });

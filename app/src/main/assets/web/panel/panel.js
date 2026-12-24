@@ -791,6 +791,16 @@
     $('tmSalir').onclick = async () => { if (!(await confirmar('¿Cancelar la partida? Se pierden los puntos de esta partida y no se guarda nada.', { si: 'Sí, cancelar la partida', no: 'No, volver', volver: modalTerminar }))) return; cmd('salirPartida'); toast('Partida cancelada'); };
     $('tmSeguir').onclick = cerrarModal;
   }
+  /** El desafío se puede acabar cuando quieran, sin esperar a que lancen todos */
+  function modalTerminarDesafio() {
+    abrirModal(`<h3>Terminar el desafío</h3><div class="sub">¿Cómo quieres terminarlo?</div>
+      <button class="btn" id="tdRes">Terminar y ver resultados</button>
+      <button class="btn2 peligro" id="tdSalir">Salir sin resultados</button>
+      <button class="btn2" id="tdSeguir">Seguir jugando</button>`);
+    $('tdRes').onclick = () => { cerrarModal(); cmd('desafioTerminar'); toast('Desafío terminado'); };
+    $('tdSalir').onclick = () => { cerrarModal(); cmd('desafioSalir'); toast('Desafío cancelado'); };
+    $('tdSeguir').onclick = cerrarModal;
+  }
   /** Barra "Partida en juego" sobre las pestañas cuando estás en otra pestaña */
   function barraEnJuego() {
     let b = $('barraJuego');
@@ -823,7 +833,7 @@
       <div class="grid3" style="margin:8px 0 12px">
         <button class="acc" data-a="c" data-c="finTurno">${IC.skip}${d.espera ? 'Siguiente' : 'Terminar turno'}</button>
         <button class="acc" data-a="c" data-c="callar">${IC.mute}Silenciar</button>
-        <button class="acc" data-a="salirDesafio">${IC.stop}Salir</button>
+        <button class="acc" data-a="salirDesafio">${IC.stop}Terminar</button>
       </div>`;
   }
   function vDesafioFin(d) {
@@ -1467,7 +1477,7 @@ ${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
       <div class="seg"><button data-a="tema" data-v="taberna" class="${aj.tema !== 'tv' && aj.tema !== 'neon' ? 'on' : ''}">Taberna</button><button data-a="tema" data-v="neon" class="${aj.tema === 'neon' ? 'on' : ''}">Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Transmisión</button></div>
       <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
       ${selk('idioma', 'Idioma', [['es', 'Español'], ['en', 'English'], ['fr', 'Français']])}
-      ${num('maxJugadores', 'Máximo de jugadores')}${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}
+      ${num('puntajeMaximo', 'Puntaje máximo')}${num('bolasPorTurno', 'Bolas por turno')}
 ${FIN}${sec('reglas', 'Reglas del juego', 'Ruletas, descuentos, moñona y lotería')}
       ${selk('ruletaBonus', 'Rana del centro', [['nunca', 'Valor fijo'], ['rana', 'Gira la ruleta de bonus']])}
       ${tog('ruletaRanitas', 'Ruleta de ranas pequeñas')}
@@ -1733,7 +1743,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
       case 'avisoBloqueo': try { localStorage.setItem('avisoBloqueo', avisoActivo() ? '0' : '1'); } catch (e2) { } ultimoAviso = ''; actualizarAviso(); pintar(); break;
       case 'desafioSel': cfg.ajustes.desafio = d.v; guardar(); pintar(); break;
       case 'terminarTorneo': if (await confirmar('¿Abandonar el torneo? Se pierden las llaves.')) cmd('torneoTerminar'); break;
-      case 'salirDesafio': if (await confirmar('¿Salir del desafío?')) cmd('desafioSalir'); break;
+      case 'salirDesafio': modalTerminarDesafio(); break;
       case 'borrarRecords': if (await confirmar('¿Borrar los récords de este desafío?')) { cfg.records = cfg.records || {}; delete cfg.records[d.v]; api.records(d.v, []).catch(() => toast('No se pudo borrar')); pintar(); } break;
       case 'pagoDeuda': { const r = cfg.liga.rondas[d.r]; r.deben = r.deben || []; const k = r.deben.indexOf(d.n); if (k >= 0) r.deben.splice(k, 1); else r.deben.push(d.n); guardar(); pintar(); break; }
       case 'saldarDeuda': if (await confirmar('¿Marcar que ' + d.n + ' ya pagó todo lo que debía?')) { cfg.liga.rondas.forEach((r) => { if (r.deben) r.deben = r.deben.filter((x) => x !== d.n); }); guardar(); pintar(); toast(d.n + ' quedó al día'); } break;
@@ -1783,7 +1793,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
       case 'subirSon': elegirArchivo('audio/*', async (f) => { toast('Subiendo…', 9000); try { await api.subirAPaquete(d.p, d.s, f, ext(f)); toast('Guardado'); cargarPaquetes(); } catch (er) { toast('No se pudo subir (máx. 30 MB)'); } }); break;
       case 'borrarSon': if (await confirmar('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
       // liga
-      case 'jugarLiga': aj.tipoJuego = 'liga'; seleccion = cfg.jugadores.slice(0, Number(aj.maxJugadores) || 99).map((j) => j.id); toast('Todos marcados: quita a quien no juegue hoy'); guardar(); tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); pintar(); break;
+      case 'jugarLiga': aj.tipoJuego = 'liga'; seleccion = cfg.jugadores.map((j) => j.id); toast('Todos marcados: quita a quien no juegue hoy'); guardar(); tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); pintar(); break;
       case 'volPaso': { const v = Math.max(0, Math.min(1, Math.round(((Number(aj[d.k]) || 0) + Number(d.s) * 0.05) * 100) / 100)); aj[d.k] = v; const r = document.querySelector(`input[data-a="rango"][data-k="${d.k}"]`); if (r) { r.value = v; r.style.setProperty('--p', Math.round(v * 100) + '%'); } const lb = $('v-' + d.k); if (lb) lb.textContent = Math.round(v * 100) + '%'; guardar(); break; }
       case 'pagaron': { const r = cfg.liga.rondas[d.r]; r.pagaron = Math.max(0, (Number(r.pagaron) || 0) + Number(d.s)); if (r.aporte == null) r.aporte = Number(cfg.liga.aporte) || 0; guardar(); pintar(); break; }
       case 'borrarRonda': if (await confirmar('¿Borrar esta ronda?')) { const br = cfg.liga.rondas[d.r]; if (br && br.id) { cfg.liga.borradas = (cfg.liga.borradas || []).concat(br.id).slice(-50); } cfg.liga.rondas.splice(d.r, 1); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; }); guardar(); pintar(); } break;

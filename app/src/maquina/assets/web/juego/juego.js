@@ -5,6 +5,7 @@
   var AN = window.AndroidBL || null;
   /** Música en la máquina (musica.js): buscar, poner y guardar canciones con los dos botones */
   function MZ() { return window.BLMusicaMaquina || null; }
+  var AJ = window.BLAjustes;   // ajustes completos con los dos botones (ajustes.js)
   var $ = function (id) { return document.getElementById(id); };
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(n) { return Number(n || 0).toLocaleString('es-CO'); }
@@ -79,6 +80,7 @@
 
   // ------------------------------------------------------------ cambio de pantalla
   function ir(p) {
+    if (p !== 'operador' && p !== 'foto') AJ.limpiar();
     if (p !== 'inicio') quitarCarga();
     if (p !== 'inicio') terminarVideo(true);   // la bienvenida nunca tapa otra pantalla (configuración, sorteo…)
     if (p !== 'partida' && p !== 'desafio') { terminarConstruccion(); turnoN++; var ctu = $('c-turno'); if (ctu) ctu.className = ''; }
@@ -228,7 +230,7 @@
     var f = actu.fase;
     if (!AN || ['disponible', 'descargando', 'instalando', 'confirmar', 'permiso', 'error'].indexOf(f) < 0 || (f === 'error' && !actu.version)) return '';
     var txt = f === 'disponible' ? 'Versión ' + esc(actu.version) + ' disponible' : f === 'descargando' ? 'Descargando ' + (actu.pct || 0) + '%' : f === 'permiso' ? 'Falta un permiso' : f === 'error' ? 'No se pudo actualizar' : 'Instalando…';
-    var sub = f === 'disponible' ? 'Presiona <b class="tecla">B</b> para actualizar ahora' : f === 'descargando' ? '<span class="barra"><i style="width:' + (actu.pct || 0) + '%"></i></span>' : f === 'permiso' ? 'Permite "Instalar apps desconocidas" para Bolirana y presiona <b class="tecla">B</b>' : f === 'error' ? 'Presiona <b class="tecla">B</b> para reintentar' : 'Confirma en la pantalla de Android si lo pide';
+    var sub = f === 'disponible' ? 'Está en Ajustes, Máquina y conexión' : f === 'descargando' ? '<span class="barra"><i style="width:' + (actu.pct || 0) + '%"></i></span>' : f === 'permiso' ? 'Permite "Instalar apps desconocidas" para Bolirana y presiona <b class="tecla">B</b>' : f === 'error' ? 'Presiona <b class="tecla">B</b> para reintentar' : 'Confirma en la pantalla de Android si lo pide';
     return '<div class="card on actu-ini fc"><span class="lb">Actualización</span><span class="disp" style="font-size:34px">' + txt + '</span><span class="mu" style="font-size:20px">' + sub + '</span></div>';
   }
   function accInicio(a) {
@@ -278,6 +280,8 @@
     deshacer: function () { return capaD('<ellipse cx="100" cy="160" rx="66" ry="20" fill="#1a0a02"/><ellipse cx="100" cy="157" rx="54" ry="13" fill="#000"/>') + capaD(bolaD(100, 96, 40), 'd-sale') + capaD('<path d="M50 74A56 56 0 01152 80M46 40l2 38 36-8" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>'); },
     bolas: function (si, n) { var h = ''; for (var i = 0; i < 6; i++) h += capaD(bolaD(44 + (i % 3) * 56, 68 + Math.floor(i / 3) * 62, 24), si ? 'd-turna' : 'd-tenue', 'animation-delay:' + (i * .22).toFixed(2) + 's'); return h; },
     boton: function (si) { return capaD('<rect x="12" y="52" width="176" height="96" rx="48" fill="' + (si ? '#1FA35C' : '#6b5a4c') + '" stroke="#FFF4D6" stroke-width="9"/>') + capaD('<circle cx="' + (si ? 140 : 60) + '" cy="100" r="37" fill="#FFF4D6"/>', 'd-late'); },
+    ajustes: function () { var d = ''; for (var i = 0; i < 8; i++) d += '<rect x="84" y="8" width="32" height="44" rx="9" fill="#FFF4D6" transform="rotate(' + (i * 45) + ' 100 100)"/>'; return capaD(d + '<circle cx="100" cy="100" r="62" fill="#FFF4D6"/><circle cx="100" cy="100" r="27" fill="#1F5BD8"/>', 'd-gira'); },
+    volver: function () { return capaD('<path d="M180 78h-84V34l-78 66 78 66v-44h84z" fill="#FFF4D6"/>', 'd-late'); },
     trofeo: function () { return capaD('<path d="M56 24h88v44c0 32-17 52-44 52S56 100 56 68z" fill="#FCD116" stroke="#8a4b00" stroke-width="5"/><path d="M56 40H24c0 30 14 44 36 44M144 40h32c0 30-14 44-36 44" fill="none" stroke="#FCD116" stroke-width="13"/><path d="M90 118h20v28H90z" fill="#F5A000"/><path d="M60 146h80v32H60z" fill="#E0202E" stroke="#8a1020" stroke-width="5"/>') + capaD('<path d="M100 38l9 18 20 3-15 14 4 20-18-10-18 10 4-20-15-14 20-3z" fill="#fff"/>', 'd-late'); },
     puntos: function () { return capaD('<rect x="16" y="26" width="168" height="148" rx="22" fill="#1a0a02" stroke="#FCD116" stroke-width="9"/><path d="M58 100h84" stroke="#FF5A4D" stroke-width="20" stroke-linecap="round"/>', 'd-late'); }
   };
@@ -306,7 +310,13 @@
   // ============================================================ CONFIGURACIÓN
   var BOOL = [true, false];
   function opcionesConfig() {
-    var aj = cfg.ajustes, max = Math.max(2, Number(aj.maxJugadores) || 8), L = [];
+    var L = opcionesPartida();
+    if (MZ() && !B.WEB) L.push({ k: '__musica', t: 'Música' });
+    L.push({ k: '__ajustes', t: 'Ajustes' }, { k: '__volver', t: 'Volver' });
+    return L;
+  }
+  function opcionesPartida() {
+    var aj = cfg.ajustes, max = Math.max(16, cfg.jugadores.length, Number(aj.nJugadores) || 0), L = [];
     var nj = []; for (var i = 1; i <= max; i++) nj.push(i);
     var metas = []; for (var m = 300; m <= (Number(aj.puntajeMaximo) || 3000); m += 100) metas.push(m);
     if (metas.indexOf(Number(aj.puntosMeta)) < 0) metas.push(Number(aj.puntosMeta));
@@ -344,7 +354,7 @@
   };
   /** Nombre corto, color, dibujo y explicación de cada opción */
   var CORTO = { tipoJuego: 'Tipo de juego', nJugadores: 'Jugadores', equipos: 'Juegan', nEquipos: 'Equipos', puntosMeta: 'Puntos para ganar', foto: 'Foto', monona: 'Moñona', descuento: 'Descuento', sorteoSalida: 'Sorteo de salida', cambioAutomatico: 'Pasa el turno', desafio: 'Reto', desafioSeg: 'Tiempo', desafioTiros: 'Tiros' };
-  var COL_OP = { __empezar: 'am', tipoJuego: 'ro', nJugadores: 'az', equipos: 'tu', nEquipos: 'mo', puntosMeta: 've', foto: 'ma', monona: 'na', descuento: 'mo', sorteoSalida: 'az', cambioAutomatico: 'tu', desafio: 'na', desafioSeg: 've', desafioTiros: 've' };
+  var COL_OP = { __empezar: 'am', __musica: 'tu', __ajustes: 'az', __volver: 'ma', tipoJuego: 'ro', nJugadores: 'az', equipos: 'tu', nEquipos: 'mo', puntosMeta: 've', foto: 'ma', monona: 'na', descuento: 'mo', sorteoSalida: 'az', cambioAutomatico: 'tu', desafio: 'na', desafioSeg: 've', desafioTiros: 've' };
   var DIB_TIPO = { normal: 'diana', profesional: 'exacto', campeonato: 'podio', loteria: 'loteria', liga: 'escudo', torneo: 'llaves', desafio: 'reloj' };
   function valorOp(o) {
     var v = cfg.ajustes[o.k], es = (cfg.ajustes.idioma || 'es') === 'es';
@@ -356,6 +366,9 @@
   function dibOp(o) {
     var aj = cfg.ajustes, v = aj[o.k], k = o.k;
     if (k === '__empezar') return DIB.jugar();
+    if (k === '__musica') return DIB.musica();
+    if (k === '__ajustes') return DIB.ajustes();
+    if (k === '__volver') return DIB.volver();
     if (k === 'tipoJuego') return DIB[DIB_TIPO[v] || 'diana']();
     if (k === 'nJugadores' || k === 'equipos' || k === 'nEquipos') return capaD('<g fill="#FFF4D6"><circle cx="70" cy="74" r="32"/><path d="M12 176c4-42 26-62 58-62s54 20 58 62z"/></g><g fill="#FCD116"><circle cx="140" cy="88" r="26"/><path d="M96 176c3-34 20-50 44-50s44 16 48 50z"/></g>');
     if (k === 'puntosMeta') return DIB.meta();
@@ -395,18 +408,23 @@
   function rConfig() {
     var aj = cfg.ajustes, ops = opcionesConfig(); if (sel >= ops.length) sel = ops.length - 1;
     chips([]); pie([]);
-    var es = (aj.idioma || 'es') === 'es', x = ops[sel], emp = x.k === '__empezar', impar = (ops.length - 1) % 2 === 1;
+    var es = (aj.idioma || 'es') === 'es', x = ops[sel], emp = x.k === '__empezar', fijo = { __musica: ['Canciones', 'Busca, pon y guarda', 'Abrir la música'], __ajustes: ['De la máquina', 'Perfiles, liga, sonidos y más', 'Abrir los ajustes'], __volver: ['Al inicio', '', 'Volver al inicio'] }[x.k], impar = (ops.length - 1) % 2 === 1;
     var gente = x.k === '__empezar' || x.k === 'nJugadores' || x.k === 'equipos' || x.k === 'nEquipos';
     var sig = ''; if (x.vals) { var g = aj[x.k]; aj[x.k] = x.vals[(x.vals.indexOf(g) + 1) % x.vals.length]; sig = valorOp(x); aj[x.k] = g; }
     pintar(htmlMenuGrande({
       titulo: es ? 'Partida nueva' : T.config, chips: [[T.modo, nombreTipo(aj.tipoJuego)]], sel: sel,
-      ops: ops.map(function (o) { var e = o.k === '__empezar'; return { id: o.k, t: e ? T.empezar : es && CORTO[o.k] || o.t, v: e ? null : valorOp(o), col: COL_OP[o.k] || 'na', dib: dibOp(o), ancho: e || impar && o.k === 'tipoJuego', oro: e, orden: e ? 9 : 0 }; }),
-      esc: { arte: gente ? carasMg(carasConfig(Number(aj.nJugadores) || 2)) : dibMg(dibOp(x)), lb: emp ? (es ? '¿Listos?' : '') : es && CORTO[x.k] || x.t, val: emp ? (es ? '¡A jugar!' : T.empezar) : valorOp(x), desc: es ? descOp(x) : '' },
-      teclas: [['CAMBIAR', T.siguiente], ['ACEPTAR', emp ? T.empezar : es ? 'Poner ' + sig : T.cambiar]]
+      ops: ops.map(function (o) { var e = o.k === '__empezar'; return { id: o.k, t: e ? T.empezar : es && CORTO[o.k] || o.t, v: e ? null : o.k === '__musica' ? 'Canciones' : o.k === '__ajustes' ? 'De la máquina' : o.k === '__volver' ? 'Al inicio' : valorOp(o), col: COL_OP[o.k] || 'na', dib: dibOp(o), ancho: e || impar && o.k === 'tipoJuego', oro: e, orden: e ? 9 : 0 }; }),
+      esc: { arte: gente ? carasMg(carasConfig(Number(aj.nJugadores) || 2)) : dibMg(dibOp(x)), lb: emp ? (es ? '¿Listos?' : '') : es && CORTO[x.k] || x.t, val: emp ? (es ? '¡A jugar!' : T.empezar) : fijo ? fijo[0] : valorOp(x), desc: fijo ? fijo[1] : es ? descOp(x) : '' },
+      teclas: [['CAMBIAR', T.siguiente], ['ACEPTAR', emp ? T.empezar : fijo ? fijo[2] : x.vals.length > 6 ? T.cambiar : es ? 'Poner ' + sig : T.cambiar]]
     }));
   }
   var guardarT = null;
-  function guardarCfg() { clearTimeout(guardarT); guardarT = setTimeout(function () { api.guardar(cfg).catch(function () { }); }, 600); }
+  function guardarCfg() { clearTimeout(guardarT); guardarT = setTimeout(guardarYa, 600); }
+  /** Guarda de una. Si no se pudo, se vuelve a intentar solo */
+  function guardarYa() {
+    clearTimeout(guardarT); guardarT = null;
+    return api.guardar(cfg).catch(function () { if (!guardarT) guardarT = setTimeout(guardarYa, 3000); });
+  }
   function cambiarOpcion(dir) {
     var ops = opcionesConfig(), o = ops[sel]; if (!o || !o.vals) return;
     var aj = cfg.ajustes, i = o.vals.indexOf(aj[o.k]);
@@ -414,11 +432,18 @@
     if (o.k === 'nJugadores' && aj.nEquipos > aj.nJugadores) aj.nEquipos = Math.max(2, aj.nJugadores);
     Sonido.efecto('menu'); guardarCfg(); render();
   }
+  /** Un número con muchas opciones: se suma y se resta, sin dar toda la vuelta si se pasaron */
+  function ponerNumero(o) {
+    var k = o.k, aj = function () { return cfg.ajustes; };
+    Sonido.efecto('menu');
+    AJ.pedirNumero(CORTO[k] || o.t, function () { return Number(aj()[k]) || 0; }, function (v) { aj()[k] = v; if (k === 'nJugadores' && aj().nEquipos > v) aj().nEquipos = Math.max(2, v); guardarCfg(); },
+      { min: Math.min.apply(null, o.vals), max: Math.max.apply(null, o.vals), pasos: k === 'puntosMeta' ? [100, 500] : [1] }, function () { cerrarCapa(); render(); });
+  }
   function accConfig(a) {
     var ops = opcionesConfig();
     if (a === 'A' || a === 'ABAJO') { sel = (sel + 1) % ops.length; Sonido.efecto('menu'); render(); }
     else if (a === 'ARRIBA') { sel = (sel - 1 + ops.length) % ops.length; render(); }
-    else if (a === 'B' || a === 'DER') { if (ops[sel].k === '__empezar') abrirElegir(); else cambiarOpcion(1); }
+    else if (a === 'B' || a === 'DER') { if (ops[sel].k === '__empezar') abrirElegir(); else if (ops[sel].k === '__musica') { Sonido.efecto('menu'); MZ().abrir(); } else if (ops[sel].k === '__ajustes') { Sonido.efecto('menu'); ir('operador'); } else if (ops[sel].k === '__volver') { Sonido.efecto('menu'); ir('inicio'); } else if (a === 'B' && ops[sel].vals.length > 6) ponerNumero(ops[sel]); else cambiarOpcion(1); }
     else if (a === 'IZQ') cambiarOpcion(-1);
     else if (a === 'START') abrirElegir();
     else if (a === 'ATRAS') ir('inicio');
@@ -426,10 +451,11 @@
 
   // ============================================================ ¿QUIÉNES JUEGAN? (elegir de los jugadores creados)
   // CAMBIAR se mueve · ACEPTAR marca/desmarca. El orden en que se marcan es el orden de salida.
-  // "Nuevo jugador" crea uno (el nombre y la foto se ponen desde el celular, o la foto con la cámara al empezar).
+  // "Nuevo jugador" crea uno y ahí mismo se escribe su nombre (la foto, desde el celular o con la cámara al empezar).
+  // El cursor: 0… = jugadores, -1 Empezar, -2 Volver, -3 Cambiar nombre (del último que se marcó)
   var elig = null;
   function minimoJugadores() { return cfg.ajustes.tipoJuego === 'torneo' ? 2 : 1; }
-  function maximoJugadores() { return Math.max(2, Number(cfg.ajustes.maxJugadores) || 8); }
+  function maximoJugadores() { return 999; }   // sin tope: juegan todos los que se marquen
   function abrirElegir() {
     var aj = cfg.ajustes, ids = cfg.jugadores.map(function (j) { return j.id; });
     var antes = (aj.elegidos || []).filter(function (id) { return ids.indexOf(id) >= 0; });
@@ -441,12 +467,12 @@
   function rElegir() {
     if (!elig) { abrirElegir(); return; }
     var aj = cfg.ajustes, items = itemsElegir(), n = elig.sel.length, max = maximoJugadores();
-    chips([[T.modo, nombreTipo(aj.tipoJuego)], ['Elegidos', n + ' / ' + max]]);
+    chips([[T.modo, nombreTipo(aj.tipoJuego)], ['Elegidos', n]]);
     var COLS = 5, FILAS = 3, porPag = COLS * FILAS;
     var pag = elig.cur < 0 ? 0 : Math.floor(elig.cur / porPag), desde = pag * porPag, pags = Math.ceil(items.length / porPag);
     var celdas = items.slice(desde, desde + porPag).map(function (it, k) {
       var i = desde + k, on = i === elig.cur;
-      if (it.nuevo) return '<div class="el-c el-nuevo card' + (on ? ' on' : '') + '"><span class="el-mas">+</span><b class="el-nom">Nuevo jugador</b><span class="mu el-sub">Nombre y foto desde el celular</span></div>';
+      if (it.nuevo) return '<div class="el-c el-nuevo card' + (on ? ' on' : '') + '"><span class="el-mas">+</span><b class="el-nom">Nuevo jugador</b><span class="mu el-sub">Escribe su nombre</span></div>';
       var pos = elig.sel.indexOf(it.j.id);
       return '<div class="el-c card' + (on ? ' on' : '') + (pos >= 0 ? ' elegido' : '') + '"><span class="av el-av">' + foto(it.j) + '</span>' +
         (pos >= 0 ? '<span class="el-pos">' + (pos + 1) + '°</span>' : '') + '<b class="el-nom corta">' + esc(it.j.nombre) + '</b>' +
@@ -454,22 +480,34 @@
     }).join('');
     var lista = elig.sel.map(function (id, k) {
       var j = cfg.jugadores.filter(function (x) { return x.id === id; })[0]; if (!j) return '';
-      var fh = Math.max(30, Math.min(56, Math.floor(540 / Math.max(1, elig.sel.length)))), fa = fh - 10;
+      var fh = Math.max(16, Math.min(56, Math.floor(540 / Math.max(1, elig.sel.length)))), fa = fh - 10;
       return '<div class="f ac el-fila" style="height:' + fh + 'px;font-size:' + Math.min(24, Math.round(fh * .45)) + 'px"><b class="disp acc" style="width:52px">' + (k + 1) + '°</b><span class="av" style="width:' + fa + 'px;height:' + fa + 'px;margin-right:12px;flex:none">' + foto(j) + '</span><span class="corta">' + esc(j.nombre) + '</span></div>';
     }).join('');
-    var puede = n >= minimoJugadores();
+    var puede = n >= minimoJugadores(), nm = jugadorRenombrar();
     pintar('<div class="cuerpo el">' +
       '<div class="fc" style="min-width:0"><div class="f jb" style="align-items:flex-end;margin-bottom:18px"><h1 class="h1" style="font-size:60px">¿Quiénes juegan?</h1>' +
       '<span class="mu" style="font-size:20px">' + (pags > 1 ? 'Página ' + (pag + 1) + ' de ' + pags : cfg.jugadores.length + ' creados') + '</span></div>' +
       '<div class="el-grid">' + celdas + '</div></div>' +
       '<div class="card fc el-lado"><span class="lb">Orden de salida' + (aj.sorteoSalida ? ' (luego se sortea)' : '') + '</span><div class="fc el-lista">' + (lista || '<span class="mu" style="font-size:20px;margin-top:12px">Marca a los que juegan</span>') + '</div>' +
-      '<span class="btn el-emp' + (elig.cur < 0 ? ' foco' : '') + (puede ? '' : ' apagado') + '">Empezar · ' + n + '</span></div></div>');
-    pie([['CAMBIAR', 'Moverse'], ['ACEPTAR', elig.cur < 0 ? 'Empezar' : 'Marcar / quitar'], ['ATRAS', 'Volver']]);
+      '<span class="btn el-emp' + (elig.cur === -1 ? ' foco' : '') + (puede ? '' : ' apagado') + '">Empezar · ' + n + '</span>' +
+      '<div class="el-ab"><span class="btn2' + (elig.cur === -2 ? ' foco' : '') + '">Volver</span>' + (nm ? '<span class="btn2 el-nb' + (elig.cur === -3 ? ' foco' : '') + '"><small>Cambiar nombre</small>' + esc(nm.nombre) + '</span>' : '') + '</div></div></div>');
+    var itc = items[elig.cur];
+    pie([['CAMBIAR', 'Moverse'], ['ACEPTAR', elig.cur === -1 ? 'Empezar' : elig.cur === -2 ? 'Volver a las opciones' : elig.cur === -3 ? 'Cambiar nombre' : itc && itc.nuevo ? 'Crear jugador' : 'Marcar / quitar']]);
+  }
+  /** A quién se le cambia el nombre con el botón del lado: el último que se marcó o se creó */
+  function jugadorRenombrar() {
+    var id = elig.ult && elig.sel.indexOf(elig.ult) >= 0 ? elig.ult : elig.sel[elig.sel.length - 1];
+    return cfg.jugadores.filter(function (x) { return x.id === id; })[0] || null;
   }
   function accElegir(a) {
     var items = itemsElegir(), total = items.length;
-    if (a === 'A' || a === 'ABAJO' || a === 'DER') { elig.cur = elig.cur + 1 >= total ? -1 : elig.cur + 1; render(); return; }
-    if (a === 'ARRIBA' || a === 'IZQ') { elig.cur = elig.cur - 1 < -1 ? total - 1 : elig.cur - 1; render(); return; }
+    // Empezar → Volver → Cambiar nombre → los jugadores → Empezar
+    var orden = [-1, -2].concat(jugadorRenombrar() ? [-3] : []); for (var z = 0; z < total; z++) orden.push(z);
+    var pos = Math.max(0, orden.indexOf(elig.cur));
+    if (a === 'A' || a === 'ABAJO' || a === 'DER') { elig.cur = orden[(pos + 1) % orden.length]; render(); return; }
+    if (a === 'ARRIBA' || a === 'IZQ') { elig.cur = orden[(pos - 1 + orden.length) % orden.length]; render(); return; }
+    if (a === 'B' && elig.cur === -2) { Sonido.efecto('menu'); ir('config'); return; }
+    if (a === 'B' && elig.cur === -3) { abrirNombre(jugadorRenombrar(), false); return; }
     if (a === 'ATRAS') { ir('config'); return; }
     if (a === 'START' || (a === 'B' && elig.cur < 0)) { empezarElegidos(); return; }
     if (a !== 'B') return;
@@ -480,14 +518,113 @@
       while (nombres.indexOf('Jugador ' + n) >= 0) n++;
       var nj = { id: 'j' + Date.now().toString(36), nombre: 'Jugador ' + n, av: (n % B.N_RANAS) + 1 };
       cfg.jugadores.push(nj); elig.sel.push(nj.id); guardarCfg();
-      Sonido.efecto('menu'); aviso('Creado ' + nj.nombre + '. Ponle nombre y foto desde el celular', 3500);
-      elig.cur = total; render(); return;   // el cursor queda en "Nuevo jugador" para crear otro
+      Sonido.efecto('menu'); elig.ult = nj.id;
+      elig.cur = total; render(); abrirNombre(nj, true); return;   // el cursor queda en "Nuevo jugador" para crear otro
     }
     var k = elig.sel.indexOf(it.j.id);
     if (k >= 0) elig.sel.splice(k, 1);
     else if (elig.sel.length >= maximoJugadores()) { aviso('Máximo ' + maximoJugadores() + ' jugadores'); return; }
-    else elig.sel.push(it.j.id);
+    else { elig.sel.push(it.j.id); elig.ult = it.j.id; }
     Sonido.efecto('menu'); render();
+  }
+
+  // ------------------------------------------------------------ escribir el nombre con los dos botones
+  // Primero se escoge el renglón y luego la letra. Con la primera letra ya salen nombres conocidos para no escribirlo todo.
+  var ABC = ['ABCDEFG', 'HIJKLMN', 'ÑOPQRST', 'UVWXYZ', 'ÁÉÍÓÚ'];
+  var NOMBRES = ('Adriana Alberto Alejandra Alejandro Alex Alicia Álvaro Ana Andrea Andrés Ángel Ángela Antonio Armando Beatriz Brayan Camila Camilo Carlos Carmen Carolina Catalina César Claudia Cristian Cristina ' +
+    'Daniel Daniela David Diana Diego Edgar Eduardo Elena Elkin Enrique Esteban Fabián Felipe Fernanda Fernando Francisco Gabriel Gabriela Germán Gloria Gustavo Harold Héctor Henry Hernán Hugo Iván Isabel ' +
+    'Jaime Jairo Javier Jenny Jesús Jhon Jorge José Juan Juana Julián Juliana Julio Karen Kevin Laura Leidy Leonardo Lina Lucía Luis Luisa Luz Manuel Marcela Marcos Margarita María Mariana Mario Marta Martín Mateo Mauricio Melissa Miguel Milena Mónica ' +
+    'Natalia Néstor Nelson Nicolás Nubia Octavio Olga Omar Óscar Pablo Paola Patricia Paula Pedro Pilar Rafael Ramiro Raúl Ricardo Roberto Rodrigo Rosa Rubén Samuel Sandra Santiago Sara Sebastián Sergio Sofía Sonia Tatiana Teresa Tomás Valentina Valeria Vanessa Verónica Víctor Viviana Walter William Wilson Ximena Yamile Yesid Yolanda Yuliana').split(' ');
+  function sinTilde(t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  /** Escribir cualquier nombre (liga, local, paquete…). poner devuelve un texto si no se puede */
+  function abrirTexto(o) {
+    capa = { tipo: 'nombre', libre: o, txt: o.txt, max: o.max, f: 0, c: -1, t0: Date.now() };
+    capa.f = o.txt ? 0 : 2; rNombre();
+  }
+  function abrirNombre(j, nuevo, fin) {
+    if (!j) return;
+    Sonido.efecto('menu');
+    capa = { tipo: 'nombre', id: j.id, nuevo: nuevo, txt: nuevo ? '' : j.nombre, f: 0, c: -1, t0: Date.now() };
+    capa.f = nuevo ? 1 : 0; capa.fin = fin;   // nuevo: arranca en las letras; si se cambia, arranca en Listo / Borrar
+    rNombre();
+  }
+  function filasNombre() {
+    var L = [], q = sinTilde(capa.txt.trim());
+    if (q && !/\s/.test(q) && (!capa.libre || /jugador/.test(capa.libre.titulo))) {
+      var s = NOMBRES.filter(function (x) { var y = sinTilde(x); return y.indexOf(q) === 0 && y !== q; }).slice(0, 4);
+      if (s.length) L.push({ k: 'sug', c: s });
+    }
+    L.push({ k: 'acc', c: ['Listo', 'Borrar', 'Espacio', 'Volver'] });
+    if (capa.libre && L.length < 2) L.push({ k: 'abc', c: '0123456789'.split('') });
+    return L.concat(ABC.map(function (x) { return { k: 'abc', c: x.split('') }; }));
+  }
+  function rNombre() {
+    var F = filasNombre(), j = cfg.jugadores.filter(function (x) { return x.id === capa.id; })[0] || {}, el = $('capa');
+    capa.f = Math.min(capa.f, F.length - 1);
+    el.className = 'capa velo'; el.style.background = '';
+    el.innerHTML = '<div class="tn"><div class="tn-cab">' + (capa.libre ? '' : '<span class="av tn-av">' + foto(j) + '</span>') + '<div class="tn-tx"><span class="lb">' + (capa.libre ? esc(capa.libre.titulo) : capa.nuevo ? 'Nombre del jugador nuevo' : 'Cambiar nombre') + '</span>' +
+      '<b class="tn-nom" style="font-size:' + (capa.txt.length > 12 ? 74 : 96) + 'px">' + esc(capa.txt).replace(/ /g, '&nbsp;') + '<i></i></b></div></div>' +
+      F.map(function (r, i) {
+        var enF = i === capa.f;
+        return '<div class="tn-f ' + r.k + (enF ? ' on' : '') + '">' + r.c.map(function (x, k) { return '<span class="tn-l' + (enF && capa.c === k ? ' on' : '') + '">' + esc(x) + '</span>'; }).join('') +
+          '<span class="tn-l tn-otra' + (enF && capa.c === r.c.length ? ' on' : '') + '">' + (enF && capa.c >= 0 ? 'Otro renglón' : '') + '</span></div>';
+      }).join('') + '<div class="tn-ay"><span class="kc">CAMBIAR</span>Moverse<span class="kc">ACEPTAR</span>' + (capa.c < 0 ? 'Entrar al renglón' : 'Escoger') + '</div></div>';
+    el.classList.remove('oculto');
+    pie(capa.c < 0 ? [['CAMBIAR', 'Otro renglón'], ['ACEPTAR', 'Entrar']] : [['CAMBIAR', 'Siguiente'], ['ACEPTAR', 'Escoger']]);
+  }
+  function accNombre(a) {
+    var F = filasNombre(), r = F[Math.min(capa.f, F.length - 1)], n = r.c.length;
+    if (a === 'ATRAS') { if (capa.c >= 0) { capa.c = -1; rNombre(); } else dejarNombre(); return; }
+    if (a === 'START') { guardarNombre(); return; }
+    var paso = a === 'A' || a === 'ABAJO' || a === 'DER' ? 1 : a === 'ARRIBA' || a === 'IZQ' ? -1 : 0;
+    if (paso) {
+      if (capa.c < 0) capa.f = (capa.f + paso + F.length) % F.length; else capa.c = (capa.c + paso + n + 1) % (n + 1);
+      Sonido.efecto('menu'); rNombre(); return;
+    }
+    if (a !== 'B' || Date.now() - capa.t0 < 350) return;
+    Sonido.efecto('menu');
+    if (capa.c < 0) { capa.c = 0; rNombre(); return; }
+    if (capa.c >= n) { capa.c = -1; rNombre(); return; }
+    var v = r.c[capa.c];
+    if (r.k === 'acc') {
+      if (v === 'Listo') { guardarNombre(); return; }
+      if (v === 'Volver') { dejarNombre(); return; }
+      if (v === 'Borrar') { capa.txt = capa.txt.slice(0, -1); capa.f = filasNombre().map(function (x) { return x.k; }).indexOf('acc'); rNombre(); return; }   // queda en Borrar para seguir
+      if (capa.txt && !/ $/.test(capa.txt) && capa.txt.length < (capa.max || 16)) capa.txt += ' ';
+      capa.c = -1; irFila('abc');
+    } else if (r.k === 'sug') { capa.txt = v; capa.c = -1; irFila('acc'); }
+    else {
+      if (capa.txt.length >= (capa.max || 16)) { aviso('Hasta ' + (capa.max || 16) + ' letras'); return; }
+      capa.txt += !capa.txt || / $/.test(capa.txt) ? v : v.toLowerCase();
+      capa.c = -1; if (filasNombre()[0].k === 'sug') capa.f = 0; else irFila('acc');
+    }
+    rNombre();
+  }
+  function irFila(k) { var F = filasNombre(); for (var i = 0; i < F.length; i++) if (F[i].k === k) { capa.f = i; return; } }
+  /** Volver sin guardar. Si era un jugador que se estaba creando, no se crea */
+  function dejarNombre() {
+    var o = capa.libre, fin = o ? o.fin : capa.fin, id = capa.nuevo && capa.id;
+    if (id) { cfg.jugadores = cfg.jugadores.filter(function (x) { return x.id !== id; }); if (elig) elig.sel = elig.sel.filter(function (x) { return x !== id; }); guardarCfg(); }
+    cerrarCapa(); if (fin) fin(); else render();
+  }
+  function guardarNombre() {
+    if (capa.libre) {
+      var yo = capa, mal = capa.libre.poner(capa.txt.trim());
+      if (typeof mal === 'string') { aviso(mal, 2600); return; }
+      if (capa === yo) cerrarCapa();
+      yo.libre.fin(); return;
+    }
+    var fin = capa.fin;
+    var id = capa.id, j = cfg.jugadores.filter(function (x) { return x.id === id; })[0], nuevo = capa.txt.trim();
+    if (j && nuevo && nuevo !== j.nombre) {
+      if (cfg.jugadores.some(function (x) { return x !== j && x.nombre.trim().toLowerCase() === nuevo.toLowerCase(); })) { aviso('Ya hay un jugador llamado ' + nuevo, 2600); return; }
+      // La liga guarda los puntos por nombre: se van con él
+      var antes = j.nombre, cambia = function (L) { return L ? L.map(function (x) { return x === antes ? nuevo : x; }) : L; };
+      var R = (cfg.liga.rondas || []).slice(); (cfg.liga.terminadas || []).forEach(function (t) { R = R.concat(t.rondas || []); });
+      R.forEach(function (r) { r.resultados = cambia(r.resultados); if (r.jugaron) r.jugaron = cambia(r.jugaron); if (r.deben) r.deben = cambia(r.deben); });
+      j.nombre = nuevo; guardarCfg();
+    }
+    cerrarCapa(); if (fin) fin(); else render();
   }
   function empezarElegidos() {
     if (elig.sel.length < minimoJugadores()) { aviso(minimoJugadores() > 1 ? 'Elige al menos 2 jugadores' : 'Elige al menos un jugador'); return; }
@@ -522,6 +659,7 @@
   function porEquipos() { return !!cfg.ajustes.equipos && cfg.ajustes.tipoJuego !== 'liga'; }
   function despuesDeFotos() {
     apagarCamara();
+    if (flujo.alFin) { flujo.alFin(); return; }
     var aj = cfg.ajustes;
     var solos = aj.tipoJuego === 'torneo' || aj.tipoJuego === 'desafio';
     if (!solos && porEquipos()) { flujo.sorteo = 'equipos'; ir('sorteo'); }
@@ -750,17 +888,22 @@
   function rFoto() {
     var j = flujo.fotos[flujo.iFoto]; if (!j) { despuesDeFotos(); return; }
     chips([[T.jugadores, (flujo.iFoto + 1) + ' / ' + flujo.fotos.length]]);
-    var lista = flujo.fotos.map(function (x, i) {
+    var dsd = Math.max(0, Math.min(flujo.iFoto - 1, flujo.fotos.length - 4)), B3 = botonesFoto(); if (fotoSel >= B3.length) fotoSel = 0;
+    var lista = flujo.fotos.slice(dsd, dsd + 4).map(function (x, k) {
+      var i = dsd + k;
       return '<div class="' + (i === flujo.iFoto ? 'card on' : 'card') + ' f ac" style="height:104px;padding:0 20px;margin-top:14px"><span class="av" style="width:72px;height:72px;margin-right:18px">' + foto(x) + '</span>' +
         '<span class="fc"><b style="font-size:28px">' + esc(x.nombre) + '</b><span class="mu" style="font-size:18px">' + (i < flujo.iFoto ? 'Lista' : i === flujo.iFoto ? 'Ahora' : 'Pendiente') + '</span></span></div>';
     }).join('');
     $('pant').innerHTML = '<div class="cuerpo" style="display:grid;grid-template-columns:1240px 1fr;grid-gap:48px">' +
       '<div class="fc"><div class="f jb" style="align-items:flex-end;margin-bottom:20px"><h1 class="h1" style="font-size:60px">' + esc(T.fotoJugador) + '</h1><span class="disp acc2" style="font-size:34px">' + esc(j.nombre) + '</span></div>' +
       '<div class="card" style="flex:1;overflow:hidden"><div id="camara"><div class="ovalo"></div><span class="num cuenta" id="cuenta"></span><span class="nota">La pantalla recorta el centro de la foto, nunca la aplasta</span></div></div></div>' +
-      '<div class="fc"><span class="lb">' + esc(T.jugadores) + '</span>' + lista + '</div></div>';
-    pie(camEstado === 'revisar' ? [['B', T.repetir], ['START', T.aceptar], ['ATRAS', T.omitir]] : [['A', T.tomarFoto], ['ATRAS', T.omitir]]);
+      '<div class="fc"><span class="lb">' + esc(T.jugadores) + '</span>' + lista + '<div class="ft-bts">' + B3.map(function (b, i) { return '<span class="' + (i === fotoSel ? 'btn' : 'btn2') + '">' + esc(b[1]) + '</span>'; }).join('') + '</div></div></div>';
+    pie([['CAMBIAR', T.moverse], ['ACEPTAR', T.elegir]]);
     encenderCamara();
   }
+  /** Todo con dos botones: tomarla, seguir sin foto o devolverse (así nunca se queda ahí si no hay cámara) */
+  var fotoSel = 0;
+  function botonesFoto() { return camEstado === 'revisar' ? [['usar', 'Usar esta foto'], ['repetir', T.repetir], ['volver', 'Volver']] : [['tomar', T.tomarFoto]].concat(flujo.alFin ? [] : [['sin', 'Seguir sin foto']], [['volver', 'Volver']]); }
   function encenderCamara() {
     var cont = $('camara'); if (!cont) return;
     if (camEstado === 'revisar' && capturaUrl) { var im = document.createElement('img'); im.className = 'cap'; im.src = capturaUrl; cont.appendChild(im); return; }
@@ -777,21 +920,29 @@
     camEstado = 'cuenta'; var n = 3;
     (function tic() {
       var c = $('cuenta'); if (c) c.textContent = n > 0 ? n : '';
+      if (pant !== 'foto' || !v.isConnected) { camEstado = 'vivo'; return; }
       if (n > 0) { n--; setTimeout(tic, 800); return; }
       var cv = document.createElement('canvas'); var w = v.videoWidth || 1280, h = v.videoHeight || 720;
       cv.width = w; cv.height = h; var g = cv.getContext('2d'); g.translate(w, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, w, h);
-      cv.toBlob(function (b) { capturaBlob = b; capturaUrl = URL.createObjectURL(b); camEstado = 'revisar'; render(); }, 'image/jpeg', 0.86);
+      cv.toBlob(function (b) { capturaBlob = b; capturaUrl = URL.createObjectURL(b); if (pant !== 'foto') { camEstado = 'vivo'; return; } camEstado = 'revisar'; fotoSel = 0; render(); }, 'image/jpeg', 0.86);
     })();
   }
   function accFoto(a) {
-    var j = flujo.fotos[flujo.iFoto];
-    if (camEstado === 'vivo' && (a === 'A' || a === 'START')) tomarFoto();
-    else if (camEstado === 'revisar' && (a === 'B' || a === 'A')) { camEstado = 'vivo'; capturaUrl = null; render(); }
-    else if (camEstado === 'revisar' && a === 'START') {
+    var j = flujo.fotos[flujo.iFoto], L = botonesFoto();
+    if (!j || camEstado === 'cuenta') return;
+    if (a === 'A' || a === 'ABAJO' || a === 'DER') { fotoSel = (fotoSel + 1) % L.length; Sonido.efecto('menu'); botonesFotoVer(); return; }
+    if (a === 'ARRIBA' || a === 'IZQ') { fotoSel = (fotoSel - 1 + L.length) % L.length; botonesFotoVer(); return; }
+    var q = a === 'ATRAS' ? 'volver' : a === 'B' || a === 'START' ? L[fotoSel][0] : '';
+    if (q === 'tomar') { if (!document.querySelector('#camara video')) aviso('Esta máquina no tiene cámara disponible'); else tomarFoto(); }
+    else if (q === 'repetir') { camEstado = 'vivo'; capturaUrl = null; fotoSel = 0; render(); }
+    else if (q === 'usar') {
       api.subir('foto_' + j.id, capturaBlob, 'jpg').catch(function () { aviso('No se pudo guardar la foto'); });
-      camEstado = 'vivo'; capturaUrl = null; flujo.iFoto++; render();
-    } else if (a === 'ATRAS') { camEstado = 'vivo'; despuesDeFotos(); }
+      camEstado = 'vivo'; capturaUrl = null; fotoSel = 0; flujo.iFoto++; render();
+    } else if (q === 'sin') { camEstado = 'vivo'; fotoSel = 0; flujo.iFoto++; render(); }
+    else if (q === 'volver') { camEstado = 'vivo'; capturaUrl = null; fotoSel = 0; if (flujo.alFin) despuesDeFotos(); else ir(elig ? 'elegir' : 'config'); }
   }
+  /** Solo cambia cuál está marcado: la cámara no se apaga ni parpadea */
+  function botonesFotoVer() { Array.prototype.forEach.call(document.querySelectorAll('.ft-bts > span'), function (e, i) { e.className = i === fotoSel ? 'btn' : 'btn2'; }); }
 
   // ============================================================ SORTEOS
   var sorteo = null, calorIv = null;
@@ -830,7 +981,7 @@
     $('pant').innerHTML = '<div class="cuerpo" style="display:grid;grid-template-columns:600px minmax(0,1fr);grid-gap:56px">' +
       '<div class="fc"><h1 class="h1" style="font-size:60px;margin-bottom:24px">' + esc(esTorneo ? 'Sorteo de llaves' : T.sorteoSalida) + '</h1>' + izq + '</div>' +
       '<div class="fc"><div class="f jb mu" style="padding:0 22px 14px;font-size:16px;letter-spacing:.12em;text-transform:uppercase"><span>' + (esTorneo ? 'Puesto en las llaves' : 'Orden de salida') + '</span><span>' + Object.keys(sorteo.vistos).length + ' de ' + n + '</span></div>' + der + '</div></div>';
-    pie(listo ? [['ACEPTAR', T.empezar]] : [['ACEPTAR', 'Ver todo el sorteo']]);
+    pie([['CAMBIAR', 'Volver'], ['ACEPTAR', listo ? T.empezar : 'Ver todo el sorteo']]);
     if (!listo && act) girarNumero(n, sorteo.res.indexOf(act) + 1);
   }
   /** El número "gira" y cae en el puesto que le salió al jugador */
@@ -894,11 +1045,12 @@
         return '<div class="card' + (q === eqUlt ? ' on' : '') + ' fc" style="padding:28px"><span class="disp" style="font-size:40px">' + esc(q.nombre) + '</span>' +
           q.miembros.map(function (m) { return '<div class="f ac" style="height:64px;border-top:1px solid var(--ln);margin-top:12px"><span class="av" style="width:48px;height:48px;margin-right:16px">' + foto(m) + '</span><b style="font-size:26px">' + esc(m.nombre) + '</b></div>'; }).join('') + '</div>';
       }).join('') + '</div></div>';
-    pie([['START', sorteo.paso >= sorteo.jug.length ? T.empezar : T.sorteador]]);
+    pie([['CAMBIAR', 'Volver'], ['ACEPTAR', sorteo.paso >= sorteo.jug.length ? T.empezar : T.sorteador]]);
   }
   function mezclar(a) { for (var i = a.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[k]; a[k] = t; } return a; }
   function accSorteo(a) {
     if (!sorteo) return;
+    if (a === 'A' || a === 'ATRAS') { clearTimeout(sorteo.t); sorteo = null; Sonido.efecto('menu'); ir(elig ? 'elegir' : 'config'); return; }
     var total = flujo.sorteo === 'equipos' ? sorteo.jug.length : sorteo.res.length;
     if (a === 'START' || a === 'B') {
       if (flujo.sorteo === 'equipos' ? sorteo.paso >= total : sorteo.fin) terminarSorteo();
@@ -936,7 +1088,7 @@
         '<span class="mu" style="font-size:20px">' + esc(T.monona) + ': <b style="color:var(--tx)" id="cMon"></b></span><span class="mu" style="font-size:20px">' + esc(T.descuento) + ': <b style="color:var(--tx)" id="cDes"></b></span>' +
         '<span class="mu" style="font-size:20px;margin-left:auto" id="cExtra"></span></div>';
       else cont.innerHTML = '<div class="grupo"><div class="f">' + tarjeta(act) + '</div><div class="lista"><div class="cabl"><span style="width:56px">Pos</span><span class="fl">' + esc(T.jugadores) + '</span><span>Puntos</span></div>' +
-        st.comps.map(fila).join('') + '</div></div>';
+        st.comps.map(fila).join('') + '<div class="ganan" id="ganan"></div></div></div>';
     }
     var orden = st.comps.slice().sort(function (a, b) {
       if (a.puesto != null && b.puesto != null) return a.puesto - b.puesto;
@@ -1001,12 +1153,21 @@
       el.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1)'; el.style.transform = '';
     });
     if (!dos) {
-      var alto = Math.min(150, Math.floor((826 - 12 * n) / n)), fa = Math.max(44, alto - 26);
+      // Quien ya ganó sale de la lista y pasa a "Ganadores": arriba quedan solo los que siguen lanzando
+      var gz = $('ganan'), G = orden.filter(function (c) { return c.puesto != null || c.esperaGanar; });
+      n = Math.max(1, st.comps.length - G.length);
+      Array.prototype.forEach.call(cont.querySelectorAll('.fj'), function (el) { var id = el.getAttribute('data-id'); el.style.display = G.some(function (c) { return c.id === id; }) ? 'none' : ''; });
+      var porF = 6, filasG = Math.ceil(G.length / porF), altoG = G.length ? 46 + filasG * (filasG > 1 ? 84 : 104) + 18 : 0, hg = '';
+      if (G.length) hg = '<div class="gn-t"><span class="gn-ic">' + ICO.trofeo + '</span>Ganadores</div><div class="gn-l' + (filasG > 1 ? ' varias' : '') + '">' + G.map(function (c) {
+        var p = puestoVer(c, st); return '<span class="gn"><span class="av">' + foto(c.miembros[0]) + '</span><i>' + (c.puesto == null ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>' : p == null ? 'Inv' : p + '°') + '</i><b style="font-size:' + Math.max(12, Math.min(18, Math.floor(112 / (c.nombre.length * .58)))) + 'px">' + esc(c.nombre) + '</b></span>'; }).join('') + '</div>';
+      if (gz._h !== hg) { gz._h = hg; gz.innerHTML = hg; } gz.style.display = G.length ? '' : 'none';
+      var muchos = n > 9, sep = muchos ? 6 : 12, alto = Math.min(150, Math.floor((826 - altoG - sep * n) / n)), fa = muchos ? alto - 8 : Math.max(44, alto - 26);
       Array.prototype.forEach.call(cont.querySelectorAll('.fj'), function (el) {
-        el.style.height = alto + 'px';
+        el.style.height = alto + 'px'; el.style.marginTop = sep + 'px';
+        el.querySelector('.bar').style.display = muchos ? 'none' : '';
         var a = el.querySelector('.av'); a.style.width = fa + 'px'; a.style.height = fa + 'px';
-        el.querySelector('.nm').style.fontSize = Math.min(30, Math.round(alto * .3)) + 'px';
-        el.querySelector('.pt').style.fontSize = Math.min(54, Math.round(alto * .45)) + 'px';
+        el.querySelector('.nm').style.fontSize = (muchos ? Math.min(30, Math.round(alto * .58)) : Math.max(24, Math.min(34, Math.round(alto * .3)))) + 'px';
+        el.querySelector('.pt').style.fontSize = Math.min(54, Math.round(alto * (muchos ? .8 : .45))) + 'px';
       });
     }
     var esf = $('esf');
@@ -1035,6 +1196,7 @@
   function deshacerJugada() {
     var fin = motor.st.fase === 'fin';
     if (!motor.deshacer()) return false;
+    festejo = 0; porCelebrar = [];
     if (fin && motor.st.fase !== 'fin') anularGanadorTorneo();
     // Nunca se vuelve a la mitad de una ruleta (quedaría esperando un giro que ya no está): se deshace hasta la bola
     while ((motor.st.pendiente || motor.st.esperaContinuar) && motor.deshacer()) { }
@@ -1081,6 +1243,9 @@
   }
 
   // ------------------------------------------------------------ eventos del motor
+  /** Alguien acaba de ganar: hasta que den ACEPTAR no se nombra a nadie más ni cuentan las bolas (son las que le sobraron o las que están recogiendo) */
+  var festejo = 0, porCelebrar = [];
+  function festejando() { return Date.now() < festejo || !!(capa && (capa.tipo === 'meta' || (capa.tipo === 'ganador' && !capa.fin))); }
   function alEvento(tipo, d) {
     var aj = cfg.ajustes;
     if (tipo === 'tiro') {
@@ -1092,10 +1257,12 @@
       etiqueta(et, '+' + fmt(h.valor), d.jugador.nombre);
       if (celebra) confeti(h.tipo === 'rana' ? 2600 : 1600);
     } else if (tipo === 'turno') {
-      darTurno(d.comp, d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
+      // Mientras se celebra a quien ganó no se nombra al siguiente: se anuncia cuando den ACEPTAR
+      if (!festejando()) darTurno(d.comp, d.jugador, motor ? motor.st.comps.indexOf(d.comp) + 1 : 1);
     } else if (tipo === 'igualar') {
       // Llegó a la meta pero faltan jugadores en la ronda: se le celebra y los demás igualan
-      setTimeout(function () { if (motor && motor.st.comps.some(function (x) { return x.id === d.comp.id && (x.esperaGanar || x.puesto != null); })) mostrarLlegoMeta(d); }, 700);
+      quitarCartel(); d.comp.festejado = true; festejo = Date.now() + 1500;
+      setTimeout(function () { if (motor && motor.st.comps.some(function (x) { return x.id === d.comp.id && (x.esperaGanar || x.puesto != null); })) mostrarLlegoMeta(d); else festejo = 0; }, 350);
     } else if (tipo === 'perdida') {
       turnoN++; terminarConstruccion();
       var ct2 = $('c-turno'); if (ct2) ct2.className = '';
@@ -1128,9 +1295,19 @@
       alCallar(900, 9000, function () { if (motor === mio && mio && mio.st.pendiente && mio.st.pendiente === pend) mostrarRuleta(d); });
     } else if (tipo === 'ganador') {
       quitarCartel();
-      if (!d.fin) setTimeout(function () { if (motor && motor.st.esperaContinuar) mostrarGanador(d.comp, false); }, 700);
-      // Llegaron varios en la misma ronda: los demás quedan en los puestos siguientes
-      if (d.otros && d.otros.length) setTimeout(function () { aviso('También llegaron: ' + d.otros.map(function (x) { return x.nombre + ' ' + x.puesto + '°'; }).join(' · '), 5000); }, 1400);
+      // A cada quien se le nombra y se le celebra una sola vez: los que ya se celebraron al llegar a la meta solo toman su puesto
+      var tomaron = motor.st.comps.filter(function (x) { return x === d.comp || (d.otros || []).some(function (o) { return o.puesto === x.puesto; }); }).sort(function (a, b) { return a.puesto - b.puesto; });
+      var nuevos = tomaron.filter(function (x) { return !x.festejado; }), mg = motor;
+      nuevos.forEach(function (x) { x.festejado = true; });
+      porCelebrar = d.fin ? nuevos : [];
+      if (!d.fin) {
+        var dicePuestos = function () { if (tomaron.length > 1 || !nuevos.length) aviso(tomaron.map(function (x) { var p = puestoVer(x); return (p == null ? '' : p + '° ') + x.nombre; }).join(' · '), 5000); };
+        if (nuevos.length) {
+          festejo = Date.now() + 1500;
+          setTimeout(function () { if (motor === mg && mg.st.esperaContinuar) mostrarGanador(nuevos[0], false, { cola: nuevos.slice(1) }); else festejo = 0; }, 350);
+          setTimeout(function () { if (motor === mg && tomaron.length > nuevos.length) dicePuestos(); }, 1400);
+        } else alCallar(700, 9000, function () { if (motor === mg && mg.st.esperaContinuar && !capa) { dicePuestos(); siguienteTrasGanador(); } });
+      }
     } else if (tipo === 'fin') {
       quitarCartel();
       if (motor.st.tipo === 'liga' && motor.st.ligaRes) {
@@ -1145,8 +1322,17 @@
         guardarRonda(ronda, 0);
       }
       var g = d.orden[0];
+      if (motor.st.tipo === 'liga') g = d.orden.filter(function (x) { return !x.invitado; })[0] || g;   // el invitado no se queda con el primer puesto
       registrarGanadorTorneo(g);
-      setTimeout(function () { mostrarGanador(g, true); }, 900);
+      // Quien acaba de ganar un puesto también tiene su celebración antes de los resultados
+      var cierran = porCelebrar.filter(function (x) { return x !== g; }), mf = motor, ya = !!g.festejado && porCelebrar.indexOf(g) < 0;
+      porCelebrar = [];
+      if (cierran.length) festejo = Date.now() + 1700;
+      setTimeout(function () {
+        if (motor !== mf || mf.st.fase !== 'fin') return;
+        if (cierran.length) mostrarGanador(cierran[0], false, { cola: cierran.slice(1), luego: function () { mostrarGanador(g, true, { callado: ya }); } });
+        else mostrarGanador(g, true, { callado: ya });
+      }, 900);
     }
     if (pant === 'partida') setTimeout(rPartida, 0);
   }
@@ -1169,7 +1355,7 @@
     });
   }
   function bola(h) {
-    if (!motor || motor.st.fase !== 'jugando') return;
+    if (!motor || motor.st.fase !== 'jugando' || festejando()) return;
     if (motor.st.pendiente || motor.st.esperaContinuar || (capa && capa.tipo === 'ruleta')) { bolasEnEspera.push(h); return; }
     clearTimeout(turnoT);
     // Ya lanzó todas sus esferas: esta bola es del siguiente jugador (nunca se le suman más bolas de las del turno)
@@ -1211,7 +1397,7 @@
     opc = opc || {};
     var c = $('c-tiro'); if (!c) return;
     var q = quienEs(ju), st = motor && motor.st;
-    var tarjeta = pant === 'partida' && q ? document.querySelector('#escenario .tj[data-id="' + (window.CSS && CSS.escape ? CSS.escape(q.c.id) : q.c.id) + '"] .foto') : null;
+    var tarjeta = pant === 'desafio' ? document.querySelector('#escenario .ds-foto') : pant === 'partida' && q ? document.querySelector('#escenario .tj[data-id="' + (window.CSS && CSS.escape ? CSS.escape(q.c.id) : q.c.id) + '"] .foto') : null;
     var grande = !!et && va !== '+0';
     var estilo = opc.estilo || (!grande ? 'c' : ['a', 'b', 'c'][anEstilo++ % 3]);
     if (estilo === 'c' && !tarjeta) estilo = grande ? 'a' : 'mini';
@@ -1223,7 +1409,7 @@
     var vaH = va ? '<span class="num an-va">' + esc(va) + '</span>' : '';
     var etH = et ? '<span class="h1 an-et">' + esc(et) + '</span>' : '';
     var tri = '<i class="an-tri" aria-hidden="true"><b></b><b></b><b></b></i>';
-    var viejo = document.querySelector('.an-c'); if (viejo) viejo.parentNode.removeChild(viejo);
+    var viejo = document.querySelector('.an-c'); if (viejo) { viejo.parentNode.classList.remove('con-tiro'); viejo.parentNode.removeChild(viejo); }
     clearTimeout(tiroT);
     c.className = 'capa';
     if (estilo === 'a') {
@@ -1238,13 +1424,13 @@
       c.className = 'capa oculto'; c.innerHTML = '';
       var d = document.createElement('div'); d.className = 'an-c';
       d.innerHTML = (bolaTx ? '<span class="tag an-bola">' + esc(bolaTx) + '</span>' : '') + etH + vaH;
-      tarjeta.appendChild(d);
+      tarjeta.appendChild(d); tarjeta.classList.add('con-tiro');
       ajustarTexto(d.querySelector('.an-et'), tarjeta.clientWidth - 60); ajustarTexto(d.querySelector('.an-va'), tarjeta.clientWidth - 60);
       // También a lo alto: con la etiqueta "Bola X de Y" arriba, el título y el valor caben sin tocarla ni tocarse
       var et2 = d.querySelector('.an-et'), va2 = d.querySelector('.an-va');
       var disp = tarjeta.clientHeight - (bolaTx ? 124 : 40), alto = (et2 ? et2.offsetHeight : 0) + (va2 ? va2.offsetHeight : 0);
       if (disp > 0 && alto > disp) { var fx = Math.max(.35, disp / alto); [et2, va2].forEach(function (x) { if (x) x.style.fontSize = Math.floor(parseFloat(getComputedStyle(x).fontSize) * fx) + 'px'; }); }
-      tiroT = setTimeout(function () { d.classList.add('fuera'); setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 350); }, 1900);
+      tiroT = setTimeout(function () { d.classList.add('fuera'); setTimeout(function () { if (d.parentNode) { d.parentNode.classList.remove('con-tiro'); d.parentNode.removeChild(d); } }, 350); }, 1900);
       return;
     } else {
       c.innerHTML = '<div class="an an-mini">' + (ju ? '<span class="lb">' + esc(ju) + '</span>' : '') + etH + vaH + '</div>';
@@ -1337,24 +1523,27 @@
   }
 
   // ------------------------------------------------------------ ganador / revancha
+  /** La celebración de alguien, a pantalla completa: su foto grande fundida con la tarjeta y su nombre y puntos al lado */
+  function celebracionGrande(c, m, titulo, sigue) {
+    var L = c.nombre.length, eq = c.miembros.length > 1;
+    return '<div class="cg"><div class="rg-gan card on"><div class="' + claseFoto(m) + ' rg-foto">' + fotoEntera(m) + '</div></div><div class="cg-tx"><span class="acc">' + ICO.trofeo + '</span>' +
+      '<span class="lb cg-ti">' + esc(titulo) + '</span><h1 class="h1 cg-nm" style="font-size:' + (L > 16 ? 76 : L > 11 ? 96 : L > 7 ? 124 : 160) + 'px">' + esc(c.nombre) + '</h1>' +
+      '<span class="cg-pt"><b class="num">' + fmt(c.puntos) + '</b><i>puntos</i></span>' +
+      (eq ? '<div class="cg-eq">' + c.miembros.slice(0, 7).map(function (x) { return '<span class="av">' + foto(x) + '</span>'; }).join('') + '</div>' : '') +
+      '<span class="cg-ok"><span class="kc">ACEPTAR</span>' + esc(sigue) + '</span></div></div>';
+  }
   /** Celebración de quien llegó a la meta cuando los demás todavía deben igualar la ronda */
   function mostrarLlegoMeta(d) {
     if (!motor) return;
     var c = d.comp, m = c.miembros[(c.mi || 0) % c.miembros.length] || c.miembros[0];
-    var titulo = d.motivo === 'monona' ? T.mononaT : d.motivo === 'loteria' ? T.ganaLoteria : '¡Llegó a la meta!';
+    var titulo = d.motivo === 'monona' ? T.mononaT : d.motivo === 'loteria' ? T.ganaLoteria : tituloGano(c);
     capa = { tipo: 'meta', t0: Date.now() };
     var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
-    el.innerHTML = '<div class="fc ac" style="position:absolute;left:0;right:0;top:150px"><span class="acc">' + ICO.trofeo + '</span>' +
-      '<span class="lb" style="font-size:26px;margin-top:10px">' + esc(titulo) + '</span>' +
-      '<h1 class="h1" style="font-size:120px;margin-top:6px">' + esc(c.nombre) + '</h1>' +
-      '<span class="num" style="font-size:90px">' + fmt(c.puntos) + ' pts</span>' +
-      '<span class="av" style="width:200px;height:200px;border:6px solid var(--ac);margin-top:24px">' + foto(m) + '</span>' +
-      '<span class="card" style="margin-top:34px;padding:16px 34px;font-size:28px;font-weight:700">Los demás lanzan para igualar la ronda</span></div>';
+    el.innerHTML = celebracionGrande(c, m, titulo, 'Seguir la ronda');
     el.classList.remove('oculto');
-    confeti(4000); Sonido.ganador(m, { n: numJugador(c), frase: 'meta' });
+    fiesta(9000); Sonido.ganador(m, { n: numJugador(c), frase: 'meta' });
     pie([['ACEPTAR', 'Seguir jugando']]);
-    // Se cierra solo a los 6 s (solo este aviso: si ya se abrió el de otro jugador, ese tiene su propio reloj)
-    var esta = capa; alCallar(6000, 20000, function () { if (capa === esta) cerrarLlegoMeta(); });
+    // No se cierra solo: la celebración dura lo que quieran, hasta que den ACEPTAR
   }
   function cerrarLlegoMeta() {
     if (!(capa && capa.tipo === 'meta')) return false;
@@ -1367,50 +1556,67 @@
   }
   /** "Siguiente" con alguien que acaba de ganar en pantalla: pasa al que sigue (nunca se queda en quien ya ganó) */
   function siguienteTrasGanador() {
+    if (motor && capa && capa.tipo === 'ganador' && !capa.fin) return seguirTrasGanador();
     if (!motor || !motor.st.esperaContinuar) return false;
-    if (capa && capa.tipo === 'ganador') return seguirTrasGanador();
     if (capa) return false;
     resultado(motor.continuar()); rPartida(); soltarEspera(); return true;
   }
   /** Ganó uno pero la partida sigue (se juegan todos los puestos): vuelve a la partida */
   function seguirTrasGanador() {
     if (!(capa && capa.tipo === 'ganador' && !capa.fin) || !motor) return false;
-    cerrarCapa(); resultado(motor.continuar()); rPartida(); soltarEspera();
+    var o = capa.opc || {};
+    cerrarCapa();
+    if (o.cola && o.cola.length) { mostrarGanador(o.cola[0], false, { cola: o.cola.slice(1), luego: o.luego }); return true; }
+    if (o.luego) { o.luego(); return true; }
+    resultado(motor.continuar()); rPartida(); soltarEspera();
     return true;
+  }
+  /** En la liga el invitado no ocupa puesto: aunque gane, los puestos se cuentan solo entre los de la liga */
+  function puestoVer(c, st) {
+    st = st || (motor && motor.st);
+    if (!st || st.tipo !== 'liga') return c.puesto;
+    if (c.invitado || c.puesto == null) return null;
+    return 1 + st.comps.filter(function (x) { return !x.invitado && x.puesto != null && x.puesto < c.puesto; }).length;
+  }
+  function tituloGano(c) {
+    if (motor && motor.st.tipo === 'liga' && c.invitado) return '¡Ganó! · Invitado';
+    var p = puestoVer(c); return p != null && p > 1 ? '¡Ganó! · ' + p + '° puesto' : '¡Ganador!';
   }
   /** Etiqueta de puesto como en la máquina original: Ganador, Subcampeón, Tercero… y "Acabó" para el último */
   function nombrePuesto(c, st) {
     if (c.perdio && c.puesto > 3 && st && st.fase === 'fin') return 'Acabó';
-    return c.puesto === 1 ? 'Ganador' : c.puesto === 2 ? 'Subcampeón' : c.puesto === 3 ? 'Tercero' : c.puesto + '° puesto';
+    var p = puestoVer(c, st); if (p == null) return T.invitado;
+    return p === 1 ? 'Ganador' : p === 2 ? 'Subcampeón' : p === 3 ? 'Tercero' : p + '° puesto';
   }
   function clasePuesto(c, st) {
     if (c.perdio && c.puesto > 3 && st && st.fase === 'fin') return 'pz-acabo';
-    return c.puesto === 1 ? 'pz-1' : c.puesto === 2 ? 'pz-2' : c.puesto === 3 ? 'pz-3' : 'pz-n';
+    var p = puestoVer(c, st); return p === 1 ? 'pz-1' : p === 2 ? 'pz-2' : p === 3 ? 'pz-3' : 'pz-n';
   }
   /** Número del jugador en la partida (el mismo del audio "Jugador N" del cambio de turno) */
   function numJugador(c) { return motor && motor.st ? motor.st.comps.indexOf(c) + 1 : 0; }
-  function mostrarGanador(c, fin) {
-    if (fin && torneo && torneo.ultimo && motor && motor.st && motor.st.tipo === 'torneo') { ganadorTorneo(c); return; }
+  /** opc: {cola: otros por celebrar, luego: qué sigue al dar ACEPTAR, callado: ya se nombró} */
+  function mostrarGanador(c, fin, opc) {
+    opc = opc || {};
+    if (fin && torneo && torneo.ultimo && motor && motor.st && motor.st.tipo === 'torneo') { ganadorTorneo(c, opc.callado); return; }
     var m = c.miembros[0], st = motor.st;
     if (fin) { try { localStorage.setItem('blUltimoGanador', JSON.stringify({ n: c.nombre, p: c.puntos })); } catch (e) { } }
-    capa = { tipo: 'ganador', fin: fin, sel: 0 };
+    capa = { tipo: 'ganador', fin: fin, sel: 0, t0: Date.now(), opc: opc };
     var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
-    var cuerpo = '<div class="fc ac" style="position:absolute;left:0;right:0;top:46px"><span class="acc">' + ICO.trofeo + '</span><span class="lb" style="font-size:22px;margin-top:6px">' + esc(fin ? T.chicoTerminado : c.puesto + '° ' + T.puesto) + '</span>' +
-      '<h1 class="h1 corta" style="font-size:' + (c.nombre.length > 12 ? 92 : 124) + 'px;margin-top:8px">' + esc(c.nombre) + '</h1><span class="num" style="font-size:54px;margin-top:6px">' + fmt(c.puntos) + ' puntos</span></div>';
+    var cuerpo = '';
     if (fin) {
       var orden = st.comps.slice().sort(function (a, b) { return a.puesto - b.puesto; });
       if (st.tipo === 'liga') {
         // Diseño en columna (flex): encabezado, tabla + pozo, revancha. Nada usa posiciones fijas que puedan pisarse.
         var P = cfg.liga.puntos || [], k = 0;
-        var lista = [], sum = 0;
-        orden.forEach(function (x) { if (sum < P.length && lista.length < 7) { lista.push(x); if (!x.invitado) sum++; } });
+        // Los de la liga, del primero al último con sus puestos de liga; los invitados al final, sin puesto
+        var lista = orden.filter(function (x) { return !x.invitado; }).concat(orden.filter(function (x) { return x.invitado; }));
         var pg = st.ligaPago, pozo = B.pozoLiga(cfg.liga).total + (pg && !cfg.liga.rondas.some(function (r) { return r.id === pg.id; }) ? pg.pagaron * pg.aporte : 0);
         cuerpo = resultadosGrandes({ titulo: T.chicoTerminado, j: c.miembros[0], nombre: c.nombre, valor: fmt(c.puntos), unidad: 'puntos', pregunta: T.revancha,
-          filas: lista.map(function (x) { return { puesto: x.puesto, j: x.miembros[0], nombre: x.nombre, nota: x.invitado ? T.invitado : fmt(x.puntos) + ' pts', valor: x.invitado ? '' : (k < P.length ? '+' + fmt(P[k++]) : '—'), texto: x.invitado ? T.noSuma : '' }; }),
+          filas: lista.map(function (x) { return { puesto: puestoVer(x, st), gris: !!x.invitado, j: x.miembros[0], nombre: x.nombre, nota: x.invitado ? T.invitado : fmt(x.puntos) + ' pts', valor: x.invitado ? '' : (k < P.length ? '+' + fmt(P[k++]) : '—'), texto: x.invitado ? T.noSuma : '' }; }),
           extra: pg && pg.aporte ? '<div class="rg-pozo card on"><span class="lb">Pozo de la liga</span><b class="num">' + B.pesos(pozo) + '</b><span class="rg-ron">Esta ronda<em>' + pg.pagaron + ' × ' + B.pesos(pg.aporte) + '</em></span></div>' : '' });
         el.innerHTML = cuerpo; el.classList.remove('oculto');
-        confeti(9000); Sonido.ganador(m, { n: numJugador(c), puesto: 1 });
-        pie([['B', T.cambiar], ['START', T.confirmar]]); publicar();
+        fiesta(9000); Sonido.ganador(m, { n: numJugador(c), puesto: 1, callado: opc.callado });
+        pie([['CAMBIAR', T.cambiar], ['ACEPTAR', T.confirmar]]); publicar();
         return;
       } else {
         // Todos los puestos, del primero al último (nadie queda por fuera)
@@ -1418,21 +1624,19 @@
           filas: orden.map(function (x) { return { puesto: x.puesto, j: x.miembros[0], nombre: x.nombre, pz: clasePuesto(x, st), nota: nombrePuesto(x, st), gris: !!x.perdio && x.puesto > 3, valor: fmt(x.puntos) }; }) });
       }
     } else {
-      cuerpo = cuerpo.replace('top:46px', 'top:200px') + '<div class="f jc" style="position:absolute;left:0;right:0;top:640px"><span class="av" style="width:220px;height:220px;border:6px solid var(--ac)">' + foto(m) + '</span></div>' +
-        '<div class="f jc" style="position:absolute;left:0;right:0;top:900px"><span class="card" style="padding:16px 34px;font-size:28px;font-weight:700">Los demás siguen jugando para definir los puestos</span></div>';
-      var esta = capa; alCallar(6500, 20000, function () { if (capa === esta) seguirTrasGanador(); });
+      cuerpo = celebracionGrande(c, m, tituloGano(c), opc.luego ? 'Ver los resultados' : 'Seguir la partida');
     }
     el.innerHTML = cuerpo; el.classList.remove('oculto');
-    confeti(fin ? 9000 : 4000);
-    Sonido.ganador(m, { n: numJugador(c), puesto: fin ? 1 : c.puesto });
-    pie(fin ? [['B', T.cambiar], ['START', T.confirmar]] : [['ACEPTAR', 'Seguir jugando']]);
+    fiesta(9000);
+    Sonido.ganador(m, { n: numJugador(c), puesto: fin ? 1 : c.puesto, callado: opc.callado });
+    pie(fin ? [['CAMBIAR', T.cambiar], ['ACEPTAR', T.confirmar]] : [['ACEPTAR', opc.luego ? 'Ver resultados' : 'Seguir jugando']]);
     publicar();
   }
   function marcarRevancha() {
     var si = $('revSi'), no = $('revNo'); if (!si) return;
     si.className = capa.sel === 0 ? 'btn' : 'btn2'; no.className = capa.sel === 1 ? 'btn' : 'btn2';
   }
-  function cerrarCapa() { capa = null; var el = $('capa'); el.classList.add('oculto'); el.innerHTML = ''; el.style.background = ''; pie([]); }
+  function cerrarCapa() { if (capa && capa.tipo === 'lista') AJ.limpiar(); capa = null; festejo = 0; var el = $('capa'); el.classList.add('oculto'); el.innerHTML = ''; el.style.background = ''; pie([]); }
   function revancha(si) {
     cerrarCapa(); Sonido.detenerTodo();
     if (si && ultimosComps) {
@@ -1454,7 +1658,7 @@
     var ct = $('c-turno'); if (ct) ct.className = '';   // el anuncio del turno no queda encima del menú
     mgAntes = ''; $('capa').innerHTML = ''; capa = { tipo: 'menu', sel: 0, t0: Date.now() }; dibujarMenuJuego();
   }
-  var OPS_MENU = function () { return [['continuar', T.continuar], ['agregar', T.agregar], ['pasar', T.pasarTurno], ['pasador', 'Pasador automático: ' + (cfg.ajustes.cambioAutomatico ? 'Encendido' : 'Apagado')], ['deshacer', T.deshacer], ['ruleta', T.ruletaBonus], ['musica', 'Música'], ['terminar', T.terminarJuego]].filter(function (o) { return o[0] !== 'agregar' || !motor || motor.st.tipo !== 'torneo'; }); };
+  var OPS_MENU = function () { return [['continuar', T.continuar], ['agregar', T.agregar], ['pasar', T.pasarTurno], ['pasador', 'Pasador automático: ' + (cfg.ajustes.cambioAutomatico ? 'Encendido' : 'Apagado')], ['deshacer', T.deshacer], ['puntos', 'Corregir puntos'], ['ruleta', T.ruletaBonus], ['musica', 'Música'], ['terminar', T.terminarJuego]].filter(function (o) { return o[0] !== 'agregar' || !motor || motor.st.tipo !== 'torneo'; }); };
   /** Prende o apaga el pasador automático en plena partida (desde el menú de la máquina o el celular) */
   function ponerPasador(v) {
     cfg.ajustes.cambioAutomatico = !!v; guardarCfg();
@@ -1465,7 +1669,7 @@
     if (pant === 'partida') rPartida();
   }
   /** Quién sigue: el próximo que todavía no ha terminado */
-  function proximoComp() { var c = motor.st.comps, n = c.length; for (var i = 1; i < n; i++) { var x = c[(motor.st.actual + i) % n]; if (!x.puesto && !x.perdio) return x; } return motor.actual(); }
+  function proximoComp() { var c = motor.st.comps, n = c.length; for (var i = 1; i < n; i++) { var x = c[(motor.st.actual + i) % n]; if (!x.puesto && !x.perdio && !x.esperaGanar) return x; } return motor.actual(); }
   function caraComp(c) { return c.miembros[(c.mi || 0) % c.miembros.length] || c.miembros[0]; }
   function nuevoDelMenu() { return cfg.jugadores.filter(function (j) { return !motor.st.comps.some(function (c) { return c.id === j.id; }); })[0]; }
   function dibujarMenuJuego() {
@@ -1478,10 +1682,11 @@
       pasar: ['ve', capaD('<path d="M20 78h84V34l78 66-78 66v-44H20z" fill="#FFF4D6"/>', 'd-empuja'), carasMg(sig === act ? [caraComp(act)] : [caraComp(act), caraComp(sig)]), 'Sigue', sig.nombre, act.nombre + ' termina su turno'],
       pasador: ['tu', DIB.turno(), dibMg(DIB.boton(auto)), 'Pasa el turno', auto ? 'Solo' : 'Con botón', auto ? 'Pasa al lanzar la última bola' : 'Se pasa con ACEPTAR'],
       deshacer: ['na', DIB.deshacer(), dibMg(DIB.deshacer()), 'Se borra', 'La última bola', 'Los puntos quedan como estaban'],
+      puntos: ['az', DIB.puntos(), dibMg(DIB.puntos()), 'Suma o resta', 'Puntos', 'De cualquier jugador'],
       ruleta: ['mo', DIB.ruleta(), dibMg(DIB.ruleta()), 'Gira para', act.nombre, 'Lo que salga se le suma'],
-      musica: ['tu', DIB.musica(), dibMg(DIB.musica()), 'Busca, pon y guarda', 'Canciones', 'También con los dos botones juntos'],
-      terminar: ['ma', DIB.trofeo(), empate ? dibMg(DIB.trofeo()) : carasMg([caraComp(lider)]), empate ? 'Van' : 'Va ganando', empate ? 'Empatados' : lider.nombre, 'Se acaba la partida ya']
-    }, N = es ? { continuar: 'Continuar', agregar: 'Agregar jugador', pasar: 'Pasar turno', pasador: 'Pasa el turno', deshacer: 'Deshacer', ruleta: 'Ruleta', musica: 'Música', terminar: 'Terminar' } : {};
+      musica: ['tu', DIB.musica(), dibMg(DIB.musica()), 'Busca, pon y guarda', 'Canciones', 'Busca y pon la que quieras'],
+      terminar: ['ma', DIB.trofeo(), empate ? dibMg(DIB.trofeo()) : carasMg([caraComp(lider)]), empate ? 'Van' : 'Va ganando', empate ? 'Empatados' : lider.nombre, 'Con resultados o sin guardar']
+    }, N = es ? { continuar: 'Continuar', agregar: 'Agregar jugador', pasar: 'Pasar turno', pasador: 'Pasa el turno', deshacer: 'Deshacer', puntos: 'Corregir puntos', ruleta: 'Ruleta', musica: 'Música', terminar: 'Terminar' } : {};
     var impar = L.length % 2 === 1, k = L[capa.sel][0], m = M[k], t = document.createElement('div');
     t.innerHTML = htmlMenuGrande({
       titulo: T.menu, chips: [[es ? 'Turno de' : '', act.nombre], [T.ronda, st.ronda]], sel: capa.sel,
@@ -1499,90 +1704,64 @@
     if (op === 'pasador') { ponerPasador(!cfg.ajustes.cambioAutomatico); dibujarMenuJuego(); return; }
     cerrarCapa();
     if (op === 'musica') { rPartida(); if (MZ()) MZ().abrir(); return; }
-    if (op === 'agregar') {
-      var n = motor.st.comps.length + 1, base = cfg.jugadores.filter(function (j) { return !motor.st.comps.some(function (c) { return c.id === j.id; }); })[0];
-      var j = base || { id: 'auto' + n + Date.now(), nombre: 'Jugador ' + n, av: (n % 19) + 1 };
-      motor.agregar({ id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }); firma = ''; aviso(T.agregar + ': ' + j.nombre);
-    } else if (op === 'pasar') resultado(motor.finTurno());
+    var pag = { agregar: AJ.agregar, puntos: AJ.puntos, terminar: AJ.terminarPartida }[op];
+    if (pag) { AJ.abrir(pag, 'capa', function () { cerrarCapa(); if (motor && motor.st.fase === 'jugando') { firma = ''; rPartida(); abrirMenuJuego(); } }); return; }
+    if (op === 'pasar') resultado(motor.finTurno());
     else if (op === 'deshacer') { if (deshacerJugada()) { firma = ''; aviso(T.deshacer); } }
     else if (op === 'ruleta') { resultado(motor.pedirRuleta('bonus', motor.actual())); }
-    else if (op === 'terminar') terminarYa();
     rPartida();
   }
 
   // ============================================================ OPERADOR
-  function opcionesOperador() {
-    var aj = cfg.ajustes, rango = function (a, b, s) { var r = []; for (var i = a; i <= b; i += (s || 1)) r.push(i); return r; };
-    return [
-      { k: 'videoIntro', t: 'Video de bienvenida al encender', vals: BOOL, lb: siNo },
-      { k: 'bolasInicio', t: 'Bolas al empezar cada partida', vals: BOOL, lb: siNo },
-      { k: 'tema', t: 'Tema visual', vals: ['taberna', 'neon', 'tv'], lb: function (v) { return v === 'tv' ? 'Transmisión' : v === 'neon' ? 'Neón' : 'Taberna'; } },
-      { k: 'idioma', t: 'Idioma', vals: ['es', 'en', 'fr'], lb: function (v) { return { es: 'Español', en: 'English', fr: 'Français' }[v]; } },
-      { k: 'maxJugadores', t: 'Máximo de jugadores', vals: rango(2, 16) },
-      { k: 'puntajeMaximo', t: 'Puntaje máximo', vals: rango(1000, 10000, 500), lb: fmt },
-      { k: 'bolasPorTurno', t: 'Bolas por turno', vals: rango(1, 12) },
-      { k: 'ruletaBonus', t: 'Rana del centro', vals: ['nunca', 'rana'], lb: function (v) { return v === 'rana' ? 'Gira la ruleta de bonus' : 'Valor fijo'; } },
-      { k: 'ruletaRanitas', t: 'Ruleta ranas pequeñas', vals: BOOL, lb: siNo },
-      { k: 'limiteBlanqueos', t: 'Blanqueos para descuento', vals: rango(1, 10) },
-      { k: 'tablero', t: 'Tablero de juego', vals: ['original', 'clasico', 'rana'], lb: function (v) { return v === 'rana' ? 'Rana' : v === 'clasico' ? 'Clásico' : 'Original de la máquina'; } },
-      { k: 'publicidad', t: 'Publicidad', vals: BOOL, lb: siNo },
-      { k: 'modoTeclado', t: 'Modo teclado', vals: ['estandar', 'combos'], lb: function (v) { return v === 'combos' ? 'Combos de huecos' : 'Estándar'; } },
-      { k: '__actualizar', t: 'Actualizar por internet', accion: true, lb: textoActu },
-      { k: '__red', t: 'Red propia de la máquina', accion: true, lb: function () { return info.red ? 'Encendida' : 'Apagada'; } },
-      { k: '__bt', t: 'Bluetooth para el celular', accion: true, lb: function () { return info.bt ? 'Hacer visible · ' + info.bt : 'Encender y hacer visible'; } },
-      { k: '__calibrar', t: 'Calibrar teclas del tablero', accion: true, lb: function () { return 'Empezar'; } },
-      { k: '__salir', t: 'Salir', accion: true, lb: function () { return ''; } }
-    ];
-  }
-  function rOperador() {
-    var ops = opcionesOperador(), aj = cfg.ajustes; if (sel >= ops.length) sel = ops.length - 1;
-    chips([['Acceso', 'Operador']]);
-    var vis = 11, ini = Math.max(0, Math.min(sel - 5, ops.length - vis));
-    var filas = ops.slice(ini, ini + vis).map(function (o, k) {
-      var i = ini + k, v = o.accion ? o.lb() : lbVal(o, aj[o.k]);
-      return '<div class="op row' + (i === sel ? ' on' : '') + '"><span class="t">' + esc(o.t) + '</span><span class="v" style="justify-content:flex-end">' + esc(v) + '</span></div>';
-    }).join('');
+  function rOperador() { if (AJ.abierto() === 'pant') AJ.dibujar(); else AJ.abrir(null, 'pant', function () { ir('config'); }); }
+  function ladoEquipo() {
     var teclasOk = cfg.tablero.filter(function (h) { return h.tecla; }).length;
-    $('pant').innerHTML = '<div class="cuerpo" style="display:grid;grid-template-columns:1150px 1fr;grid-gap:48px">' +
-      '<div class="menu compacto"><div class="f jb" style="align-items:flex-end;margin-bottom:4px"><h1 class="h1" style="font-size:56px">' + esc(T.operador) + '</h1><span class="mu" style="font-size:20px">' + (sel + 1) + ' / ' + ops.length + '</span></div>' + filas + '</div>' +
-      '<div class="fc"><div class="card fc" style="padding:32px"><span class="lb">Equipo</span>' +
-      [['Versión', '2.0'], ['WiFi', info.ip || '—'], ['Bluetooth', info.bt || '—'], ['Red propia', info.red ? info.red.ssid : 'Apagada'], ['Jugadas', fmt(cfg.contador.jugadas || 0)], ['Huecos calibrados', teclasOk + ' / ' + cfg.tablero.length]]
-        .map(function (r) { return '<div class="f jb" style="font-size:22px;border-bottom:1px solid var(--ln);padding:12px 0"><span class="mu">' + r[0] + '</span><b>' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
-      (info.red ? '<div class="card fc" style="padding:28px;margin-top:20px"><span class="lb">Red propia</span><span style="font-size:24px;margin-top:10px">' + esc(info.red.ssid) + '</span><span class="mu" style="font-size:20px">Clave: ' + esc(info.red.clave) + '</span></div>' : '') + '</div></div>';
-    pie([['A', T.siguiente], ['B', T.cambiar], ['START', T.confirmar]]);
+    return '<div class="card fc" style="padding:32px"><span class="lb">Equipo</span>' +
+      [['Versión', AN && AN.versionApp ? AN.versionApp() : 'Web'], ['WiFi', info.ip || '—'], ['Bluetooth', info.bt || '—'], ['Red propia', info.red ? info.red.ssid : 'Apagada'], ['Jugadas', fmt(cfg.contador.jugadas || 0)], ['Huecos calibrados', teclasOk + ' / ' + cfg.tablero.length]]
+        .map(function (r) { return '<div class="f jb" style="font-size:22px;border-bottom:1px solid var(--ln);padding:12px 0"><span class="mu" style="flex:none;margin-right:16px">' + r[0] + '</span><b class="corta">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
+      (info.red ? '<div class="card fc" style="padding:28px;margin-top:20px"><span class="lb">Red propia</span><span class="corta" style="font-size:24px;margin-top:10px">' + esc(info.red.ssid) + '</span><span class="mu" style="font-size:20px">Clave: ' + esc(info.red.clave) + '</span></div>' : '');
   }
-  function accOperador(a) {
-    var ops = opcionesOperador(), o = ops[sel], aj = cfg.ajustes;
-    if (a === 'A' || a === 'ABAJO') { sel = (sel + 1) % ops.length; render(); return; }
-    if (a === 'ARRIBA') { sel = (sel - 1 + ops.length) % ops.length; render(); return; }
-    if (a === 'ATRAS') { ir('inicio'); return; }
-    var dir = a === 'IZQ' ? -1 : 1;
-    if (!(a === 'B' || a === 'DER' || a === 'IZQ' || a === 'START')) return;
-    if (o.k === '__salir') { ir('inicio'); return; }
-    if (o.k === '__calibrar') { if (a === 'B' || a === 'START') iniciarCalibracion(); return; }
-    if (o.k === '__actualizar') {
-      if (!AN || !AN.actualizacionBuscar) { aviso('Solo disponible en la máquina'); return; }
-      if (actu.fase === 'disponible') AN.actualizacionInstalar(); else AN.actualizacionBuscar();
-      return;
-    }
-    if (o.k === '__red') { if (AN && AN.redPropia) AN.redPropia(!info.red); else aviso('Solo disponible en la máquina'); return; }
-    if (o.k === '__bt') { if (AN && AN.bluetoothVisible) AN.bluetoothVisible(); else aviso('Solo disponible en la máquina'); return; }
-    var i = o.vals.indexOf(aj[o.k]); aj[o.k] = o.vals[(i + dir + o.vals.length) % o.vals.length];
-    if (o.k === 'tablero') {
+  function soloMaquina(f) { return function () { if (!AN) aviso('Solo disponible en la máquina'); else f(); }; }
+  AJ.conectar({
+    cfg: function () { return cfg; }, guardar: guardarCfg, guardarYa: guardarYa, recargar: cargarConfig, aviso: aviso, foto: foto, ladoEquipo: ladoEquipo, textoActu: function () { return textoActu(); },
+    info: function () { return info; }, efecto: function () { Sonido.efecto('menu'); }, tema: aplicarTema, hayMusica: function () { return !!MZ() && !B.WEB; }, musica: function () { MZ().abrir(); },
+    texto: abrirTexto, renombrar: function (j, fin) { abrirNombre(j, false, fin); }, campeon: function (id) { guardarYa(); ir('inicio'); mostrarCampeon(id); }, records: guardarRecords, cerrarCapa: cerrarCapa,
+    paquetes: function (p) { Sonido.paquetes(p); }, silencio: function () { Sonido.detenerTodo(); }, sonar: function (u) { var x = new Audio(u); x.play().catch(function () { aviso('No se pudo escuchar'); }); },
+    probar: function (slot) { Sonido.probar(slot, null, { nombre: (cfg.jugadores[0] || {}).nombre || 'Jugador' }); }, probarClip: function (c) { Sonido.probar(null, null, { nombre: 'Jugador' }, null, c); },
+    calibrar: iniciarCalibracion, cambiarTablero: function () {
       var viejo = {}; cfg.tablero.forEach(function (h) { viejo[h.id] = h.tecla; });
-      cfg.tablero = B.clonar(B.TABLEROS[aj.tablero] || B.TABLEROS.original); cfg.tablero.forEach(function (h) { h.tecla = viejo[h.id] || h.tecla || ''; });
+      cfg.tablero = B.clonar(B.TABLEROS[cfg.ajustes.tablero] || B.TABLEROS.original); cfg.tablero.forEach(function (h) { h.tecla = viejo[h.id] || h.tecla || ''; });
+    },
+    foto1: function (j) { flujo = { fotos: [j], iFoto: 0, alFin: function () { ir('operador'); } }; camEstado = 'vivo'; capturaUrl = null; ir('foto'); },
+    actualizar: soloMaquina(function () { if (['disponible', 'permiso'].indexOf(actu.fase) >= 0 || (actu.fase === 'error' && actu.version)) AN.actualizacionInstalar(); else AN.actualizacionBuscar(); }),
+    red: soloMaquina(function () { AN.redPropia(!info.red); }), bluetooth: soloMaquina(function () { AN.bluetoothVisible(); }),
+    // en la partida y el desafío
+    comps: function () { return motor && motor.st.fase === 'jugando' ? motor.st.comps : null; },
+    ajustar: function (id, d) { if (motor && d) { motor.ajustar(id, d); firma = ''; publicar(); } },
+    agregar: function (j) { cerrarCapa(); agregarA(j); rPartida(); }, terminar: function () { cerrarCapa(); terminarYa(); rPartida(); }, salirPartida: function () { remoto({ accion: 'desafioSalir' }); remoto({ accion: 'salirPartida' }); },
+    desafio: function () { return des; }, desafioTurno: function () { cerrarCapa(); if (!desAceptar()) desTerminarJugador(); }, desafioTerminar: function () { cerrarCapa(); terminarDesafio(); },
+    poner: function (sitio, html, teclas) {
+      if (sitio === 'pant') { if (pant !== 'operador') return; chips([]); pintar(html); }
+      else if (capa && capa.tipo !== 'lista' && capa.tipo !== 'menu') return;
+      else {
+        var el = $('capa'); if (!capa || capa.tipo !== 'lista') { capa = { tipo: 'lista', t0: Date.now() }; el.innerHTML = ''; var ctn = $('c-turno'); if (ctn) ctn.className = ''; }
+        el.className = 'capa velo'; el.style.background = ''; var t = document.createElement('div'); t.innerHTML = html; igualar(el, t); el.classList.remove('oculto');
+      }
+      pie(teclas);
     }
-    aplicarTema(); Sonido.efecto('menu'); guardarCfg(); render();
-  }
+  });
+  function agregarA(j) { motor.agregar({ id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }); firma = ''; aviso(T.agregar + ': ' + j.nombre); }
 
   // ------------------------------------------------------------ calibración desde la máquina
-  function iniciarCalibracion() {
-    var pasos = cfg.tablero.map(function (h) { return { tipo: 'hueco', h: h, nombre: h.nombre + ' (' + h.valor + ')' }; });
-    [['A', 'Botón CAMBIAR'], ['B', 'Botón ACEPTAR'], ['FIN', 'Sensor de bola perdida (cayó sin atinar)']]
+  function iniciarCalibracion(solo) {
+    var antes = { tablero: B.clonar(cfg.tablero), teclas: B.clonar(cfg.teclas) };
+    var pasos = solo || cfg.tablero.map(function (h) { return { tipo: 'hueco', id: h.id, nombre: h.nombre + ' (' + h.valor + ')' }; });
+    if (!solo) [['A', 'Botón CAMBIAR'], ['B', 'Botón ACEPTAR'], ['FIN', 'Sensor de bola perdida (cayó sin atinar)']]
       .forEach(function (x) { pasos.push({ tipo: 'accion', act: x[0], nombre: x[1] }); });
-    capa = { tipo: 'calibrar', pasos: pasos, i: 0, t: null };
+    capa = { tipo: 'calibrar', pasos: pasos, i: 0, t: null, antes: antes };
     pasoCalibracion();
   }
+  function cancelarCalibracion() { clearTimeout(capa.t); cfg.tablero = capa.antes.tablero; cfg.teclas = capa.antes.teclas; cerrarCapa(); aviso('No se cambió nada'); render(); }
   function pasoCalibracion() {
     var c = capa; if (!c || c.tipo !== 'calibrar') return;
     clearTimeout(c.t);
@@ -1590,7 +1769,7 @@
     var p = c.pasos[c.i], el = $('capa'); el.className = 'capa'; el.style.background = 'var(--bg)';
     el.innerHTML = '<div class="fc ac jc" style="position:absolute;left:0;right:0;top:0;bottom:0"><span class="lb" style="font-size:22px">Calibrando · paso ' + (c.i + 1) + ' de ' + c.pasos.length + '</span>' +
       '<span class="mu" style="font-size:44px;margin-top:20px">' + (p.tipo === 'hueco' ? 'Lanza una bola en:' : 'Presiona:') + '</span><h1 class="h1" style="font-size:130px;margin-top:16px">' + esc(p.nombre) + '</h1>' +
-      '<span class="mu" style="font-size:26px;margin-top:30px">Para un combo, presiona dos huecos al mismo tiempo · sin respuesta en 20 s se omite · ATRÁS cancela</span></div>';
+      '<span class="mu" style="font-size:30px;margin-top:40px">' + (p.tipo === 'hueco' ? '<span class="kc">CAMBIAR</span> Volver sin cambiar nada &nbsp; <span class="kc">ACEPTAR</span> Saltar este' : 'Sin respuesta en 20 segundos se salta') + '</span></div>';
     el.classList.remove('oculto');
     c.t = setTimeout(function () { c.i++; pasoCalibracion(); }, 20000);
   }
@@ -1598,7 +1777,7 @@
     k = norm(k);
     cfg.tablero.forEach(function (h) { if (norm(h.tecla) === k) h.tecla = ''; });
     Object.keys(cfg.teclas).forEach(function (a) { cfg.teclas[a] = cfg.teclas[a].filter(function (x) { return norm(x) !== k; }); });
-    if (p.tipo === 'hueco') p.h.tecla = k; else cfg.teclas[p.act].push(k);
+    if (p.tipo === 'hueco') cfg.tablero.forEach(function (h) { if (h.id === p.id) h.tecla = k; }); else cfg.teclas[p.act].push(k);
   }
 
   // ============================================================ CAMPEÓN DE LA LIGA (al terminarla desde el celular)
@@ -1625,22 +1804,22 @@
     var yo = capa;
     setTimeout(function () {
       if (capa !== yo) return;
-      confeti(9000); Sonido.ganador(varios ? { id: '', nombre: C.campeones.map(function (x) { return x.nombre; }).join(' y ') } : jug(C.campeones[0]), { puesto: 1 });
+      fiesta(9000); Sonido.ganador(varios ? { id: '', nombre: C.campeones.map(function (x) { return x.nombre; }).join(' y ') } : jug(C.campeones[0]), { puesto: 1 });
     }, seg.length ? 1500 : 500);
   }
   // ============================================================ TABLA DE LA LIGA
   function rLiga() {
     var L = B.tablaLiga(cfg.liga), P = cfg.liga.puntos || [], rs = cfg.liga.rondas || [], ult = rs[rs.length - 1];
     chips([[T.modo, T.liga], [T.rondas, rs.length]]);
-    var n = Math.max(1, L.length), alto = Math.min(92, Math.floor(716 / Math.min(n, 12)) - 10), chica = alto < 78;
+    var n = Math.max(1, L.length), sepL = n > 12 ? 5 : 10, alto = Math.min(92, Math.floor(716 / n) - sepL), chica = alto < 78, tl = function (x) { return Math.min(x, Math.floor(alto * .74)); };
     $('pant').innerHTML = '<div class="cuerpo" style="bottom:48px;display:grid;grid-template-columns:1180px 1fr;grid-gap:48px">' +
       '<div class="fc"><div class="f jb" style="align-items:flex-end;margin-bottom:8px"><h1 class="h1 lg-nom" style="font-size:58px">' + esc(cfg.liga.nombre || T.ligaT) + '</h1><span class="lg-ron"><b>' + rs.length + '</b>' + esc(rs.length === 1 ? T.ronda : T.rondas) + '</span></div>' +
       '<div class="f mu" style="padding:0 28px;font-size:16px;letter-spacing:.12em;text-transform:uppercase"><span style="width:90px">' + esc(T.lugar) + '</span><span class="fl">' + esc(T.jugadores) + '</span><span style="width:140px;text-align:center">' + esc(T.rondas) + '</span><span style="width:140px;text-align:center">' + esc(T.primeros) + '</span><span style="width:200px;text-align:right">Puntos</span></div>' +
-      L.slice(0, 12).map(function (x, i) {
+      L.map(function (x, i) {
         var j = cfg.jugadores.filter(function (y) { return y.nombre === x.nombre; })[0] || { id: x.nombre, av: (i % 19) + 1 };
-        return '<div class="row' + (i === 0 ? ' on' : '') + ' f ac" style="height:' + alto + 'px;padding:0 28px;margin-top:10px"><span class="disp acc" style="width:90px;font-size:' + (chica ? 30 : 40) + 'px">' + x.lugar + '°</span>' +
-          '<span class="fl f ac"><span class="av" style="width:' + (alto - (chica ? 14 : 28)) + 'px;height:' + (alto - (chica ? 14 : 28)) + 'px;margin-right:18px">' + foto(j) + '</span><b style="font-size:' + (chica ? 26 : 32) + 'px">' + esc(x.nombre) + '</b>' + (x.empate ? '<span class="mu" style="font-size:16px;margin-left:12px">Empate</span>' : '') + '</span>' +
-          '<b style="width:140px;text-align:center;font-size:' + (chica ? 32 : 40) + 'px">' + x.rondas + '</b><b style="width:140px;text-align:center;font-size:' + (chica ? 32 : 40) + 'px">' + x.pos[0] + '</b><span class="num" style="width:200px;text-align:right;font-size:' + (chica ? 38 : 52) + 'px">' + fmt(x.puntos) + '</span></div>';
+        return '<div class="row' + (i === 0 ? ' on' : '') + ' f ac" style="height:' + alto + 'px;padding:0 28px;margin-top:' + sepL + 'px"><span class="disp acc" style="width:90px;font-size:' + tl(chica ? 30 : 40) + 'px">' + x.lugar + '°</span>' +
+          '<span class="fl f ac"><span class="av" style="width:' + (alto - (alto < 48 ? 6 : chica ? 14 : 28)) + 'px;height:' + (alto - (alto < 48 ? 6 : chica ? 14 : 28)) + 'px;margin-right:18px">' + foto(j) + '</span><b style="font-size:' + tl(chica ? 26 : 32) + 'px">' + esc(x.nombre) + '</b>' + (x.empate ? '<span class="mu" style="font-size:16px;margin-left:12px">Empate</span>' : '') + '</span>' +
+          '<b style="width:140px;text-align:center;font-size:' + tl(chica ? 32 : 40) + 'px">' + x.rondas + '</b><b style="width:140px;text-align:center;font-size:' + tl(chica ? 32 : 40) + 'px">' + x.pos[0] + '</b><span class="num" style="width:200px;text-align:right;font-size:' + tl(chica ? 38 : 52) + 'px">' + fmt(x.puntos) + '</span></div>';
       }).join('') + '</div>' +
       '<div class="fc">' + (function () { var pz = B.pozoLiga(cfg.liga); return pz.total ? '<div class="card on fc" style="padding:20px 30px;margin-bottom:18px"><span class="lb">Pozo de la liga</span><span class="num" style="font-size:64px;line-height:1.05">' + B.pesos(pz.total) + '</span><span class="mu" style="font-size:19px">' + (function () { var rv = pz.rondas.filter(function (r) { return r.valor; }); return (rv.length > 3 ? rv.length + ' rondas · ' : '') + rv.slice(-3).map(function (r) { return 'R' + r.n + ': ' + r.pagaron + ' × ' + B.pesos(r.aporte); }).join(' · '); })() + '</span></div>' : ''; })() +
       '<div class="card fc" style="padding:20px 30px"><span class="lb">Puntos por puesto</span>' + P.map(function (p, i) {
@@ -1648,7 +1827,7 @@
       }).join('') + '<span class="mu" style="font-size:17px;line-height:1.4;margin-top:8px">Solo cuenta el puesto. Los invitados no suman ni pagan.</span></div>' +
       (ult ? '<div class="card fc" style="padding:18px 30px;margin-top:18px"><span class="lb">Última · ' + esc(T.ronda) + ' ' + ult.n + (ult.fecha ? ' · ' + esc(B.fechaCorta(ult.fecha)) : '') + '</span>' +
         ult.resultados.slice(0, P.length).map(function (nm, i) { return !nm ? '' : '<div class="f jb" style="font-size:21px;margin-top:4px"><span><b class="acc">' + (i + 1) + '°</b> ' + esc(nm) + '</span><b>+' + fmt(P[i]) + '</b></div>'; }).join('') + '</div>' : '') + '</div></div>';
-    pie([['START', T.presiona], ['ATRAS', T.atras]]);
+    pie([['ACEPTAR', 'Jugar'], ['CAMBIAR', 'Volver']]);
   }
 
   // ============================================================ TECLAS
@@ -1739,7 +1918,12 @@
       aprAcum = { k: combo, t: Date.now() };
       api.post('/api/tecla', { tecla: combo }).catch(function () { }); var at = $('aprTecla'); if (at) at.textContent = 'Tecla recibida: ' + combo.replace(/KEYCODE_/g, ''); return;
     }
-    if (capa && capa.tipo === 'calibrar' && ks.length === 1 && /ESCAPE|BACK$/.test(ks[0])) { clearTimeout(capa.t); cerrarCapa(); guardarCfg(); render(); return; }
+    if (capa && capa.tipo === 'calibrar' && ks.length === 1 && /ESCAPE|BACK$/.test(ks[0])) { cancelarCalibracion(); return; }
+    if (capa && capa.tipo === 'calibrar' && capa.pasos[capa.i].tipo === 'hueco') {
+      var bt = buscarAsignado(combo); bt = bt && bt.act;
+      if (bt === 'A') { cancelarCalibracion(); return; }
+      if (bt === 'B') { clearTimeout(capa.t); capa.i++; pasoCalibracion(); return; }
+    }
     if (capa && capa.tipo === 'calibrar') { asignarTecla(capa.pasos[capa.i], combo); Sonido.efecto('menu'); capa.i++; pasoCalibracion(); return; }
     // 1) el conjunto completo
     var r = buscarAsignado(combo);
@@ -1773,23 +1957,24 @@
   var BOLA_PERDIDA = { id: '__perdida', nombre: 'Bola perdida', valor: 0, tipo: 'perdida' };
   function finDeTurno() {
     if (MZ() && MZ().abierta() && (pant === 'partida' || pant === 'desafio')) MZ().cerrar();
+    if ((pant === 'desafio' || pant === 'partida' && motor && motor.st.fase === 'jugando') && capa && (capa.tipo === 'lista' || capa.tipo === 'menu')) { AJ.limpiar(); cerrarCapa(); if (pant === 'partida') rPartida(); }
     if (pant === 'desafio' && !capa && des) { desTiro(null); return true; }
     // Como en la app original: la bola que cae sin atinar cuenta como tiro sin puntos; al completar las bolas del turno, pasa el turno
-    if (pant === 'partida' && capa && (capa.tipo === 'ganador' && !capa.fin ? seguirTrasGanador() : cerrarLlegoMeta())) { bola(BOLA_PERDIDA); return true; }
+    if (pant === 'partida' && festejando()) return true;   // celebrando a quien ganó: sigue con ACEPTAR
     if (pant === 'partida' && motor && motor.st.fase === 'jugando' && (!capa || capa.tipo === 'ruleta')) { bola(BOLA_PERDIDA); return true; }
     return false;
   }
   function unaTeclaHueco(h) {
     if (VID.activo) return;   // una bola durante el video no cuenta
     if (MZ() && MZ().abierta() && (pant === 'partida' || pant === 'desafio')) MZ().cerrar();
-    // Si alguien acaba de ganar y la partida sigue, la bola ya es del siguiente jugador
-    if (pant === 'partida' && (seguirTrasGanador() || cerrarLlegoMeta())) { bola(h); return; }
+    if (pant === 'partida' && festejando()) return;   // celebrando a quien ganó: sigue con ACEPTAR
+    if (pant === 'desafio' && des && capa && capa.tipo === 'lista') { AJ.limpiar(); cerrarCapa(); }
     if (pant === 'desafio' && !capa && des) { desTiro(h); return; }
     if (pant === 'desafio' && des && capa && capa.tipo === 'ruleta') { desEspera.push(h); return; }
     if (pant === 'partida' && !capa && motor && motor.st.fase === 'jugando') { bola(h); return; }
     if (pant === 'partida' && capa && capa.tipo === 'ruleta') { bolasEnEspera.push(h); return; }
     // Si la bola entra con el menú del operador abierto, igual cuenta: se cierra el menú y se suma a quien lanzó
-    if (pant === 'partida' && capa && capa.tipo === 'menu' && motor && motor.st.fase === 'jugando') { cerrarCapa(); rPartida(); bola(h); return; }
+    if (pant === 'partida' && capa && (capa.tipo === 'menu' || capa.tipo === 'lista') && motor && motor.st.fase === 'jugando') { AJ.limpiar(); cerrarCapa(); rPartida(); bola(h); return; }
     if (pant === 'inicio') aviso(h.nombre + ' (' + h.valor + ') · ' + T.presiona);
   }
   function unaTecla(k) {
@@ -1846,7 +2031,7 @@
     s.hacer = function () { clearTimeout(s.actT); s.hacer = null; if (!dobleIni) { diag('accion ' + act); Sonido.sinEfectoMenu(function () { accionFisica(act); }); } };
     s.actT = setTimeout(s.hacer, esperaOtro(act));
   }
-  function soloMueve() { if (MZ() && MZ().abierta()) return true; return capa ? capa.tipo === 'menu' : (pant === 'config' || pant === 'elegir'); }
+  function soloMueve() { if (MZ() && MZ().abierta()) return true; return capa ? capa.tipo === 'menu' || capa.tipo === 'nombre' || capa.tipo === 'lista' : (pant === 'config' || pant === 'elegir' || pant === 'operador' || pant === 'foto'); }
   /** Donde equivocarse cuesta (pasar el turno, salir del inicio) se da más tiempo a que llegue el otro botón */
   function esperaOtro(act) { return !capa && ((act === 'B' && pant === 'partida') || pant === 'inicio') ? 140 : ESPERA_OTRO_MS; }
   var teclasAbajo = {};
@@ -1864,7 +2049,14 @@
     if (dobleIni) {
       var toqueDoble = !dobleHecho && Date.now() - dobleIni < TOQUE_DOBLE_MS;
       dobleIni = 0; clearInterval(dobleIv); avisoDoble('');
-      if (toqueDoble && MZ() && !VID.activo) { dobleHecho = 'musica'; if (MZ().alternar()) Sonido.efecto('menu'); }
+      // Los dos botones son para salir al inicio (sostenidos). La música se abre desde los menús; un toque corto solo la cierra
+      if (toqueDoble && !VID.activo) {
+        dobleHecho = 'toque';
+        if (MZ() && MZ().abierta()) { MZ().cerrar(); Sonido.efecto('menu'); }
+        else if (capa && capa.tipo === 'nombre') accNombre('ATRAS');
+        else if (AJ.abierto() && (pant === 'operador' || capa && capa.tipo === 'lista')) { AJ.volver(); Sonido.efecto('menu'); }
+        else if (pant !== 'inicio') aviso('Sostén los dos botones para volver al inicio', 2500);
+      }
     }
     if (!BT.A && !BT.B) dobleHecho = '';
   }
@@ -1878,14 +2070,14 @@
     });
     if (dobleHecho) return;
     dobleIni = Date.now(); clearInterval(dobleIv);
-    avisoDoble((MZ() && MZ().abierta() ? 'Suelta: cerrar la música' : 'Suelta: música') + (pant === 'inicio' ? ' · mantén: menú del operador' : ' · mantén: volver al inicio'));
+    avisoDoble(pant === 'inicio' ? 'Mantén los dos botones: menú del operador' : 'Mantén los dos botones: volver al inicio');
     dobleIv = setInterval(function () {
       if (!BT.A || !BT.B || !dobleIni) { clearInterval(dobleIv); return; }
       var t = Date.now() - dobleIni;
-      if (pant !== 'inicio' && t >= 2000 && !dobleHecho) { dobleHecho = 'inicio'; salirAlInicio(); avisoDoble(''); aviso('Volviste al inicio', 2500); Sonido.efecto('menu'); }
+      if (pant !== 'inicio' && t >= 1500 && !dobleHecho) { dobleHecho = 'inicio'; salirAlInicio(); avisoDoble(''); aviso('Volviste al inicio', 2500); Sonido.efecto('menu'); }
       else if (pant === 'inicio' && t >= 6000 && dobleHecho !== 'operador') { dobleHecho = 'operador'; clearInterval(dobleIv); avisoDoble(''); ir('operador'); Sonido.efecto('menu'); }
       else if (!dobleHecho || dobleHecho === 'inicio') {
-        var meta = pant === 'inicio' ? 6000 : 2000, falta = Math.max(0, Math.ceil((meta - t) / 1000));
+        var meta = pant === 'inicio' ? 6000 : 1500, falta = Math.max(0, Math.ceil((meta - t) / 1000));
         avisoDoble((pant === 'inicio' ? 'Menú del operador en ' : 'Volviendo al inicio en ') + falta + ' s · mantén los dos botones', t / meta);
       }
     }, 100);
@@ -1906,6 +2098,7 @@
     if (act) botonArriba(act);
   }
   function salirAlInicio() {
+    if (MZ() && MZ().abierta()) MZ().cerrar();
     clearInterval(desReloj); des = null; motor = null; cerrarCapa(); ir('inicio');
   }
   /** ACEPTAR hace lo que corresponde en cada pantalla; CAMBIAR mueve o alterna */
@@ -1926,10 +2119,9 @@
       if (capa) return accion((capa.tipo === 'ganador' && capa.fin) || capa.tipo === 'desafioFin' ? 'START' : 'B');
       // En la partida, ACEPTAR pasa al siguiente jugador (CAMBIAR abre el menú)
       if (pant === 'partida' && motor && motor.st.fase === 'jugando') { pasarTurnoBoton(); return; }
-      if (pant === 'inicio' || pant === 'liga' || pant === 'partida' || pant === 'sorteo' || pant === 'foto') return accion('START');
+      if (pant === 'inicio' || pant === 'liga' || pant === 'partida' || pant === 'sorteo') return accion('START');
       return accion('B');
     }
-    if (act === 'A' && !capa && pant === 'foto' && camEstado === 'revisar') return accion('B');
     accion(act);
   }
   function accion(a) {
@@ -1937,6 +2129,8 @@
     if (VID.activo) { if (!VID.t0 || Date.now() - VID.t0 < 1500) return; if (a === 'A' || a === 'B' || a === 'START' || a === 'ATRAS') terminarVideo(); return; }
     if (MZ() && MZ().abierta()) { MZ().accion(a); return; }
     if (capa) {
+      if (capa.tipo === 'nombre') { accNombre(a); return; }
+      if (capa.tipo === 'lista') { if (a !== 'A' && a !== 'ABAJO' && a !== 'ARRIBA' && Date.now() - (capa.t0 || 0) < 350) return; AJ.accion(a); return; }
       if (capa.tipo === 'menu') {
         var n = OPS_MENU().length;
         if (a === 'A' || a === 'ABAJO') { capa.sel = (capa.sel + 1) % n; dibujarMenuJuego(); }
@@ -1960,7 +2154,7 @@
         else if (a === 'ATRAS') { cerrarCapa(); des = null; ir('inicio'); }
         return;
       }
-      if (capa.tipo === 'ganador' && !capa.fin) { if (a === 'A' || a === 'B' || a === 'START') seguirTrasGanador(); return; }
+      if (capa.tipo === 'ganador' && !capa.fin) { if ((a === 'A' || a === 'B' || a === 'START') && Date.now() - capa.t0 > 800) seguirTrasGanador(); return; }
       if (capa.tipo === 'meta') { if ((a === 'A' || a === 'B' || a === 'START') && Date.now() - capa.t0 > 800) cerrarLlegoMeta(); return; }
       if (capa.tipo === 'ganador' && capa.fin) {
         if (a === 'A' || a === 'B' || a === 'IZQ' || a === 'DER') { capa.sel = 1 - capa.sel; marcarRevancha(); }
@@ -1968,7 +2162,7 @@
         else if (a === 'ATRAS') revancha(false);
         return;
       }
-      if (capa.tipo === 'calibrar' && a === 'ATRAS') { cerrarCapa(); guardarCfg(); render(); }
+      if (capa.tipo === 'calibrar' && a === 'ATRAS') cancelarCalibracion();
       return;
     }
     if (pant === 'inicio') accInicio(a);
@@ -1976,12 +2170,12 @@
     else if (pant === 'elegir') accElegir(a);
     else if (pant === 'foto') accFoto(a);
     else if (pant === 'sorteo') accSorteo(a);
-    else if (pant === 'operador') accOperador(a);
+    else if (pant === 'operador') AJ.accion(a);
     else if (pant === 'torneo') accTorneo(a);
     else if (pant === 'desafio') accDesafio(a);
     else if (pant === 'liga') { if (a === 'START') { ir('inicio'); accInicio('START'); } else ir('inicio'); }
     else if (pant === 'partida') {
-      if (motor && motor.st.fase === 'fin') { mostrarGanador(motor.st.comps.slice().sort(function (x, y) { return x.puesto - y.puesto; })[0], true); return; }
+      if (motor && motor.st.fase === 'fin') { var of = motor.st.comps.slice().sort(function (x, y) { return x.puesto - y.puesto; }); mostrarGanador((motor.st.tipo === 'liga' && of.filter(function (x) { return !x.invitado; })[0]) || of[0], true, { callado: true }); return; }
       if (a === 'A' || a === 'START' || a === 'ATRAS') abrirMenuJuego();
     }
   }
@@ -2055,7 +2249,7 @@
     if (sig) { if (U.i % 2 === 0) sig.a = null; else sig.b = null; }
     m.g = null; delete m.marcador; torneo.campeon = null; torneo.jugando = U; torneo.ultimo = null; guardarTorneo();
   }
-  function ganadorTorneo(c) {
+  function ganadorTorneo(c, callado) {
     var el = $('capa'); el.className = 'capa velo'; el.style.background = '';
     var U = torneo.ultimo, total = torneo.rondas.length, camp = torneo.campeon;
     var m = c.miembros[0], sig = siguientePartido();
@@ -2068,7 +2262,7 @@
       (camp ? '' : '<div class="tg-sig"><span class="lb">Sigue</span><b class="corta">' + (sig ? esc(sig.m.a.nombre) + ' <i class="acc">vs</i> ' + esc(sig.m.b.nombre) : 'Esperando al rival') + '</b></div>') +
       '<span class="btn">' + esc(camp ? 'Terminar torneo' : 'Ver las llaves') + '</span></div></div>';
     el.innerHTML = cuerpo; el.classList.remove('oculto');
-    confeti(camp ? 10000 : 4000); Sonido.ganador(m);
+    fiesta(10000); Sonido.ganador(m, { callado: callado });
     pie([['ACEPTAR', camp ? 'Terminar torneo' : 'Ver las llaves']]); publicar();
   }
   var salirTorneoT = 0, selT = 0;
@@ -2078,10 +2272,10 @@
       if (Date.now() - salirTorneoT < 4000) { salirTorneoT = 0; borrarTorneo(); ir('inicio'); return; }
       salirTorneoT = Date.now(); rTorneo(); setTimeout(function () { if (pant === 'torneo' && !capa && Date.now() - salirTorneoT >= 4000) rTorneo(); }, 4100);
     };
-    if (a === 'START') { if (torneo.campeon) { borrarTorneo(); ir('inicio'); } else if (selT === 1) abandonar(); else jugarPartidoTorneo(); }
+    if (a === 'START') { if (torneo.campeon) { borrarTorneo(); ir('inicio'); } else if (selT === 1) { Sonido.efecto('menu'); selT = 0; ir('config'); } else if (selT === 2) abandonar(); else jugarPartidoTorneo(); }
     else if (a === 'B') accTorneo('START');
-    else if (a === 'ATRAS') { if (!torneo.campeon) { selT = 1; abandonar(); } }
-    else if (!torneo.campeon) { selT = 1 - selT; salirTorneoT = 0; Sonido.efecto('menu'); rTorneo(); }
+    else if (a === 'ATRAS') { if (!torneo.campeon) { selT = 0; ir('config'); } }
+    else if (!torneo.campeon) { selT = (selT + 1) % 3; salirTorneoT = 0; Sonido.efecto('menu'); rTorneo(); }
   }
   function perfilTorneo(p) { return cfg.jugadores.filter(function (x) { return x.id === p.jid; })[0] || { id: p.jid, nombre: p.nombre, av: p.av }; }
   /** Cuántos partidos tiene el torneo y cuántos van */
@@ -2161,7 +2355,7 @@
     var conf = Date.now() - salirTorneoT < 4000;
     var abajo = camp ? '<span class="tl-quien"><span class="lb">Torneo terminado</span><span class="disp corta" style="font-size:46px">¡' + esc(camp.nombre) + ' gana el torneo!</span></span><span class="btn tl-bt">Terminar</span>' :
       sig ? mini(sig.m.a) + mini(sig.m.b) + '<span class="tl-quien"><span class="lb">' + esc(nombreRondaTorneo(sig.r, total)) + ' · Partido ' + (hechos + 1) + ' de ' + todos + '</span><span class="tl-vs"><b class="disp corta">' + esc(sig.m.a.nombre) + '</b><i class="disp acc">vs</i><b class="disp corta">' + esc(sig.m.b.nombre) + '</b></span></span>' +
-        '<span class="tl-bts"><span class="' + (selT === 0 ? 'btn' : 'btn2') + ' tl-bt">Jugar partido</span><span class="' + (selT === 1 ? 'btn' : 'btn2') + ' tl-bt chico">' + (conf ? 'Otra vez para abandonar' : 'Abandonar') + '</span></span>' : '';
+        '<span class="tl-bts"><span class="' + (selT === 0 ? 'btn' : 'btn2') + ' tl-bt">Jugar partido</span><span class="' + (selT === 1 ? 'btn' : 'btn2') + ' tl-bt chico">Volver</span><span class="' + (selT === 2 ? 'btn' : 'btn2') + ' tl-bt chico">' + (conf ? 'Otra vez para abandonar' : 'Abandonar') + '</span></span>' : '';
     $('pant').innerHTML = '<div class="tl">' + cuadroTorneo(sig) + '<div class="tl-pie card">' + abajo + '</div></div>';
     pie(camp ? [['ACEPTAR', 'Terminar']] : [['CAMBIAR', T.moverse], ['ACEPTAR', T.elegir]]);
   }
@@ -2269,6 +2463,7 @@
    */
   function desTerminarJugador(acabado) {
     if (!des) return;
+    if (acabado && capa && capa.tipo === 'lista') { AJ.limpiar(); cerrarCapa(); }
     var p = des.lista[des.i]; if (!p || p.fin) return;
     p.fin = true; clearInterval(desReloj);
     if (acabado) { des.espera = Date.now(); Sonido.tiempo(); rDesafio(); return; }
@@ -2314,18 +2509,19 @@
       (marcas ? '<div class="f ds-tiros">' + marcas + '</div>' : '') +
       (des.espera ? '<div class="ds-sig"><b>¡Tiempo!</b><span><span class="kc">ACEPTAR</span><em>' + (sigue ? 'Sigue ' + esc(sigue.j.nombre) : 'Ver resultado') + '</em></span></div>'
         : p.fin ? '<span class="lb acc2" style="font-size:26px;margin-top:10px">Turno terminado</span>' : '') + '</div></div>';
-    var hf = Math.min(116, Math.floor(580 / Math.max(1, Math.min(9, orden.length))) - 4);
+    var hf = Math.min(116, Math.floor(640 / Math.max(1, orden.length)) - 4);
     var der = '<div class="fc ds-lado"><div class="card fc" style="padding:22px 26px"><span class="lb">Récord</span>' +
       (rec ? '<span class="disp corta" style="font-size:42px">' + esc(rec.nombre) + '</span><span class="num" style="font-size:72px">' + fmt(rec.valor) + ' <small class="mu" style="font-size:22px">' + esc(rec.valor === 1 ? D.unidad.replace(/s$/, '') : D.unidad) + '</small></span>' : '<span class="mu" style="font-size:30px">Aún no hay récord. ¡Pon el primero!</span>') + '</div>' +
       '<div class="card fc" style="padding:18px 22px;margin-top:18px;flex:1;min-height:0;overflow:hidden"><span class="lb">Posiciones</span>' +
-      orden.slice(0, 9).map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + (q.fuera ? ' fuera' : '') + '" style="height:' + hf + 'px"><b class="disp acc" style="width:' + (hf > 90 ? 70 : 54) + 'px;font-size:' + Math.round(hf * .4) + 'px">' + (k + 1) + '</b><span class="av" style="width:' + (hf - 22) + 'px;height:' + (hf - 22) + 'px;margin-right:18px;flex:none">' + foto(q.j) + '</span><span class="fl corta" style="font-size:' + Math.round(Math.min(44, hf * .42)) + 'px">' + esc(q.j.nombre) + '</span><b class="num" style="flex:none;margin-left:14px;font-size:' + Math.round(hf * .66) + 'px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
+      orden.map(function (q, k) { return '<div class="f ac ds-fila' + (q === p ? ' on' : '') + (q.fuera ? ' fuera' : '') + '" style="height:' + hf + 'px"><b class="disp acc" style="width:' + (hf > 90 ? 70 : 54) + 'px;font-size:' + Math.round(hf * (hf < 60 ? .62 : .4)) + 'px">' + (k + 1) + '</b><span class="av" style="width:' + Math.max(20, hf - 22) + 'px;height:' + Math.max(20, hf - 22) + 'px;margin-right:18px;flex:none">' + foto(q.j) + '</span><span class="fl corta" style="font-size:' + Math.round(Math.max(18, Math.min(44, hf * (hf < 60 ? .68 : .42), 225 / (q.j.nombre.length * .56)))) + 'px">' + esc(q.j.nombre) + '</span><b class="num" style="flex:none;margin-left:14px;font-size:' + Math.round(hf * (hf < 60 ? .85 : .66)) + 'px">' + (q.tiros.length || q.fin ? fmt(valorDesafio(q)) : '—') + '</b></div>'; }).join('') + '</div></div>';
     pintar('<div class="ds">' + izq + der + '</div>');
-    pie([['CAMBIAR + ACEPTAR', 'Mantén los dos 2 segundos para salir']]);
+    if (!capa) pie([['CAMBIAR', 'Menú'], ['CAMBIAR + ACEPTAR', 'Sostenlos para salir']]);
     publicar();
   }
   var salirDesT = 0;
   function accDesafio(a) {
     if ((a === 'B' || a === 'START') && desAceptar()) return;
+    if (a === 'A' && des) { AJ.abrir(AJ.desafio, 'capa', function () { cerrarCapa(); if (des) rDesafio(); }); return; }
     if (a === 'ATRAS') {
       if (Date.now() - salirDesT < 3000) { des = null; clearInterval(desReloj); ir('inicio'); }
       else { salirDesT = Date.now(); aviso('Presiona ATRÁS otra vez para salir del desafío'); }
@@ -2362,24 +2558,36 @@
    */
   function resultadosGrandes(o) {
     // Más de 8: dos columnas
-    var F = o.filas.slice(0, 16), dosCol = F.length > 8, n = dosCol ? Math.ceil(F.length / 2) : F.length, libre = 842 - (o.extra ? 166 : 0), alto = Math.min(n < 3 ? 250 : n < 4 ? 220 : 180, Math.floor((libre + 14) / n) - 14);
+    var F = o.filas, dosCol = F.length > 8, n = dosCol ? Math.ceil(F.length / 2) : F.length, libre = 842 - (o.extra ? 166 : 0), alto = Math.min(n < 3 ? 250 : n < 4 ? 220 : 180, Math.floor((libre + 14) / n) - 14);
     var av = alto - (alto > 110 ? 36 : 18), fn = Math.round(Math.max(32, Math.min(76, alto * .38))), fv = Math.round(Math.max(44, Math.min(150, alto * .66)));
     // El tamaño lo pone también lo más largo que haya que escribir: ni el número ni el nombre se pisan o se cortan
     var lv = Math.max.apply(null, F.map(function (x) { return String(x.valor || '').length; }).concat(1)), ln = Math.max.apply(null, F.map(function (x) { return x.nombre.length; }));
     fv = Math.min(fv, Math.floor(630 / lv));
     fn = Math.max(26, Math.min(fn, Math.floor((1072 - 68 - 112 - av - 26 - 24 - lv * fv * .62) / (ln * .6))));
-    if (dosCol) { fn = Math.min(fn, 30); fv = Math.min(fv, 48); av = Math.min(av, 70); }
+    if (dosCol) { fn = 30; fv = Math.min(fv, 48); av = Math.min(av, 70); }
+    // Un nombre largo achica solo su letra: se lee completo, sin puntos suspensivos
+    var letra = function (x) { return dosCol ? Math.max(17, Math.min(fn, Math.floor((529 - 36 - 62 - av - 14 - 12 - lv * fv * .64) / (x.nombre.length * .57)))) : fn; };
     var tam = o.nombre.length > 13 ? 56 : o.nombre.length > 9 ? 72 : 100, tv = String(o.valor).length > 5 ? 150 : 190;
     return '<div class="rg"><div class="rg-gan card on"><div class="' + claseFoto(o.j) + ' rg-foto">' + fotoEntera(o.j) + '<span class="tag rg-t1">' + esc(o.titulo) + '</span>' + (o.record ? '<span class="tag rg-t2">¡Nuevo récord!</span>' : '') + '</div>' +
       '<div class="rg-cu"><b class="rg-nom" style="font-size:' + tam + 'px">' + esc(o.nombre) + '</b><span class="rg-val"><b class="num" style="font-size:' + tv + 'px">' + esc(o.valor) + '</b><i>' + esc(o.unidad) + '</i></span></div></div>' +
       '<div class="rg-lista' + (dosCol ? ' dos' : '') + '"' + (dosCol ? ' style="grid-template-rows:repeat(' + n + ',' + alto + 'px)"' : '') + '>' + F.map(function (x, i) {
-        return '<div class="rg-f row' + (i === 0 ? ' on' : '') + (x.gris ? ' gris' : '') + '" style="height:' + alto + 'px"><b class="disp acc" style="width:' + (dosCol ? 62 : alto > 110 ? 112 : 84) + 'px;font-size:' + Math.round(fn * 1.05) + 'px">' + x.puesto + '°</b><span class="av" style="width:' + av + 'px;height:' + av + 'px">' + foto(x.j) + '</span>' +
-          '<span class="rg-n"><b style="font-size:' + fn + 'px">' + esc(x.nombre) + '</b>' + (x.nota ? '<small style="font-size:' + Math.max(dosCol ? 17 : 20, Math.round(fn * .5)) + 'px">' + (x.pz ? '<span class="pz ' + x.pz + '">' + esc(x.nota) + '</span>' : esc(x.nota)) + '</small>' : '') + '</span>' +
+        return '<div class="rg-f row' + (i === 0 ? ' on' : '') + (x.gris ? ' gris' : '') + '" style="height:' + alto + 'px"><b class="disp acc" style="width:' + (dosCol ? 62 : alto > 110 ? 112 : 84) + 'px;font-size:' + Math.round(fn * 1.05) + 'px">' + (x.puesto == null ? '·' : x.puesto + '°') + '</b><span class="av" style="width:' + av + 'px;height:' + av + 'px">' + foto(x.j) + '</span>' +
+          '<span class="rg-n"><b style="font-size:' + letra(x) + 'px">' + esc(x.nombre) + '</b>' + (x.nota && alto >= 62 ? '<small style="font-size:' + Math.max(dosCol ? 17 : 20, Math.round(fn * .5)) + 'px">' + (x.pz ? '<span class="pz ' + x.pz + '">' + esc(x.nota) + '</span>' : esc(x.nota)) + '</small>' : '') + '</span>' +
           (x.valor ? '<b class="num" style="font-size:' + fv + 'px">' + esc(x.valor) + '</b>' : '<span class="mu" style="font-size:' + Math.round(fn * .7) + 'px">' + esc(x.texto || '') + '</span>') + '</div>';
-      }).join('') + (o.extra || '') + '</div></div>' +
+      }).join('') + (o.extra ? (dosCol ? '<div style="grid-column:1/-1;grid-row:' + (n + 1) + '">' + o.extra + '</div>' : o.extra) : '') + '</div></div>' +
       '<div class="rg-preg"><span class="disp">' + esc(o.pregunta) + '</span><span id="revSi" class="btn">' + esc(T.si) + '</span><span id="revNo" class="btn2">' + esc(T.no) + '</span></div>';
   }
+  /** Acabarlo ya, con lo que lleven (desde el celular) */
+  function terminarDesafio() {
+    if (!des || (capa && capa.tipo === 'desafioFin')) return;
+    clearInterval(desReloj); des.espera = 0; desEspera = [];
+    AJ.limpiar(); if (capa) cerrarCapa();
+    Sonido.detenerTodo();
+    if (des.lista.some(function (p) { return valorDesafio(p) > 0 || p.primera > 0; })) { des.lista.forEach(function (p) { p.fin = true; }); finDesafio(); return; }
+    des = null; quitarCartel(); ir('inicio'); aviso('Terminado: nadie alcanzó a sumar', 3500);
+  }
   function finDesafio() {
+    AJ.limpiar();
     var D = parametrosDesafio(), orden = ordenDesafio(), g = orden[0];
     var recs = ((cfg.records || {})[claveRecord(des.modo)] || []).slice(), nuevo = false;
     var hoy = new Date(), fecha = hoy.getDate() + ' ' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][hoy.getMonth()];
@@ -2397,8 +2605,8 @@
     el.innerHTML = resultadosGrandes({ titulo: D.nombre, record: nuevo, j: g.j, nombre: g.j.nombre, valor: fmt(valorDesafio(g)), unidad: uni(valorDesafio(g)), pregunta: '¿Otra vez?',
       filas: orden.map(function (q, k) { return { puesto: k + 1, j: q.j, nombre: q.j.nombre, nota: q.tiros.length + (q.tiros.length === 1 ? ' tiro' : ' tiros'), valor: fmt(valorDesafio(q)) }; }) });
     el.classList.remove('oculto');
-    confeti(nuevo ? 9000 : 5000); Sonido.ganador(g.j);
-    pie([['B', T.cambiar], ['START', T.confirmar]]); publicar();
+    fiesta(9000); Sonido.ganador(g.j);
+    pie([['CAMBIAR', T.cambiar], ['ACEPTAR', T.confirmar]]); publicar();
   }
   function guardarRecords(modo, recs) {
     cfg.records = cfg.records || {}; cfg.records[modo] = recs;
@@ -2423,7 +2631,8 @@
       case 'torneoJugar': if (pant === 'torneo' || (pant === 'inicio' && torneo && !torneo.campeon)) jugarPartidoTorneo(); break;
       case 'torneoVer': if (torneo && (!motor || motor.st.fase !== 'jugando')) { cerrarCapa(); motor = null; ir('torneo'); } break;
       case 'torneoTerminar': borrarTorneo(); if (!motor || motor.st.fase !== 'jugando') { cerrarCapa(); motor = null; ir('inicio'); } else publicar(); break;
-      case 'desafioSalir': if (des) { des = null; cerrarCapa(); ir('inicio'); } break;
+      case 'desafioTerminar': terminarDesafio(); break;
+      case 'desafioSalir': if (des) { clearInterval(desReloj); des = null; quitarCartel(); Sonido.detenerTodo(); cerrarCapa(); ir('inicio'); } break;
       case 'desafioOtra': if (des && capa && capa.tipo === 'desafioFin') { cerrarCapa(); iniciarDesafio(des.comps); } break;
       case 'pasador': ponerPasador(!!c.v); if (capa && capa.tipo === 'menu') dibujarMenuJuego(); break;
       case 'deshacer': if (motor && deshacerJugada()) { firma = ''; cerrarCapa(); rPartida(); aviso(T.deshacer); } break;
@@ -2441,16 +2650,16 @@
       case 'probar': Sonido.probar(c.slot, c.origen, { nombre: c.nombre || 'Jugador' }, c.paquete, c.clip); break;
       case 'callar': Sonido.detenerTodo(); break;
       case 'aprender':
-        aprendiendo = c.nombre || 'hueco'; aprAcum = null;
+        aprendiendo = c.nombre || 'hueco'; aprAcum = null; clearTimeout(aprT); aprT = setTimeout(function () { if (aprendiendo) remoto({ accion: 'aprendido' }); }, 95000);
         var el = $('capa'); el.className = 'capa'; el.style.background = 'var(--bg)';
         el.innerHTML = '<div class="fc ac jc" style="position:absolute;left:0;right:0;top:0;bottom:0"><span class="lb" style="font-size:22px">Calibrando desde el celular</span><span class="mu" style="font-size:44px;margin-top:20px">Lanza una bola o presiona:</span><h1 class="h1" style="font-size:130px;margin-top:16px">' + esc(aprendiendo) + '</h1><span class="acc2" id="aprTecla" style="font-size:44px;margin-top:30px"></span></div>';
         el.classList.remove('oculto');
         break;
-      case 'aprendido': aprendiendo = null; setTimeout(function () { if (!capa) { var e2 = $('capa'); e2.classList.add('oculto'); } }, c.tecla ? 900 : 0); break;
+      case 'aprendido': aprendiendo = null; clearTimeout(aprT); setTimeout(function () { if (!capa) { var e2 = $('capa'); e2.classList.add('oculto'); } }, c.tecla ? 900 : 0); break;
       case 'aviso': aviso(c.texto || ''); break;
     }
   }
-  var nCmd = -1;
+  var nCmd = -1, aprT = null;
   // Versión web: si el panel pidió empezar justo antes de abrir esta pantalla, se empieza igual
   function pendienteWeb() {
     api.get('/api/cmds?desde=0').then(function (r) {
@@ -2517,8 +2726,48 @@
 
   // ------------------------------------------------------------ confeti
   var piezas = [], confHasta = 0, anim = false;
+  /** Celebrar a lo grande: confeti y pólvora hasta que den ACEPTAR */
+  function fiesta(ms) { confeti(ms); polvora(); }
+  function polvora() {
+    var el = $('capa'), cv = document.createElement('canvas'); cv.className = 'polvora'; cv.width = 960; cv.height = 540; el.insertBefore(cv, el.firstChild);
+    var g = cv.getContext('2d'), V = [], P = [], ini = performance.now(), prox = 0, ant = 0;
+    var TRI = [['#FCD116', '#FFF1A8'], ['#2F6BFF', '#9CC4FF'], ['#FF2B3D', '#FF9AA2'], ['#FFFFFF', '#FFD23F'], ['#25D366', '#C8FFD9'], ['#FF7A1A', '#FFD08A']];
+    function revienta(x, y, grande) {
+      var c = TRI[Math.floor(Math.random() * TRI.length)], tipo = Math.random(), n = (ligero ? 28 : 72) * (grande ? 1.3 : 1), v = grande ? 7.6 : 5.8;
+      for (var i = 0; i < n; i++) {
+        var a = Math.PI * 2 * i / n + Math.random() * .1, r = tipo < .3 ? v : v * Math.sqrt(Math.random());   // anillo o bola llena
+        P.push({ x: x, y: y, vx: Math.cos(a) * r, vy: Math.sin(a) * r, t: 0, d: 34 + Math.random() * 26, c: c[i % 5 === 0 ? 1 : 0], s: tipo > .75 ? 4 : 3.2, cae: tipo > .75 ? .13 : .07 });
+      }
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = .5; g.fillStyle = c[1]; g.beginPath(); g.arc(x, y, grande ? 46 : 32, 0, 7); g.fill();
+      Sonido.polvora(performance.now() - ini < 4200 ? .28 : .6);   // mientras dicen el nombre, los truenos van por debajo de la voz
+    }
+    [[180, 150], [780, 130], [480, 90], [330, 260], [660, 250], [860, 300]].forEach(function (q, i) { setTimeout(function () { if (cv.isConnected) revienta(q[0], q[1], true); }, 60 + i * 170); });
+    requestAnimationFrame(function paso(t) {
+      if (!cv.isConnected) return;
+      requestAnimationFrame(paso);
+      if (t - ant < 30) return;
+      var k = Math.min(2, ant ? (t - ant) / 33 : 1); ant = t;
+      g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 0, 960, 540);   // deja la estela
+      g.globalCompositeOperation = 'lighter';
+      if (t > prox) {
+        var van = t - ini; prox = t + (van < 20000 ? 170 + Math.random() * 300 : van < 60000 ? 1100 + Math.random() * 900 : 3500) * (ligero ? 1.7 : 1);
+        V.push({ x: 70 + Math.random() * 820, y: 545, vx: (Math.random() - .5) * 2.4, vy: -13 - Math.random() * 5, hasta: 60 + Math.random() * 210 });
+      }
+      V = V.filter(function (o) {
+        o.x += o.vx * k; o.y += o.vy * k; o.vy += .1 * k;
+        g.globalAlpha = .95; g.fillStyle = '#FFE3A0'; g.fillRect(o.x - 1.5, o.y, 3, 11);
+        if (o.y > o.hasta && o.vy < -1) return true;
+        revienta(o.x, o.y, Math.random() < .3); return false;
+      });
+      P = P.filter(function (o) {
+        o.t += k; if (o.t >= o.d) return false;
+        o.vx *= .965; o.vy = o.vy * .965 + o.cae * k; o.x += o.vx * k; o.y += o.vy * k;
+        g.globalAlpha = Math.min(1, (1 - o.t / o.d) * 1.6) * (o.t > o.d * .6 && Math.random() < .35 ? .25 : 1); g.fillStyle = o.c; g.fillRect(o.x - o.s / 2, o.y - o.s / 2, o.s, o.s);
+        return true;
+      });
+    });
+  }
   function confeti(ms) {
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (ligero) ms = Math.min(ms, 1800);
     confHasta = Math.max(confHasta, Date.now() + ms);
     var cs = getComputedStyle(document.body), cols = [cs.getPropertyValue('--ac').trim(), cs.getPropertyValue('--ac2').trim(), cs.getPropertyValue('--nu').trim(), '#ffffff'];
@@ -2576,7 +2825,10 @@
     if (AN && AN.idioma) AN.idioma(aj.idioma);
   }
   function cargarConfig() {
+    // Lo que se acaba de cambiar aquí se guarda primero: leer antes lo borraría
+    if (guardarT) return guardarYa().then(function () { return guardarT ? new Promise(function (ok) { setTimeout(ok, 1500); }).then(cargarConfig) : cargarConfig(); });
     return api.config().then(function (c) {
+      if (guardarT) return cargarConfig();
       var temaAntes = cfg.ajustes.tema;
       cfg = c; if (motor) motor.cfg = cfg;
       // Versión web: si el tablero no tiene teclas, se juega con el teclado (1…0 = huecos, F = fin de turno, C = crédito)
@@ -2591,7 +2843,7 @@
       if (temaAntes !== cfg.ajustes.tema) firma = '';
       if (!capa || capa.tipo !== 'calibrar') render();
       configLista = true;
-    }).catch(function () { setTimeout(cargarConfig, 1500); });
+    }, function () { return new Promise(function (ok) { setTimeout(ok, 1500); }).then(cargarConfig); });
   }
   var infoVista = '';
   /** El inicio solo se vuelve a dibujar si cambió la red: rehacerlo cada 15 s trababa la máquina un momento */

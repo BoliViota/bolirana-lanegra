@@ -121,17 +121,27 @@ public class Servidor {
         activo = true;
         // Cada celular conectado ocupa uno esperando novedades: con pocos, los sonidos y las fotos hacían fila
         pool = Executors.newFixedThreadPool(40);
+        final java.util.concurrent.ExecutorService suyo = pool;
         Thread t = new Thread(() -> {
-            try {
-                socket = new ServerSocket();
-                socket.setReuseAddress(true);
-                socket.bind(soloLocal ? new InetSocketAddress(InetAddress.getLoopbackAddress(), PUERTO) : new InetSocketAddress(PUERTO));
-                while (activo) {
-                    Socket s = socket.accept();
-                    pool.execute(() -> atender(s));
+            // Pase lo que pase con la red, el servidor se vuelve a levantar solo: sin él la pantalla se queda sin datos
+            while (activo && !suyo.isShutdown()) {
+                ServerSocket oye = null;
+                try {
+                    oye = new ServerSocket();
+                    oye.setReuseAddress(true);
+                    oye.bind(soloLocal ? new InetSocketAddress(InetAddress.getLoopbackAddress(), PUERTO) : new InetSocketAddress(PUERTO));
+                    socket = oye;
+                    if (!activo) { oye.close(); return; }
+                    while (activo) {
+                        Socket s = oye.accept();
+                        try { suyo.execute(() -> atender(s)); }
+                        catch (java.util.concurrent.RejectedExecutionException e) { s.close(); }
+                    }
+                } catch (IOException e) {
+                    if (activo) Log.e(TAG, "Servidor: se vuelve a levantar", e);
                 }
-            } catch (IOException e) {
-                if (activo) Log.e(TAG, "Servidor detenido", e);
+                try { if (oye != null) oye.close(); } catch (IOException ignored) { }
+                if (activo) try { Thread.sleep(500); } catch (InterruptedException e) { return; }
             }
         }, "servidor-http");
         t.setDaemon(true);
@@ -296,7 +306,11 @@ public class Servidor {
             case "config": {
                 if (post) {
                     JSONObject nuevo = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
+                    long rev = nuevo.optLong("_rev", 0);
+                    nuevo.remove("_rev");
                     synchronized (candado) {
+                        // Alguien más guardó después de que este aparato leyó: vuelve a leer y aplica lo suyo encima
+                        if (rev != 0 && rev != revConfig) return Respuesta.json("{\"ok\":false,\"cambio\":true}");
                         JSONObject actual = leerConfig();
                         nuevo.put("media", actual.optJSONObject("media") != null ? actual.getJSONObject("media") : new JSONObject());
                         nuevo.put("contador", actual.optJSONObject("contador") != null ? actual.getJSONObject("contador") : new JSONObject("{\"creditos\":0,\"jugadas\":0}"));
@@ -307,7 +321,7 @@ public class Servidor {
                     encolar("{\"accion\":\"config\"}");
                     return Respuesta.json("{\"ok\":true}");
                 }
-                return Respuesta.json(leerConfig().toString());
+                synchronized (candado) { return Respuesta.json(leerConfig().put("_rev", revConfig).toString()); }
             }
             case "contador": {
                 JSONObject d = cuerpo.length > 0 ? new JSONObject(new String(cuerpo, StandardCharsets.UTF_8)) : new JSONObject();
@@ -327,7 +341,7 @@ public class Servidor {
                 if (!post) return Respuesta.json(leerConfig().optJSONObject("records") != null ? leerConfig().getJSONObject("records").toString() : "{}");
                 JSONObject d = new JSONObject(new String(cuerpo, StandardCharsets.UTF_8));
                 String modo = d.optString("modo", "");
-                if (!modo.matches("[a-z0-9]{1,20}")) return Respuesta.json("{\"ok\":false}");
+                if (!modo.matches("[a-z0-9_]{1,30}")) return Respuesta.json("{\"ok\":false}");
                 synchronized (candado) {
                     JSONObject cfg = leerConfig();
                     JSONObject rec = cfg.optJSONObject("records");
@@ -769,21 +783,31 @@ public class Servidor {
     }
 
     private JSONObject leerConfig() {
-        try {
-            if (!archivoConfig.exists()) return new JSONObject();
-            return new JSONObject(new String(leerTodo(new FileInputStream(archivoConfig)), StandardCharsets.UTF_8));
-        } catch (Exception e) {
-            Log.w(TAG, "Config dañada, se inicia vacía", e);
-            return new JSONObject();
-        }
+        JSONObject o = leerArchivo(archivoConfig);
+        if (o != null) return o;
+        // Se apagó de golpe mientras guardaba: se usa la copia anterior, no se pierden jugadores ni la liga
+        o = leerArchivo(new File(archivoConfig.getPath() + ".bak"));
+        return o != null ? o : new JSONObject();
+    }
+
+    private static JSONObject leerArchivo(File f) {
+        if (!f.exists() || f.length() == 0) return null;
+        try (FileInputStream in = new FileInputStream(f)) { return new JSONObject(new String(leerTodo(in), StandardCharsets.UTF_8)); }
+        catch (Exception e) { Log.w(TAG, "Archivo dañado: " + f.getName(), e); return null; }
     }
 
     private void avisarCambioDatos() { synchronized (candado) { datosN++; estadoN++; candado.notifyAll(); } }
 
-    private void guardarConfig(JSONObject o) throws IOException {
+    /** Sube con cada guardada, para saber si dos aparatos guardan al tiempo */
+    private long revConfig = System.currentTimeMillis();
 
-        File tmp = new File(archivoConfig.getPath() + ".tmp");
-        try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
+    private void guardarConfig(JSONObject o) throws IOException {
+        revConfig++;
+        o.remove("_rev");
+        File tmp = new File(archivoConfig.getPath() + ".tmp"), copia = new File(archivoConfig.getPath() + ".bak");
+        try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(o.toString().getBytes(StandardCharsets.UTF_8)); f.flush(); f.getFD().sync(); }
+        // La versión anterior queda de copia. Si está dañada no se copia, para no perder la buena
+        if (leerArchivo(archivoConfig) != null && !archivoConfig.renameTo(copia)) Log.w(TAG, "Sin copia de la configuración");
         if (!tmp.renameTo(archivoConfig)) {
             try (FileOutputStream f = new FileOutputStream(archivoConfig)) { f.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
             //noinspection ResultOfMethodCallIgnored

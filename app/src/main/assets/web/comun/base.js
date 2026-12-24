@@ -75,7 +75,7 @@
       igualarRonda: true,             // si alguien gana, los que faltan en esa ronda lanzan antes de dar el ganador
       terminar: 'todos',            // primero | todos (Normal / Profesional / Lotería)
       cobro: 'gratis', valorJuego: '', creditosPorPartida: 1,
-      maxJugadores: 8, puntajeMaximo: 3000, tablero: 'original', publicidad: false,
+      maxJugadores: 16, puntajeMaximo: 3000, tablero: 'original', publicidad: false,
       // Sonidos (se configuran solo desde el celular)
       fuenteSonido: 'biblioteca',     // biblioteca | paquete | sintetica
       paqueteSonidos: '',             // id del paquete personalizado activo
@@ -141,6 +141,8 @@
     if (r.ajustes.sorteoV !== 1) { r.ajustes.sorteoSalida = true; r.ajustes.sorteoV = 1; }
     if (r.ajustes.temaV !== 1) { r.ajustes.tema = 'taberna'; r.ajustes.temaV = 1; }
     if (r.ajustes.todosV !== 1) { r.ajustes.terminar = 'todos'; r.ajustes.todosV = 1; }
+    // Juegan todos los que se escojan, hasta 16 (antes el tope venía en 8). Una vez; después manda lo que se ponga en ajustes
+    if (r.ajustes.maxJugV !== 1) { if ((Number(r.ajustes.maxJugadores) || 0) < 16) r.ajustes.maxJugadores = 16; r.ajustes.maxJugV = 1; }
     if (r.ajustes.ranaFijaV !== 1) { r.ajustes.ruletaBonus = 'nunca'; r.ajustes.ranaFijaV = 1; }
     if (!Array.isArray(r.ajustes.valoresFondo) || !r.ajustes.valoresFondo.length) r.ajustes.valoresFondo = DEF.ajustes.valoresFondo.slice();
     ['A', 'B', 'FIN'].forEach(function (k) { if (!r.teclas[k] || !r.teclas[k].length) r.teclas[k] = TECLAS_FABRICA[k].slice(); });
@@ -170,7 +172,7 @@
   // ------------------------------------------------------------------ idiomas
   var TX = {
     es: {
-      presiona: 'Presiona START para jugar', credito: 'o inserta un crédito', insertaCredito: 'Inserta un crédito para jugar',
+      presiona: 'Presiona ACEPTAR para jugar', credito: 'o inserta un crédito', insertaCredito: 'Inserta un crédito para jugar',
       config: 'Configuración del juego', empezar: 'Empezar', resumen: 'Resumen de la partida',
       tipoJuego: 'Tipo de juego', nJugadores: 'N° de jugadores', jugEq: 'Jugadores / Equipos', nEquipos: 'N° de equipos', porEquipo: 'Jugadores por equipo',
       puntosGanar: 'Puntos para ganar', foto: 'Foto para jugador', monona: 'Bonus o moñona', descuento: 'Tipo de descuento',
@@ -490,6 +492,55 @@
       }
     }).catch(function (e) { console.warn('Sin service worker', e); });
   }
+  // ------------------------------------------------------------------ guardar solo lo que cambió
+  // Cada configuración leída recuerda cómo venía de la máquina, para saber qué se le cambió aquí
+  var leidas = new WeakMap(), sinEnviar = [], filaCfg = Promise.resolve();
+  /** Leer y guardar la configuración van uno detrás del otro, nunca cruzados */
+  function enFila(f) {
+    var p = filaCfg.then(f, f), fin = p.then(function () { }, function () { });
+    // Si una petición se queda colgada (se cayó la red), las demás no esperan para siempre
+    filaCfg = Promise.race([fin, new Promise(function (ok) { var t = setTimeout(ok, 20000); fin.then(function () { clearTimeout(t); }); })]);
+    return p;
+  }
+  function paraGuardar(cfg) { var c = clonar(cfg); delete c.media; delete c.contador; delete c.records; return c; }
+  function esObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+  /** Lista de cosas con identificación propia (jugadores, huecos, rondas): se compara una por una */
+  function conIds(L) { var v = {}; return Array.isArray(L) && L.every(function (x) { if (!esObj(x) || !x.id || v[x.id]) return false; v[x.id] = 1; return true; }); }
+  function idsDe(L) { return L.map(function (x) { return x.id; }); }
+  /** Lo que cambió de a hacia b (undefined = nada) */
+  function cambios(a, b) {
+    if (JSON.stringify(a) === JSON.stringify(b)) return undefined;
+    if (esObj(a) && esObj(b)) {
+      var d = { _obj: {}, _sin: [] };
+      Object.keys(b).forEach(function (k) { var x = cambios(a[k], b[k]); if (x !== undefined) d._obj[k] = x; });
+      Object.keys(a).forEach(function (k) { if (!(k in b)) d._sin.push(k); });
+      return d;
+    }
+    if (Array.isArray(a) && (a.length || (b && b.length)) && conIds(a) && conIds(b)) {
+      var ma = {}, mb = {}; a.forEach(function (x) { ma[x.id] = x; }); b.forEach(function (x) { mb[x.id] = x; });
+      var l = { _lista: {}, _nuevos: [], _quita: [], _orden: null };
+      b.forEach(function (x) { if (!ma[x.id]) l._nuevos.push(x); else { var y = cambios(ma[x.id], x); if (y !== undefined) l._lista[x.id] = y; } });
+      a.forEach(function (x) { if (!mb[x.id]) l._quita.push(x.id); });
+      var oa = idsDe(a).filter(function (i) { return mb[i]; }), ob = idsDe(b).filter(function (i) { return ma[i]; });
+      if (oa.join('|') !== ob.join('|')) l._orden = idsDe(b);
+      return l;
+    }
+    return { _pone: b };
+  }
+  function aplicarCambios(v, d) {
+    if ('_pone' in d) return clonar(d._pone);
+    if (d._obj) {
+      var o = esObj(v) ? v : {};
+      Object.keys(d._obj).forEach(function (k) { o[k] = aplicarCambios(o[k], d._obj[k]); });
+      d._sin.forEach(function (k) { delete o[k]; });
+      return o;
+    }
+    var L = (Array.isArray(v) ? v : []).filter(function (x) { return !(x && d._quita.indexOf(x.id) >= 0); });
+    L = L.map(function (x) { return x && d._lista[x.id] ? aplicarCambios(x, d._lista[x.id]) : x; });
+    d._nuevos.forEach(function (x) { if (idsDe(L).indexOf(x.id) < 0) L.push(clonar(x)); });
+    if (d._orden) L = L.map(function (x, i) { var k = d._orden.indexOf(x.id); return { x: x, k: k < 0 ? 1e6 + i : k }; }).sort(function (p, q) { return p.k - q.k; }).map(function (z) { return z.x; });
+    return L;
+  }
   var api = {
     base: RAIZ,
     pedir: function (metodo, ruta, cuerpo, tipo) {
@@ -525,9 +576,29 @@
     },
     get: function (ruta) { var s = this; return this.pedir('GET', ruta).then(function (r) { return s.json(r); }); },
     post: function (ruta, cuerpo, tipo) { var s = this; return this.pedir('POST', ruta, cuerpo == null ? '{}' : cuerpo, tipo).then(function (r) { return s.json(r); }); },
-    config: function () { return this.get('/api/config').then(fusionar); },
+    config: function () { var s = this; return enFila(function () { return s.get('/api/config').then(fusionar).then(function (c) { leidas.set(c, paraGuardar(c)); return c; }); }); },
     // Los récords los escribe la máquina (api.records): no se mandan con la configuración para no pisarlos
-    guardar: function (cfg) { var c = clonar(cfg); delete c.media; delete c.contador; delete c.records; return this.post('/api/config', c); },
+    // Solo se aplican los cambios hechos en este aparato sobre lo último que tenga la máquina: así el celular y la máquina
+    // (o dos celulares) pueden cambiar cosas distintas al tiempo sin borrarse nada entre ellos
+    guardar: function (cfg) {
+      var s = this, c = paraGuardar(cfg), antes = leidas.get(cfg) || paraGuardar(fusionar({})), d = cambios(antes, c);
+      leidas.set(cfg, c);
+      if (d === undefined && !sinEnviar.length) return enFila(function () { return Promise.resolve({ ok: true }); });
+      return enFila(function () {
+        var ds = sinEnviar.concat(d === undefined ? [] : [d]);
+        var intentos = 0, enviar = function () {
+          return s.get('/api/config').then(function (x) {
+            var n = paraGuardar(fusionar(x)); ds.forEach(function (y) { n = aplicarCambios(n, y); });
+            if (x._rev && ++intentos < 25) n._rev = x._rev;
+            return s.post('/api/config', n);
+          }).then(function (r) { return r && r.cambio ? new Promise(function (ok) { setTimeout(ok, 10 + Math.random() * 60); }).then(enviar) : r; });
+        };
+        return enviar().then(function (r) { sinEnviar = sinEnviar.filter(function (y) { return ds.indexOf(y) < 0; }); return r; }, function (e) {
+          if (leidas.get(cfg) === c) leidas.set(cfg, antes); else if (d !== undefined && sinEnviar.indexOf(d) < 0) sinEnviar.push(d);
+          throw e;
+        });
+      });
+    },
     records: function (modo, lista) { return this.post('/api/records', { modo: modo, lista: lista || [] }); },
     cmd: function (accion, datos) { var o = { accion: accion }; if (datos) Object.keys(datos).forEach(function (k) { o[k] = datos[k]; }); return this.post('/api/cmd', o); },
     subir: function (slot, blob, ext) { return this.post('/api/subir?slot=' + encodeURIComponent(slot) + '&ext=' + encodeURIComponent(ext), blob, blob.type || 'application/octet-stream'); },

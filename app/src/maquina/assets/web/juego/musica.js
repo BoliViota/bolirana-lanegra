@@ -1,6 +1,6 @@
 /*
  * Música en la máquina: buscar, poner y guardar canciones (DMusic) con solo los dos botones.
- * CAMBIAR mueve, ACEPTAR elige. Los dos botones juntos (un toque) abren y cierran esta pantalla en cualquier momento.
+ * CAMBIAR mueve, ACEPTAR elige. Se abre desde el menú de la partida y desde Partida nueva; un toque de los dos botones la cierra.
  * Usa la misma API que el celular: /api/musica/buscar, enspotify, datos (sonar/cola), bajar, descargas, guardada.
  */
 (function () {

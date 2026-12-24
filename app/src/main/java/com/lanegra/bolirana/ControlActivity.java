@@ -631,8 +631,9 @@ public class ControlActivity extends Activity {
         liberar();
         cerrarBt();
         if (actualizador != null) actualizador.cerrar();
+        ui.removeCallbacksAndMessages(null);
         hilos.shutdownNow();
-        if (web != null) web.destroy();
+        if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
     }
 }

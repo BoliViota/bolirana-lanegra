@@ -370,7 +370,7 @@
   /** Arma los competidores (jugadores o equipos) a partir de la configuración. */
   Motor.armar = function (cfg, orden) {
     var aj = cfg.ajustes;
-    var n = Math.max(1, Math.min(Number(aj.nJugadores) || 2, Number(aj.maxJugadores) || 99));
+    var n = Math.max(1, Number(aj.nJugadores) || 2);   // los que se escogieron, sin dejar a nadie por fuera
     var roster;
     if (orden && orden.length) {
       // Jugadores elegidos (de todos los creados), en el orden de salida
