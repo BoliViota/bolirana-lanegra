@@ -770,16 +770,7 @@
       info = info || {};
       Sonido.detenerTodo();
       var g = generacion;
-      // Ya se nombró cuando ganó: aquí solo la celebración, sin decir otra vez quién es
-      if (info.callado) {
-        encolar(function () {
-          if (resolver('cel_ganador', {})) return celebrar('cel_ganador', {}, 'mus_ganador', 'ganador', 6000);
-          if (!conMusica('mus_ganador')) return;
-          var mu = musica('mus_ganador', 'ganador');
-          return esperar(6000).then(function () { mu.parar(1200); });
-        });
-        return;
-      }
+      if (info.callado) return;   // ya se nombró y se celebró cuando ganó: aquí solo se ven los resultados
       encolar(function () {
         if (!jugador) return;
         var vale = function () { return g === generacion; };

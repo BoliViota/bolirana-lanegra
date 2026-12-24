@@ -225,6 +225,7 @@
       // Ya tiene la meta completa (puntos ajustados desde el celular): no vuelve a lanzar, toma su puesto
       if (!this.igualaRonda()) { st.actual = i; return { ganador: this.ganar(x, 'meta') }; }
       x.esperaGanar = 'meta';
+      this.emitir('igualar', { comp: x, motivo: 'meta' });   // se celebra ya: nunca después de nombrar al siguiente
     }
     st.actual = i;
     var c = this.actual();
@@ -310,6 +311,10 @@
   Motor.prototype.continuar = function () {
     if (!this.st || !this.st.esperaContinuar) return null;
     this.st.esperaContinuar = false;
+    // Ganó alguien que no estaba lanzando (le sumaron puntos): quien lanzaba sigue con sus bolas
+    var c = this.actual();
+    if (this.st.mismoTurno && c && c.puesto == null) { delete this.st.mismoTurno; this.emitir('turno', { comp: c, jugador: this.lanzador() }); return { turno: c }; }
+    delete this.st.mismoTurno;
     return this.pasar();
   };
 
@@ -357,8 +362,26 @@
       if (c.id !== id) return;
       c.puntos = Math.max(0, c.puntos + (Number(delta) || 0));
       // Se le corrigió el puntaje y ya no alcanza la meta: sigue jugando
-      if (c.esperaGanar === 'meta' && c.puntos < meta) delete c.esperaGanar;
+      if (c.puesto == null && c.puntos < meta) { if (c.esperaGanar === 'meta') delete c.esperaGanar; if (!c.esperaGanar) delete c.festejado; }
     });
+  };
+  /**
+   * Después de corregir puntos: quien completó la meta se celebra en ese momento, sea o no su turno.
+   * null = nadie llegó; false = ahora no se puede (hay una ruleta o una celebración), se mira después.
+   */
+  Motor.prototype.revisarMeta = function () {
+    var st = this.st, yo = this;
+    if (!st || st.fase !== 'jugando') return null;
+    var L = st.comps.filter(function (x) { return x.puesto == null && !x.esperaGanar && yo.llego(x); });
+    if (!L.length) return null;
+    if (st.pendiente || st.esperaContinuar) return false;
+    var act = this.actual(), otros = L.filter(function (x) { return x !== act; });
+    if (!this.igualaRonda()) {
+      if (L.indexOf(act) >= 0) return this.gana(act, 'meta');
+      st.mismoTurno = true; return { ganador: this.ganar(otros[0], 'meta') };
+    }
+    otros.forEach(function (x) { x.esperaGanar = 'meta'; yo.emitir('igualar', { comp: x, motivo: 'meta' }); });
+    return L.indexOf(act) >= 0 ? this.gana(act, 'meta') : {};
   };
 
   Motor.prototype.agregar = function (comp) {

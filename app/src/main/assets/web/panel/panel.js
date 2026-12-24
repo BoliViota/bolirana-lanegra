@@ -131,15 +131,16 @@
     op = op || {};
     return new Promise((ok) => {
       abrirModal(`<h3>${esc(titulo)}</h3>${op.sub ? `<div class="sub">${esc(op.sub)}</div>` : ''}
-        <input id="ptVal" class="pt-campo" type="${op.numero ? 'number' : 'text'}"${op.numero ? ' inputmode="numeric" min="1" step="1"' : ' maxlength="40"'} value="${esc(valor == null ? '' : String(valor))}">
+        <input id="ptVal" class="pt-campo" type="${op.numero ? 'number' : 'text'}"${op.numero ? ' inputmode="numeric" min="1" step="1"' : ' maxlength="40"'}${op.pista ? ` placeholder="${esc(op.pista)}"` : ''} value="${esc(valor == null ? '' : String(valor))}">
         ${op.rapidos ? `<div class="pt-rap">${op.rapidos.map((v) => `<button class="btn2" data-v="${v}">${v}</button>`).join('')}</div>` : ''}
         <button class="btn" id="ptSi">${esc(op.si || 'Aceptar')}</button><button class="btn2" id="ptNo">Cancelar</button>`);
       const campo = $('ptVal');
-      const listo = () => { const v = campo.value.trim(); cerrarModal(); ok(v || null); };
+      const listo = () => { const v = campo.value.trim(); if (!v || (op.numero && !(parseInt(v, 10) > 0))) { campo.focus(); return; } cerrarModal(); ok(v); };
       $('ptSi').onclick = listo; $('ptNo').onclick = () => { cerrarModal(); ok(null); };
       campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') listo(); });
       document.querySelectorAll('#modalCaja .pt-rap button').forEach((b) => { b.onclick = () => { campo.value = b.dataset.v; listo(); }; });
-      setTimeout(() => { try { campo.focus(); campo.select(); } catch (e) { } }, 60);
+      // Con valores rápidos no se abre el teclado: taparía los botones
+      if (!op.rapidos) setTimeout(() => { try { campo.focus(); const n = campo.value.length; if (!op.numero) campo.setSelectionRange(n, n); } catch (e) { } }, 60);
     });
   }
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !aprendiendo) cerrarModal(); });
@@ -768,7 +769,7 @@
     const gano = lz.id ? null : st.comps.filter((c) => c.puesto).sort((a, b) => b.puesto - a.puesto)[0], act = gano || st.comps[st.actual] || {};
     return `<h2>En juego · ronda ${st.ronda}${st.loteria ? ' · lotería ' + st.loteria.numero : ''}</h2>
       <div class="card on lanza"><span class="av" style="width:60px;height:60px">${lz.id ? img(lz) : ''}</span><span><span class="ayuda" style="margin:0">${gano ? gano.puesto + '° puesto' : 'Lanzando'}</span><br><b style="font-size:22px">${esc(act.nombre)}</b><br><span class="ayuda" style="margin:0">Turno +${fmt(t.puntos)} · bolas ${t.bolas}/${st.bolasPorTurno}</span></span><span class="num grande">${fmt(act.puntos)}</span></div>
-      ${st.comps.map((c, i) => `<div class="fila junta"><span class="t">${c.puesto ? c.puesto + '° ' : ''}${esc(c.nombre)}${c.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="-1" aria-label="Restar">−</button><b class="num" style="min-width:64px;text-align:right;font-size:20px">${fmt(c.puntos)}</b><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="1" aria-label="Sumar">+</button></div>`).join('')}
+      ${st.comps.map((c, i) => `<div class="fila junta"><span class="t">${c.puesto ? c.puesto + '° ' : ''}${esc(c.nombre)}${c.invitado ? ' <span class="tag inv">INVITADO</span>' : ''}</span><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="-1" aria-label="Restar">−</button><b class="num" style="min-width:72px;text-align:center;font-size:20px">${fmt(c.puntos)}</b><button class="ic" data-a="ajustar" data-id="${esc(c.id)}" data-s="1" aria-label="Sumar">+</button></div>`).join('')}
       <div class="grid3" style="margin:8px 0 12px">
         <button class="acc" data-a="c" data-c="finTurno">${IC.skip}Fin de turno</button>
         <button class="acc" data-a="c" data-c="deshacer">${IC.undo}Deshacer</button>
@@ -1748,7 +1749,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
       case 'pagoDeuda': { const r = cfg.liga.rondas[d.r]; r.deben = r.deben || []; const k = r.deben.indexOf(d.n); if (k >= 0) r.deben.splice(k, 1); else r.deben.push(d.n); guardar(); pintar(); break; }
       case 'saldarDeuda': if (await confirmar('¿Marcar que ' + d.n + ' ya pagó todo lo que debía?')) { cfg.liga.rondas.forEach((r) => { if (r.deben) r.deben = r.deben.filter((x) => x !== d.n); }); guardar(); pintar(); toast(d.n + ' quedó al día'); } break;
       case 'abrirJuego': window.open(B.RAIZ + '/juego/', 'bolirana-juego'); break;
-      case 'ajustar': { const v = parseInt(await pedirTexto(d.s > 0 ? 'Sumar puntos' : 'Restar puntos', 10, { numero: true, sub: '¿Cuántos puntos ' + (d.s > 0 ? 'sumar' : 'restar') + '?', rapidos: [20, 25, 40, 50, 100, 150, 200], si: d.s > 0 ? 'Sumar' : 'Restar' }), 10); if (v > 0) cmd('ajustar', { id: d.id, delta: v * Number(d.s) }); break; }
+      case 'ajustar': { const v = parseInt(await pedirTexto(d.s > 0 ? 'Sumar puntos' : 'Restar puntos', '', { numero: true, pista: 'Otro valor', sub: '¿Cuántos puntos ' + (d.s > 0 ? 'sumar' : 'restar') + '?', rapidos: [10, 20, 25, 40, 50, 100, 150, 200], si: d.s > 0 ? 'Sumar' : 'Restar' }), 10); if (v > 0) cmd('ajustar', { id: d.id, delta: v * Number(d.s) }); break; }
       case 'ruleta': abrirModal(`<h3>Ruleta manual</h3><button class="btn" data-a="rul" data-v="bonus">Bonus</button><button class="btn2" data-a="rul" data-v="ranitas">Ranas pequeñas</button><button class="btn2" data-a="rul" data-v="descuento">Descuento</button>`); break;
       case 'rul': cerrarModal(); cmd('ruleta', { tipo: d.v }); break;
       case 'agregarJ': {
