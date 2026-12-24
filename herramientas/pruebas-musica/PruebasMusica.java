@@ -201,6 +201,24 @@ public class PruebasMusica {
             x = esperar(dm, "La Canción", "Los Artistas Mala", 60000);
             revisar("falla · dice qué pasó con DFree y con el respaldo", x != null && "fallo".equals(x.optString("estado")) && x.optString("error").contains("DFree está ocupado") && x.optString("error").contains("Respaldo") && x.optString("error").contains("643"), x);
 
+            // e1) los sitios se mudaron de dominio y DFree carga lento: igual baja (y queda anotado)
+            JSONObject mud = new JSONObject(pedir("/log", new JSONObject())).getJSONObject("mudanzas");
+            revisar("mudanza · DFree y el respaldo redirigieron a su dominio nuevo y aun así bajaron", mud.optInt("dfree") > 0 && mud.optInt("y2") > 0, mud);
+
+            // e1b) reglas del navegador oculto de la máquina (las mismas que imita el puente)
+            int R1 = ReglasNavegador.decidir("y2", "y2-mate.sc", true, true, "y2mate.gs");
+            int R2 = ReglasNavegador.decidir("y2", "y2-mate.sc", false, true, "y2-mate.sc");
+            int R3 = ReglasNavegador.decidir("y2", "cdn.archivos.net", false, true, "y2-mate.sc");
+            int R4 = ReglasNavegador.decidir("y2", "anuncios.com", true, false, "y2-mate.sc");
+            int R5 = ReglasNavegador.decidir("dfree", "nuevo-dfree.com", true, true, "noadsdl.com");
+            int R6 = ReglasNavegador.decidir("dfree", "anuncios.com", false, true, "noadsdl.com");
+            int R7 = ReglasNavegador.decidir("dfree", "www.noadsdl.com", false, true, "noadsdl.com");
+            int R8 = ReglasNavegador.decidir("yt", "consent.youtube.com", true, true, "youtube.com");
+            int R9 = ReglasNavegador.decidir("yt", "otro.com", true, true, "youtube.com");
+            revisar("reglas · si el sitio redirige su página a otro dominio, se muda ahí (respaldo y DFree)", R1 == ReglasNavegador.MUDANZA && R5 == ReglasNavegador.MUDANZA && R2 == ReglasNavegador.ABRIR && R7 == ReglasNavegador.ABRIR, R1 + " " + R5 + " " + R2 + " " + R7);
+            revisar("reglas · un clic hacia otro sitio en el respaldo es el archivo; marcos de otros sitios no se abren", R3 == ReglasNavegador.ES_EL_ARCHIVO && R4 == ReglasNavegador.ES_EL_ARCHIVO && R6 == ReglasNavegador.NO_ABRIR, R3 + " " + R4 + " " + R6);
+            revisar("reglas · YouTube solo abre YouTube y su página de cookies", R8 == ReglasNavegador.ABRIR && R9 == ReglasNavegador.NO_ABRIR, R8 + " " + R9);
+
             // e2) el respaldo se queda pegado: no espera 6 minutos, falla y dice dónde se quedó; cada paso queda en el registro
             java.util.List<String> pasos = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
             DescargasMusica.registro = pasos::add;

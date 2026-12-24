@@ -427,19 +427,54 @@ public class DescargasMusica {
                 + "})()";
     }
 
+    /** Dirección real de la página de DFree (si el sitio se mudó, la nueva) */
+    private volatile String dfPagina = null;
+
+    static long ESPERA_PAGINA = 30000;
+
+    /**
+     * Espera a que la pestaña tenga cargada una página de verdad (no la hoja en blanco del principio) y devuelve su
+     * dirección. Antes se esperaba un tiempo fijo: con internet lento el pedido salía desde la hoja en blanco y fallaba.
+     */
+    String esperarPagina(String p, long ms) throws Exception {
+        long hasta = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < hasta) {
+            String s = null;
+            try { s = nav.js(p, "(() => ({ h: location.href, r: document.readyState }))()", 5000); } catch (Exception ignored) { }
+            if (s != null && !s.equals("null")) {
+                JSONObject o = new JSONObject(s);
+                String h = o.optString("h");
+                if (h.startsWith("http") && !"loading".equals(o.optString("r"))) return h;
+            }
+            Thread.sleep(300);
+        }
+        throw new Exception("la página no cargó");
+    }
+
+    static String origen(String u) { URI x = URI.create(u); return x.getScheme() + "://" + x.getRawAuthority(); }
+
     private JSONObject dfJson(String ruta, long ms) throws Exception {
         JSONObject r = null;
+        String causa = "";
         for (int intento = 0; intento < 2; intento++) {
-            if (!dfAbierta || intento > 0) { nav.cerrar("dfree"); nav.abrir("dfree", DFREE_BASE + DFREE_PAGE); dfAbierta = true; Thread.sleep(600); }
             try {
+                if (!dfAbierta || intento > 0) {
+                    nav.cerrar("dfree"); dfAbierta = false;
+                    nav.abrir("dfree", DFREE_BASE + DFREE_PAGE);
+                    dfPagina = esperarPagina("dfree", ESPERA_PAGINA);
+                    dfAbierta = true;
+                    reg("DFree abrió " + dfPagina);
+                }
                 nav.js("dfree", DF_ACK, 10000);
                 String s = nav.js("dfree", dfJsonScript(ruta), ms);
                 r = s == null || s.equals("null") ? null : new JSONObject(s);
-            } catch (Exception e) { r = null; }
+                causa = r == null ? "la página no contestó" : r.optString("netError");
+            } catch (Exception e) { r = null; causa = mensaje(e); }
             if (r != null && !r.has("netError")) return r;
+            reg("DFree, intento " + (intento + 1) + ": " + causa);
             dfAbierta = false;
         }
-        throw new Exception("Sin conexión con DFree. Revisa el internet de la máquina");
+        throw new Exception("Sin conexión con DFree (" + causa + ")");
     }
 
     /** Mensaje claro (en español) para los errores de la página. Igual que en DMusic */
@@ -490,9 +525,10 @@ public class DescargasMusica {
                 }
             } else throw new Exception("DFree respondió algo inesperado");
         }
-        String abs = URI.create(DFREE_BASE + DFREE_PAGE).resolve(directo).toString();
+        String pagina = dfPagina != null ? dfPagina : DFREE_BASE + DFREE_PAGE;
+        String abs = URI.create(pagina).resolve(directo).toString();
         if (!abs.startsWith("http://") && !abs.startsWith("https://")) throw new Exception("DFree entregó una dirección no válida");
-        archivo(t, abs, DFREE_BASE + DFREE_PAGE, part);
+        archivo(t, abs, pagina, part);
     }
 
     private void archivo(Trabajo t, String url, String referer, File part) throws Exception {
@@ -532,6 +568,16 @@ public class DescargasMusica {
         try {
             nav.descargaPedida("y2");
             nav.abrir("y2", Y2_BASE + "/#" + vid + "/mp3");
+            String pag = esperarPagina("y2", ESPERA_PAGINA);
+            reg("respaldo abrió " + pag);
+            if (!pag.contains(vid)) {
+                // El sitio se mudó y la redirección perdió el video: se abre otra vez, ya en la dirección nueva
+                nav.descargaPedida("y2");
+                nav.abrir("y2", origen(pag) + "/#" + vid + "/mp3");
+                pag = esperarPagina("y2", ESPERA_PAGINA);
+                reg("respaldo abrió " + pag);
+            }
+            final String y2Ref = origen(pag) + "/";
             long t0 = System.currentTimeMillis(), avanzo = t0;
             String antes = "";
             while (true) {
@@ -553,7 +599,7 @@ public class DescargasMusica {
             long t1 = System.currentTimeMillis();
             while (dir == null && System.currentTimeMillis() - t1 < 60000) { mirarCancelado(t); Thread.sleep(250); dir = nav.descargaPedida("y2"); }
             if (dir == null) throw new Exception("no entregó el archivo");
-            archivo(t, dir, Y2_BASE + "/", part);
+            archivo(t, dir, y2Ref, part);
         } finally { nav.cerrar("y2"); }
     }
 

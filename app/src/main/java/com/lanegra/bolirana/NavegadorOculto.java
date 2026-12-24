@@ -60,7 +60,16 @@ public class NavegadorOculto implements DescargasMusica.Navegador {
 
     private static String host(String url) { try { String h = Uri.parse(url).getHost(); return h == null ? "" : h.toLowerCase(Locale.ROOT); } catch (Exception e) { return ""; } }
 
-    private static boolean deSitio(String h, String sitio) { return h.equals(sitio) || h.endsWith("." + sitio); }
+    private static boolean deSitio(String h, String sitio) { return ReglasNavegador.deSitio(h, sitio); }
+
+    /** Sitio actual de cada pestaña: empieza en el de siempre y cambia si el sitio se muda (redirige a otro dominio) */
+    private final Map<String, String> sitios = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String sitio(String p) {
+        String s = sitios.get(p);
+        if (s != null) return s;
+        return sitioDe("y2".equals(p) ? DescargasMusica.Y2_BASE : "dfree".equals(p) ? DescargasMusica.DFREE_BASE : DescargasMusica.YT_BASE);
+    }
 
     private static String sitioDe(String base) { String h = host(base); return h.startsWith("www.") ? h.substring(4) : h; }
 
@@ -81,14 +90,16 @@ public class NavegadorOculto implements DescargasMusica.Navegador {
         // Sin ventana visible igual hay que darle tamaño, como una pantalla de PC
         w.measure(android.view.View.MeasureSpec.makeMeasureSpec(1280, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(900, android.view.View.MeasureSpec.EXACTLY));
         w.layout(0, 0, 1280, 900);
-        final String sitioY2 = sitioDe(DescargasMusica.Y2_BASE), sitioDf = sitioDe(DescargasMusica.DFREE_BASE);
+        final String sitioDf = sitioDe(DescargasMusica.DFREE_BASE);
         w.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return irA(p, r.getUrl().toString()); }
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return irA(p, r.getUrl().toString(), android.os.Build.VERSION.SDK_INT >= 24 && r.isRedirect(), r.isForMainFrame());
+            }
 
             @SuppressWarnings("deprecation")
             @Override
-            public boolean shouldOverrideUrlLoading(WebView v, String url) { return irA(p, url); }
+            public boolean shouldOverrideUrlLoading(WebView v, String url) { return irA(p, url, false, true); }
 
             /** Si el motor de las páginas se cae (poca memoria), se cierra esta pestaña y la descarga se reintenta: la app sigue */
             @android.annotation.TargetApi(26)
@@ -104,7 +115,7 @@ public class NavegadorOculto implements DescargasMusica.Navegador {
                 if (!"y2".equals(p)) return null;
                 // En el respaldo: los scripts y marcos de otros sitios (publicidad) no cargan
                 String h = host(r.getUrl().toString()), path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().toLowerCase(Locale.ROOT);
-                if (deSitio(h, sitioY2)) return null;
+                if (deSitio(h, sitio(p))) return null;
                 String accept = "";
                 Map<String, String> cab = r.getRequestHeaders();
                 if (cab != null) for (Map.Entry<String, String> x : cab.entrySet()) if ("accept".equalsIgnoreCase(x.getKey())) accept = x.getValue();
@@ -119,7 +130,7 @@ public class NavegadorOculto implements DescargasMusica.Navegador {
                 // Ventana nueva: si es el archivo del respaldo se toma la dirección; si no (publicidad), se niega
                 WebView.HitTestResult hr = v.getHitTestResult();
                 String u = hr == null ? null : hr.getExtra();
-                if ("y2".equals(p) && u != null && u.startsWith("http") && !deSitio(host(u), sitioY2)) synchronized (pedidas) { pedidas.put(p, u); }
+                if ("y2".equals(p) && u != null && u.startsWith("http") && !deSitio(host(u), sitio(p))) synchronized (pedidas) { pedidas.put(p, u); }
                 return false;
             }
         });
@@ -131,18 +142,19 @@ public class NavegadorOculto implements DescargasMusica.Navegador {
     }
 
     /** Navegación dentro de una pestaña: lo de otros sitios no se abre (en el respaldo es el archivo: se toma la dirección) */
-    private boolean irA(String p, String url) {
+    private boolean irA(String p, String url, boolean redireccion, boolean principal) {
         if (!url.startsWith("http")) return true;
         String h = host(url);
-        switch (p) {
-            case "y2":
-                if (deSitio(h, sitioDe(DescargasMusica.Y2_BASE))) return false;
+        switch (ReglasNavegador.decidir(p, h, redireccion, principal, sitio(p))) {
+            case ReglasNavegador.ABRIR: return false;
+            case ReglasNavegador.MUDANZA:
+                sitios.put(p, ReglasNavegador.sitioDeHost(h));
+                DescargasMusica.reg(("y2".equals(p) ? "el respaldo" : "DFree") + " se mudó a " + h);
+                return false;
+            case ReglasNavegador.ES_EL_ARCHIVO:
                 synchronized (pedidas) { pedidas.put(p, url); }
                 return true;
-            case "dfree":
-                return !deSitio(h, sitioDe(DescargasMusica.DFREE_BASE));
-            default:   // yt: YouTube y su página de cookies
-                return !(deSitio(h, "youtube.com") || deSitio(h, "google.com") || deSitio(h, sitioDe(DescargasMusica.YT_BASE)));
+            default: return true;
         }
     }
 
@@ -151,6 +163,7 @@ public class NavegadorOculto implements DescargasMusica.Navegador {
         enPantalla(() -> {
             WebView w = pestanas.get(p);
             if (w == null) { w = crear(p); pestanas.put(p, w); }
+            if (!ReglasNavegador.deSitio(host(url), sitio(p))) sitios.remove(p);   // dirección nueva: se empieza por su sitio
             w.loadUrl(url);
             return null;
         }, 10000);

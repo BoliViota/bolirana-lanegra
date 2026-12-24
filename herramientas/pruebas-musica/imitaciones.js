@@ -3,12 +3,14 @@
 //  · el respaldo de YouTube (misma página: #ID/mp3 → convertir → botón Download)
 //  · la búsqueda de YouTube (ytInitialData con videoRenderer)
 // Cada una en su propia dirección (127.0.0.2/3/4), como sitios distintos.
+// Como pasó de verdad: DFree y el respaldo se mudaron de dominio. La dirección vieja redirige a la nueva (127.0.0.7 y
+// 127.0.0.6), y la página de DFree tarda en cargar (internet lento). Con { mudanza: false } se comportan como antes.
 // Uso: require('./imitaciones').arrancar({ cancion }) → { bases, log, cerrar }
 'use strict';
 const http = require('http');
 
-function arrancar({ cancion, puerto = 0 }) {
-  const log = { dfree: { pedidos: [], sinAviso: 0, estados: 0, archivos: 0, archivoSinCookie: 0 }, y2: { paginas: 0, anuncios: 0, archivos: 0, popups: 0 }, yt: { busquedas: [] } };
+function arrancar({ cancion, puerto = 0, mudanza = true }) {
+  const log = { mudanzas: { dfree: 0, y2: 0 }, dfree: { pedidos: [], sinAviso: 0, estados: 0, archivos: 0, archivoSinCookie: 0 }, y2: { paginas: 0, anuncios: 0, archivos: 0, popups: 0 }, yt: { busquedas: [] } };
   const servidores = [];
   const escuchar = (host, manejar) => new Promise((ok) => {
     const s = http.createServer((req, res) => { manejar(req, res).catch((e) => { res.writeHead(500); res.end(String(e)); }); });
@@ -52,7 +54,21 @@ function arrancar({ cancion, puerto = 0 }) {
     return html(res, '<!doctype html><html><head><title>Downloader</title></head><body><h1>Downloader</h1></body></html>');
   };
 
-  let baseCdn = '';
+  let baseCdn = '', baseDfNueva = '', baseY2Nueva = '';
+  // dirección vieja: la página tarda y redirige al dominio nuevo (sin el #…, el navegador lo conserva solo)
+  const dfreeVieja = async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (!mudanza || u.pathname.startsWith('/files/') || u.pathname.startsWith('/api/') || u.pathname === '/download') return dfree(req, res);
+    log.mudanzas.dfree++;
+    await new Promise((r) => setTimeout(r, 1500));
+    res.writeHead(302, { location: baseDfNueva + u.pathname + u.search }); res.end();
+  };
+  const y2Vieja = async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (!mudanza || u.pathname === '/ad.js') return y2(req, res);
+    log.mudanzas.y2++;
+    res.writeHead(302, { location: baseY2Nueva + '/' }); res.end();
+  };
   const y2 = async (req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ad.js') { log.y2.anuncios++; res.writeHead(200, { 'content-type': 'text/javascript' }); res.end('window.__anuncio = 1;'); return; }
@@ -107,8 +123,8 @@ function arrancar({ cancion, puerto = 0 }) {
     return html(res, `<!doctype html><html><body><div id="app"></div><script>var ytInitialData = ${JSON.stringify(data)}; window.ytInitialData = ytInitialData;</script></body></html>`);
   };
 
-  return Promise.all([escuchar('127.0.0.2', dfree), escuchar('127.0.0.3', y2), escuchar('127.0.0.4', yt), escuchar('127.0.0.5', cdn)]).then(([a, b, c, d]) => {
-    baseCdn = d.base;
+  return Promise.all([escuchar('127.0.0.2', dfreeVieja), escuchar('127.0.0.3', y2Vieja), escuchar('127.0.0.4', yt), escuchar('127.0.0.5', cdn), escuchar('127.0.0.7', dfree), escuchar('127.0.0.6', y2)]).then(([a, b, c, d, e, f]) => {
+    baseCdn = d.base; baseDfNueva = e.base; baseY2Nueva = f.base;
     return { bases: { dfree: a.base, y2: b.base, yt: c.base, cdn: d.base }, log, cerrar: () => servidores.forEach((s) => s.close()) };
   });
 }

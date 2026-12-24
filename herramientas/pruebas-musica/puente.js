@@ -19,7 +19,8 @@ const AGENTE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
   const ctx = await browser.newContext({ userAgent: AGENTE, acceptDownloads: true });
   const pestanas = new Map(), pedidas = new Map();
   const hostDe = (u) => { try { return new URL(u).host; } catch { return ''; } };
-  const y2Host = hostDe(im.bases.y2);
+  // sitio actual del respaldo: como en ReglasNavegador, si el sitio redirige su página a otro dominio, se muda ahí
+  let y2Host = hostDe(im.bases.y2);
   // ventanas emergentes: se cierran (se mira un instante después, cuando ya se sabe si es una pestaña propia)
   ctx.on('page', (p) => setTimeout(() => { if (![...pestanas.values()].includes(p)) p.close().catch(() => {}); }, 100));
 
@@ -31,6 +32,9 @@ const AGENTE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
     p.on('popup', (x) => x.close().catch(() => {}));
     p.on('download', (d) => { pedidas.set(nombre, d.url()); d.cancel().catch(() => {}); });
     if (nombre === 'y2') {
+      y2Host = hostDe(im.bases.y2);
+      // Playwright no pasa por route las redirecciones: la página que quedó cargada dice dónde vive ahora el sitio
+      p.on('framenavigated', (f) => { if (f === p.mainFrame() && /^http/.test(f.url())) y2Host = hostDe(f.url()); });
       await p.route('**/*', (r) => {
         const req = r.request(), h = hostDe(req.url());
         if (h !== y2Host && (req.resourceType() === 'script' || (req.resourceType() === 'document' && req.frame() !== p.mainFrame()))) return r.abort();
