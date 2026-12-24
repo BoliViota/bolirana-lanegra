@@ -405,10 +405,15 @@ public class Musica {
     }
 
     /** Le pide a Spotify esa canción, igual que cuando se le dice por voz al teléfono */
+    /** Cada canción que se pone y no está guardada se manda a bajar con DMusic (la máquina lo conecta) */
+    static volatile java.util.function.Consumer<JSONObject> alPonerSinGuardar;
+
     private void tocar(JSONObject c) {
         JSONObject g = guardada == null ? null : guardada.buscar(c);
         reg("poner \"" + c.optString("t") + "\" de " + c.optString("a") + (g == null ? " · no está guardada" : " · guardada: " + g.optString("f") + (guardada.archivo(g).isFile() ? "" : " (falta el archivo)")));
         if (g != null && guardada.archivo(g).isFile()) { tocarGuardada(g); return; }
+        java.util.function.Consumer<JSONObject> bajar = alPonerSinGuardar;
+        if (bajar != null && c.optString("t").length() > 0) try { bajar.accept(c); } catch (Exception ignored) { }
         soltarLocal();
         pedida = c;
         pedidaT = ordenT = SystemClock.elapsedRealtime();

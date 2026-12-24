@@ -82,6 +82,10 @@ function musicaApi(a, q, b, json, req, res) {
   if (a === 'musica/datos') {
     if (req.method !== 'POST') return json(mzE.roc);
     const c = d.cancion, R = mzE.roc;
+    // Como la máquina: toda canción que se pone y no está guardada se guarda sola (a los pocos segundos)
+    const guardarSola = (x) => { if (!x || guBuscar(x)) return; setTimeout(() => musicaApi('musica/bajar', {}, JSON.stringify({ cancion: x }), () => null, { method: 'POST' }, null), +(process.env.MZ_SOLA || 1500)); };
+    if (d.op === 'sonar') guardarSola(c);
+    if (d.op === 'listaSonar') { const l0 = R.listas.find((x) => x.id === d.id); guardarSola(l0 && l0.canciones[d.i || 0]); }
     if (d.op === 'sonar') { mzE.musica = { permiso: true, titulo: c.t, artista: c.a, suena: true, local: !!guBuscar(c) }; mzCambio('musica'); }
     else if (d.op === 'cola') R.cola.push(c); else if (d.op === 'primera') R.cola.unshift(c);
     else if (d.op === 'quitar') R.cola.splice(d.i, 1); else if (d.op === 'vaciar') R.cola = [];

@@ -80,6 +80,18 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         if (dmusic == null) dmusic = new DescargasMusica(servidor.guardada, new NavegadorOculto(getApplicationContext()), new RedHttp(), null);
         dmusic.oyente(servidor::avisarCambio);
         DescargasMusica.registro = Musica::reg;   // los pasos de DMusic salen en el "Detalle" de la pestaña Música
+        // Toda canción que se pone se guarda sola en la máquina. Se espera un momento para que primero arranque en
+        // Spotify (la descarga no le quita velocidad) y no se baja si queda poco espacio
+        Musica.alPonerSinGuardar = c -> new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            DescargasMusica d = dmusic; if (d == null) return;
+            new Thread(() -> {
+                try {
+                    if (servidor.guardada.datos().optLong("libre", Long.MAX_VALUE) < 500L * 1024 * 1024) { Musica.reg("DMusic: no se guarda sola \"" + c.optString("t") + "\": queda poco espacio"); return; }
+                    JSONObject r = d.bajar(new JSONObject().put("cancion", c));
+                    if (r.optInt("nuevas") > 0) Musica.reg("DMusic: se guarda sola \"" + c.optString("t") + "\"");
+                } catch (Exception e) { Musica.reg("DMusic: no se pudo guardar sola: " + e.getMessage()); }
+            }, "guardar-sola").start();
+        }, ESPERA_GUARDAR_SOLA_MS);
         servidor.descargas = dmusic;
         // El control por Bluetooth se levanta solo cuando se prende el Bluetooth (aunque se prenda después)
         receptorBt = new android.content.BroadcastReceiver() {
@@ -392,6 +404,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
     // ------------------------------------------------------------------ música de otra app detrás (Spotify)
     private Musica musica;
     private static DescargasMusica dmusic;
+    private static final long ESPERA_GUARDAR_SOLA_MS = 8000;
     @Override public String musica() { return musica == null ? null : musica.estado(); }
     @Override public boolean musicaSuena() { return musica != null && musica.sonando(); }
 

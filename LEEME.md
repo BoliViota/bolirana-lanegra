@@ -114,6 +114,7 @@ GitHub compila las dos APK, crea el Release y las apps lo detectan solas.
 - Si una canción está guardada, al ponerla suena el archivo de la máquina (no Spotify) y la cola sigue sola. Si no está guardada, suena por Spotify como antes.
 - Los MP3 quedan en la carpeta de la app en la máquina (`Android/data/com.lanegra.bolirana/files/musica/Music_Offline`), con título, artista, álbum y carátula.
 - Bajar necesita internet en la máquina; tocar lo guardado no.
+- **Se guarda sola:** toda canción que se pone y no está guardada (desde la app del operador, el celular, la máquina o la cola) se baja sola unos segundos después de empezar a sonar. No se baja si a la máquina le quedan menos de 500 MB.
 - **En la máquina misma** (sin celular): los dos botones juntos, un toque, abren la Música en cualquier momento (también está en el menú de la partida). CAMBIAR mueve y ACEPTAR elige: Buscar canción (teclado por filas), Música guardada y lo que se está bajando. Cada canción se puede poner, mandar a la cola o guardar en la máquina. Los dos botones otra vez la cierran; una bola en plena partida también, y se cierra sola a los 2 minutos sin uso. Cerrada no gasta nada.
 
 ## Probar en el PC sin máquina (opcional)
