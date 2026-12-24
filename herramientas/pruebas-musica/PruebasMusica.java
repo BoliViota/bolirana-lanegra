@@ -201,6 +201,30 @@ public class PruebasMusica {
             x = esperar(dm, "La Canción", "Los Artistas Mala", 60000);
             revisar("falla · dice qué pasó con DFree y con el respaldo", x != null && "fallo".equals(x.optString("estado")) && x.optString("error").contains("DFree está ocupado") && x.optString("error").contains("Respaldo") && x.optString("error").contains("643"), x);
 
+            // e2) el respaldo se queda pegado: no espera 6 minutos, falla y dice dónde se quedó; cada paso queda en el registro
+            java.util.List<String> pasos = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+            DescargasMusica.registro = pasos::add;
+            long y2Antes = DescargasMusica.Y2_SIN_AVANCE;
+            DescargasMusica.Y2_SIN_AVANCE = 4000;
+            dm.bajar(new JSONObject().put("cancion", new JSONObject().put("t", "La Canción").put("a", "Los Artistas Pegada").put("d", 210)));
+            long tp = System.currentTimeMillis();
+            boolean vioMotivo = false;
+            while (System.currentTimeMillis() - tp < 30000) {
+                JSONObject y = null; JSONArray ts = dm.datos().getJSONArray("trabajos");
+                for (int i = 0; i < ts.length(); i++) if (ts.getJSONObject(i).optString("a").equals("Los Artistas Pegada")) y = ts.getJSONObject(i);
+                if (y != null && "preparando".equals(y.optString("estado")) && y.optString("error").startsWith("DFree: ")) vioMotivo = true;
+                if (y != null && "fallo".equals(y.optString("estado"))) break;
+                Thread.sleep(150);
+            }
+            x = esperar(dm, "La Canción", "Los Artistas Pegada", 5000);
+            long tardo = System.currentTimeMillis() - tp;
+            revisar("respaldo pegado · mientras tanto el celular ve por qué no fue con DFree", vioMotivo, x);
+            revisar("respaldo pegado · falla en segundos, no en 6 minutos (" + tardo / 1000 + " s)", x != null && "fallo".equals(x.optString("estado")) && x.optString("error").contains("no avanzó") && x.optString("error").contains("checking video") && tardo < 25000, x);
+            String todo = String.join("\n", pasos);
+            revisar("registro · anota el video, por qué no fue DFree y cómo terminó", todo.contains("DMusic: video 1: AUDIOOCUPAG") && todo.contains("DMusic: DFree no pudo: DFree está ocupado") && todo.contains("DMusic: respaldo: \"checking video\"") && todo.contains("DMusic: no se pudo \"La Canción\""), todo);
+            DescargasMusica.Y2_SIN_AVANCE = y2Antes;
+            DescargasMusica.registro = null;
+
             // f) no existe en YouTube
             dm.bajar(new JSONObject().put("cancion", new JSONObject().put("t", "Canción Rara").put("a", "Nada Existe").put("d", 200)));
             x = esperar(dm, "Canción Rara", "Nada Existe", 40000);

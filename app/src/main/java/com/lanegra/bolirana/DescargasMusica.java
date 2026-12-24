@@ -199,8 +199,9 @@ public class DescargasMusica {
             Trabajo t = null;
             synchronized (this) { for (Trabajo x : trabajos) if (x.estado.equals("espera")) { t = x; break; } if (t == null) { hilo = null; } }
             if (t == null) { nav.cerrar("dfree"); dfAbierta = false; return; }      // no queda nada: se libera la memoria
-            try { procesar(t); }
+            try { reg("bajar \"" + t.c.optString("t") + "\" de " + t.c.optString("a")); procesar(t); reg("guardada \"" + t.c.optString("t") + "\" (" + t.via + ")"); }
             catch (Exception e) {
+                reg((t.cancelado ? "cancelada \"" : "no se pudo \"") + t.c.optString("t") + "\": " + mensaje(e));
                 synchronized (this) {
                     if (t.cancelado) { t.estado = "cancelada"; t.error = ""; }
                     else { t.estado = "fallo"; t.error = mensaje(e); }
@@ -210,6 +211,10 @@ public class DescargasMusica {
             }
         }
     }
+
+    /** Registro de cada paso (la máquina lo conecta al "Detalle" de la pestaña Música) */
+    public static volatile java.util.function.Consumer<String> registro;
+    static void reg(String s) { java.util.function.Consumer<String> r = registro; if (r != null) try { r.accept("DMusic: " + s); } catch (Exception ignored) { } }
 
     private static String mensaje(Exception e) { String m = e.getMessage(); return m == null || m.isEmpty() ? "No se pudo bajar" : m; }
 
@@ -230,6 +235,7 @@ public class DescargasMusica {
         Exception ultimo = null;
         for (int i = 0; i < Math.min(MAX_INTENTOS_VIDEO, videos.size()); i++) {
             String vid = videos.get(i).optString("id");
+            reg("video " + (i + 1) + ": " + vid + " \"" + videos.get(i).optString("t") + "\"");
             File f = guardada.nombreLibre(c.optString("t"), c.optString("a"));
             File part = new File(f.getPath() + ".part");
             try {
@@ -276,9 +282,11 @@ public class DescargasMusica {
         } catch (Exception e) {
             mirarCancelado(t);
             String m = mensaje(e);
+            reg("DFree no pudo: " + m);
             if (definitivo(m)) throw e;
             try {
-                synchronized (this) { t.via = "respaldo"; }
+                // Mientras trabaja el respaldo, el celular muestra por qué no fue con DFree
+                synchronized (this) { t.via = "respaldo"; t.error = "DFree: " + m; }
                 respaldo(t, vid, part);
                 return "respaldo";
             } catch (Exception e2) {
@@ -509,6 +517,8 @@ public class DescargasMusica {
             + "  const p = document.querySelector('.form__input--progress');\n"
             + "  return { ready: !!(b && !b.disabled), text: p ? p.textContent.trim().toLowerCase() : '' };\n"
             + "})()";
+    /** Si el respaldo no cambia lo que muestra en este tiempo, se da por perdido (no se queda pegado 6 minutos) */
+    static long Y2_SIN_AVANCE = 90_000;
     static final String Y2_CLIC = "(() => { const b = document.querySelector('.form__actions--download button.download'); if (b) b.click(); return !!b; })()";
 
     static String y2Error(String t) {
@@ -522,10 +532,12 @@ public class DescargasMusica {
         try {
             nav.descargaPedida("y2");
             nav.abrir("y2", Y2_BASE + "/#" + vid + "/mp3");
-            long t0 = System.currentTimeMillis();
+            long t0 = System.currentTimeMillis(), avanzo = t0;
+            String antes = "";
             while (true) {
                 mirarCancelado(t);
                 if (System.currentTimeMillis() - t0 > 6 * 60 * 1000) throw new Exception("tardó demasiado");
+                if (System.currentTimeMillis() - avanzo > Y2_SIN_AVANCE) throw new Exception("no avanzó (se quedó en " + (antes.isEmpty() ? "blanco" : "\"" + antes + "\"") + ")");
                 Thread.sleep(PAUSA_Y2);
                 String s = nav.js("y2", Y2_ESTADO, 8000);
                 if (s == null || s.equals("null")) continue;
@@ -533,6 +545,7 @@ public class DescargasMusica {
                 if (!st.optString("error").isEmpty()) throw new Exception(y2Error(st.optString("error")));
                 if (st.optBoolean("ready")) break;
                 String x = st.optString("text");
+                if (!x.equals(antes)) { reg("respaldo: \"" + x + "\""); antes = x; avanzo = System.currentTimeMillis(); }
                 estado(t, "preparando", x.contains("complet") ? 95 : x.contains("convert") ? 60 : x.contains("extract") ? 35 : x.contains("check") ? 15 : 5);
             }
             nav.js("y2", Y2_CLIC, 8000);

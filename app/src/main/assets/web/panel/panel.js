@@ -519,7 +519,7 @@
     if (b && !['lista', 'cancelada'].includes(b.estado)) return `<button class="ic dmb va" data-a="mzVerBajadas" data-dm="${esc(b.id)}" aria-label="${b.estado === 'espera' ? 'En fila para bajar' : 'Bajando'}">${centroAnillo(b)}</button>`;
     return `<button class="ic dmb" data-a="mzBajar" data-l="${l}" data-i="${i}" aria-label="Guardar en la máquina (suena sin internet)">${IM.baja}</button>`;
   }
-  const estadoBajada = (x) => x.estado === 'espera' ? 'En fila' : x.estado === 'buscando' ? 'Buscando la mejor versión' : x.estado === 'preparando' ? 'Preparando el audio' + (x.pct > 2 ? ' · ' + x.pct + '%' : '') + (x.via === 'respaldo' ? ' (respaldo)' : '')
+  const estadoBajada = (x) => x.estado === 'espera' ? 'En fila' : x.estado === 'buscando' ? 'Buscando la mejor versión' : x.estado === 'preparando' ? 'Preparando el audio' + (x.pct > 2 ? ' · ' + x.pct + '%' : '') + (x.via === 'respaldo' ? ' (respaldo' + (x.error ? ', ' + corto(x.error, 60) : '') + ')' : '')
     : x.estado === 'bajando' ? 'Bajando · ' + (x.total ? pesoMB(x.recibido) + ' de ' + pesoMB(x.total) : x.pct + '%') : x.estado === 'guardando' ? 'Guardando' : x.estado === 'lista' ? 'Guardada' + (x.via === 'respaldo' ? ' (respaldo)' : '') : x.estado === 'cancelada' ? 'Cancelada' : 'No se pudo: ' + (x.error || '');
   function vBajadas() {
     if (!dmus || !dmus.trabajos.length) return '';

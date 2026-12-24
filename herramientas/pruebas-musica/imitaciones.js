@@ -63,6 +63,7 @@ function arrancar({ cancion, puerto = 0 }) {
 <script>(function(){ function go(){ var h=location.hash.slice(1).split('/'); if(!h[0]) return; var f=document.querySelector('form');
  var p=document.createElement('div'); p.className='form__input--progress'; p.innerHTML='<span></span><span>checking video</span>'; f.replaceChild(p,f.children[1]);
  var a=document.createElement('div'); a.className='form__actions--download'; var b1=document.createElement('button'); b1.className='more'; b1.disabled=true; var b2=document.createElement('button'); b2.className='download'; b2.disabled=true; b2.textContent='Download'; a.append(b1,b2); f.replaceChild(a,f.children[2]);
+ if(/OCUPAG/.test(h[0])) return;   // el respaldo se queda en "checking video" para siempre
  if(/MALO/.test(h[0])){ setTimeout(function(){ f.innerHTML='<div class="form__error--title">Error</div><div class="form__error--message">Code: 3.643</div>'; },600); return; }
  setTimeout(function(){ p.lastChild.textContent='converting video (40%)'; },400);
  setTimeout(function(){ p.textContent='completed'; b2.disabled=false; b2.onclick=function(e){ e.preventDefault(); window.open('${baseCdn}/popup','_blank'); location.href='${baseCdn}/dl?id='+h[0]+'&f=mp3'; }; },1000);
@@ -87,7 +88,7 @@ function arrancar({ cancion, puerto = 0 }) {
     log.yt.busquedas.push(q);
     // la palabra clave de la búsqueda decide qué videos hay (para probar casos)
     // solo la versión de audio (la que se escoge primero) lleva la marca del caso
-    const k = /privada/i.test(q) ? 'PRIVA' : /ocupada/i.test(q) ? 'OCUPA' : /mala/i.test(q) ? 'MALO' : 'OK';
+    const k = /pegada/i.test(q) ? 'OCUPAG' : /privada/i.test(q) ? 'PRIVA' : /ocupada/i.test(q) ? 'OCUPA' : /mala/i.test(q) ? 'MALO' : 'OK';
     const t = q.replace(/^.*? - /, '');
     const items = /nada existe/i.test(q) ? [vr('zzzzzzzzzz1', 'Otra cosa distinta', 'Canal', '3:00')] : [
       vr('VIDEOCLIP_1', 'Los Artistas - La Canción (Video Oficial)', 'LosArtistasVEVO', '4:12'),

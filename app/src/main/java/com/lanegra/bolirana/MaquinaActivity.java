@@ -79,6 +79,7 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         // Una sola en todo el proceso: si la pantalla se reinicia, la descarga en curso sigue
         if (dmusic == null) dmusic = new DescargasMusica(servidor.guardada, new NavegadorOculto(getApplicationContext()), new RedHttp(), null);
         dmusic.oyente(servidor::avisarCambio);
+        DescargasMusica.registro = Musica::reg;   // los pasos de DMusic salen en el "Detalle" de la pestaña Música
         servidor.descargas = dmusic;
         // El control por Bluetooth se levanta solo cuando se prende el Bluetooth (aunque se prenda después)
         receptorBt = new android.content.BroadcastReceiver() {
