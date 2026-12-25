@@ -270,6 +270,7 @@
     loteria: function () { return capaD(bolaD(58, 122, 44, 7, '#E0202E'), 'd-salta') + capaD(bolaD(144, 126, 44, 23, '#1F5BD8'), 'd-salta', 'animation-delay:.25s') + capaD(bolaD(102, 58, 44, 5, '#FCB816'), 'd-salta', 'animation-delay:.5s'); },
     escudo: function () { return capaD('<path d="M100 10l78 24v62c0 46-32 78-78 94-46-16-78-48-78-94V34z" fill="#FFF4D6"/><path d="M34 44l66-20 66 20v32H34z" fill="#FCD116"/><path d="M34 76h132v20c0 8-1 14-3 22H37c-2-8-3-14-3-22z" fill="#1F5BD8"/><path d="M37 118h126c-8 26-30 46-63 58-33-12-55-32-63-58z" fill="#E0202E"/>') + capaD('<path d="M100 58l13 27 29 4-21 20 5 29-26-14-26 14 5-29-21-20 29-4z" fill="#fff" stroke="#3a1700" stroke-width="3" stroke-linejoin="round"/>', 'd-late'); },
     llaves: function () { return capaD('<g fill="none" stroke="#FFF4D6" stroke-width="9" stroke-linejoin="round"><path d="M22 34h34v44H22M22 122h34v44H22M56 56h28v88H56M178 34h-34v44h34M178 122h-34v44h34M144 56h-28v88h28"/></g>') + capaD('<path d="M74 72h52v22c0 18-10 28-26 28s-26-10-26-28z" fill="#FCD116" stroke="#8a4b00" stroke-width="4"/><path d="M94 122h12v16H94zM80 138h40v12H80z" fill="#FCD116" stroke="#8a4b00" stroke-width="4"/>', 'd-late'); },
+    sol: function () { return capaD('<g stroke="#FCD116" stroke-width="14" stroke-linecap="round"><path d="M100 14v26M100 160v26M14 100h26M160 100h26M39 39l19 19M142 142l19 19M161 39l-19 19M58 142l-19 19"/></g><circle cx="100" cy="100" r="42" fill="#FCD116" stroke="#FFF4D6" stroke-width="8"/>', 'd-late'); },
     reloj: function () { return capaD('<path d="M86 6h28v18H86z" fill="#E0202E"/><circle cx="100" cy="108" r="82" fill="#E0202E"/><circle cx="100" cy="108" r="66" fill="#FFF4D6"/><g stroke="#3a1700" stroke-width="7" stroke-linecap="round"><path d="M100 52v10M100 154v10M44 108h10M146 108h10"/></g>') + capaD('<path d="M100 108V64" stroke="#1F5BD8" stroke-width="11" stroke-linecap="round"/><circle cx="100" cy="108" r="10" fill="#1F5BD8"/>', 'd-aguja'); },
     camara: function () { return capaD('<path d="M22 62h38l14-22h52l14 22h38v104H22z" fill="#FFF4D6" stroke="#FFF4D6" stroke-width="12" stroke-linejoin="round"/><path d="M16 88h168v18H16z" fill="#FCD116"/><circle cx="100" cy="112" r="42" fill="#3a1700"/><circle cx="100" cy="112" r="30" fill="#1F5BD8"/><circle cx="90" cy="102" r="9" fill="#fff" opacity=".8"/>') + capaD('<path d="M160 6l7 20 20 7-20 7-7 20-7-20-20-7 20-7z" fill="#fff"/>', 'd-flash'); },
     musica: function () { return capaD('<circle cx="100" cy="100" r="86" fill="#fff" opacity=".16"/>', 'd-late') + capaD('<path d="M78 150V54l78-16v94" fill="none" stroke="#FFF4D6" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="58" cy="150" r="24" fill="#FFF4D6"/><circle cx="136" cy="132" r="24" fill="#FCD116"/>', 'd-salta'); },
@@ -1777,7 +1778,7 @@
   function soloMaquina(f) { return function () { if (!AN) aviso('Solo disponible en la máquina'); else f(); }; }
   AJ.conectar({
     cfg: function () { return cfg; }, guardar: guardarCfg, guardarYa: guardarYa, recargar: cargarConfig, aviso: aviso, foto: foto, equipo: datosEquipo, textoActu: function () { return textoActu(); },
-    info: function () { return info; }, efecto: function () { Sonido.efecto('menu'); }, tema: aplicarTema, hayMusica: function () { return !!MZ() && !B.WEB; }, musica: function () { MZ().abrir(); },
+    info: function () { return info; }, efecto: function () { Sonido.efecto('menu'); }, tema: aplicarTema, brillo: aplicarBrillo, hayMusica: function () { return !!MZ() && !B.WEB; }, musica: function () { MZ().abrir(); },
     texto: abrirTexto, renombrar: function (j, fin) { abrirNombre(j, false, fin); }, campeon: function (id) { guardarYa(); ir('inicio'); mostrarCampeon(id); }, records: guardarRecords, cerrarCapa: cerrarCapa,
     paquetes: function (p) { Sonido.paquetes(p); }, silencio: function () { Sonido.detenerTodo(); }, sonar: function (u) { var x = new Audio(u); x.play().catch(function () { aviso('No se pudo escuchar'); }); },
     probar: function (slot) { Sonido.probar(slot, null, { nombre: (cfg.jugadores[0] || {}).nombre || 'Jugador' }); }, probarClip: function (c) { Sonido.probar(null, null, { nombre: 'Jugador' }, null, c); },
@@ -2791,72 +2792,80 @@
   }
 
   // ------------------------------------------------------------ confeti
-  var piezas = [], confHasta = 0, anim = false;
-  /** Celebrar a lo grande: confeti y pólvora hasta que den ACEPTAR */
-  function fiesta(ms) { piezas = []; confHasta = 0; polvora(ms); }
   /**
-   * Confeti y pólvora en un solo lienzo liviano. Todo va por tiempo real (no por cuadros): si la tablet se atrasa, se ven menos
-   * cuadros pero nunca en cámara lenta. Si aun así va justa, baja sola la cantidad de chispas.
+   * Confeti y pólvora. Nada se dibuja cuadro por cuadro: son piezas ya pintadas que solo se mueven, crecen y se apagan
+   * (transform y opacity), y de eso se encarga la parte gráfica del aparato. Va a su velocidad aunque el procesador esté ocupado.
    */
-  function polvora(ms) {
-    var W = 800, H = 450, el = $('capa'), cv = document.createElement('canvas'); cv.className = 'polvora'; cv.width = W; cv.height = H; el.insertBefore(cv, el.firstChild);
-    var g = cv.getContext('2d'), V = [], C = [], L = [], ini = performance.now(), prox = 700, ant = 0, media = 16, cal = ligero ? .5 : 1;
-    var TRI = [['#FCD116', '#FFF1A8'], ['#4D84FF', '#B5D2FF'], ['#FF3B4C', '#FFA6AD'], ['#FFFFFF', '#FFD23F'], ['#25D366', '#C8FFD9'], ['#FF7A1A', '#FFD08A']], PAP = ['#FCD116', '#1F5BD8', '#E0202E', '#FFFFFF'];
-    document.body.classList.add('en-fiesta');
-    function revienta(x, y, grande) {
-      var c = TRI[Math.floor(Math.random() * TRI.length)], anillo = Math.random() < .3, n = Math.round((grande ? 74 : 52) * cal), v = grande ? 430 : 330, p = [];
-      for (var i = 0; i < n; i++) { var a = Math.PI * 2 * i / n + Math.random() * .1, r = anillo ? v : v * Math.sqrt(.08 + Math.random()); p.push(x, y, Math.cos(a) * r, Math.sin(a) * r); }
-      C.push({ p: p, t: 0, d: 1.1 + Math.random() * .4, c: c, x: x, y: y, R: grande ? 60 : 42 });
-      Sonido.polvora(performance.now() - ini < 4200 ? .28 : .6);   // mientras dicen el nombre, los truenos van por debajo de la voz
-    }
-    for (var i = 0; i < (ligero ? 40 : 90); i++) L.push(papel(-Math.random() * H));
-    function papel(y) { return { x: Math.random() * W, y: y, vx: (Math.random() - .5) * 90, vy: 190 + Math.random() * 190, a: Math.random() * 6, va: 5 + Math.random() * 9, c: Math.floor(Math.random() * 4), w: 6 + Math.random() * 5 }; }
-    [[150, 125], [650, 108], [400, 75], [275, 216], [550, 208], [716, 250]].forEach(function (q, i) { setTimeout(function () { if (cv.isConnected) revienta(q[0], q[1], true); }, 40 + i * 110); });
-    requestAnimationFrame(function paso(t) {
-      if (!cv.isConnected) { if (!document.querySelector('.polvora')) document.body.classList.remove('en-fiesta'); return; }
-      requestAnimationFrame(paso);
-      var dt = ant ? Math.min(.12, (t - ant) / 1000) : .016; ant = t;
-      media += (dt * 1000 - media) * .06; if (media > 30 && cal > .35) { cal -= .01; if (L.length > 30) L.length -= 1; }
-      var van = t - ini, k, o, p;
-      g.globalAlpha = 1; g.clearRect(0, 0, W, H);
-      if (van > prox) {
-        prox = van + (van < 20000 ? 150 + Math.random() * 260 : van < 60000 ? 900 + Math.random() * 800 : 3000) / cal;
-        V.push({ x: 60 + Math.random() * (W - 120), y: H, vx: (Math.random() - .5) * 60, vy: -620 - Math.random() * 130, hasta: 50 + Math.random() * 170 });
-      }
-      // Cohetes subiendo
-      g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = '#FFE3A0'; g.beginPath();
-      V = V.filter(function (o) { o.vy += 260 * dt; o.x += o.vx * dt; o.y += o.vy * dt; if (o.y <= o.hasta || o.vy > -60) { revienta(o.x, o.y, Math.random() < .35); return false; } g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * .03, o.y - o.vy * .03); return true; });
-      g.stroke();
-      // Explosiones: un solo trazo por color, con su estela
-      C = C.filter(function (o) {
-        o.t += dt; if (o.t >= o.d) return false;
-        var f = o.t / o.d, fr = Math.pow(.12, dt), es = .06 + f * .16; p = o.p;
-        if (o.t < .09) { g.globalAlpha = .55; g.fillStyle = o.c[1]; g.beginPath(); g.arc(o.x, o.y, o.R, 0, 7); g.fill(); }
-        for (var z = 0; z < p.length; z += 4) { p[z + 2] *= fr; p[z + 3] = p[z + 3] * fr + 150 * dt; p[z] += p[z + 2] * dt; p[z + 1] += p[z + 3] * dt; }
-        g.globalAlpha = Math.min(1, (1 - f) * 1.8);
-        for (var q = 0; q < 2; q++) {
-          g.strokeStyle = o.c[q]; g.lineWidth = q ? 2.4 : 4; g.beginPath();
-          for (z = q * 4; z < p.length; z += q ? 16 : 4) { g.moveTo(p[z], p[z + 1]); g.lineTo(p[z] - p[z + 2] * es, p[z + 1] - p[z + 3] * es); }
-          g.stroke();
+  var PAPEL = ['#FCD116', '#1F5BD8', '#E0202E', '#FFFFFF', '#25D366', '#FF7A1A'];
+  var CHISPAS = [['#FCD116', '#FFF6C8'], ['#4D84FF', '#CFE1FF'], ['#FF3B4C', '#FFC2C7'], ['#FFFFFF', '#FFD23F'], ['#25D366', '#D6FFE4'], ['#FF7A1A', '#FFDDAE']], estallidos = [];
+  /** Las explosiones se pintan una sola vez, al arrancar: una por color y dos formas (la de afuera y la de adentro) */
+  function pintarEstallidos() {
+    if (estallidos.length) return;
+    CHISPAS.forEach(function (c, n) {
+      estallidos[n] = [];
+      [[54, 62, 158, 5], [30, 22, 96, 5]].forEach(function (f, q) {
+        var cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = 320; g.lineCap = 'round';
+        for (var i = 0; i < f[0]; i++) {
+          var a = Math.PI * 2 * (i + Math.random() * .5) / f[0], r = f[1] + Math.random() * (f[2] - f[1] - 6), largo = 16 + r * .16, x = Math.cos(a), y = Math.sin(a);
+          g.strokeStyle = c[q ? 1 : i % 3 ? 0 : 1]; g.lineWidth = f[3];
+          g.beginPath(); g.moveTo(160 + x * (r - largo), 160 + y * (r - largo)); g.lineTo(160 + x * r, 160 + y * r); g.stroke();
         }
-        return true;
+        estallidos[n][q] = cv.toDataURL(); new Image().src = estallidos[n][q];
       });
-      // Confeti: cae girando, un solo trazo por color
-      g.globalAlpha = 1; g.lineCap = 'butt'; g.lineWidth = 6;
-      for (k = 0; k < 4; k++) {
-        g.strokeStyle = PAP[k]; g.beginPath();
-        for (var m = 0; m < L.length; m++) { o = L[m]; if (o.c !== k) continue; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt; var cx = Math.cos(o.a) * o.w, sy = Math.sin(o.a * .6) * o.w * .6; g.moveTo(o.x - cx, o.y - sy); g.lineTo(o.x + cx, o.y + sy); }
-        g.stroke();
-      }
-      L = L.filter(function (o) { return o.y < H + 14; }); if (van < (ms || 9000)) while (L.length < 90 * cal) L.push(papel(-14 - Math.random() * 60));
     });
   }
+  setTimeout(pintarEstallidos, 6000);
+  function mover(e, pasos, o) { var a = e.animate(pasos, o); a.onfinish = function () { if (e.parentNode) e.parentNode.removeChild(e); }; return a; }
+  /** Papelitos que caen girando durante un rato. Cada uno se usa varias veces y al final se quita solo */
+  function papelitos(sitio, n, ms) {
+    for (var i = 0; i < n && sitio.childElementCount < 70; i++) {
+      var e = document.createElement('i'), d = 950 + Math.random() * 650, w = 24 + Math.random() * 20;
+      e.className = 'papelito'; e.style.cssText = 'left:' + Math.round(Math.random() * 1900) + 'px;width:' + Math.round(w) + 'px;height:' + Math.round(w * .6) + 'px;background:' + PAPEL[i % PAPEL.length];
+      sitio.appendChild(e);
+      var eje = (.4 + Math.random()).toFixed(2) + ',' + (Math.random() * .8).toFixed(2) + ',1,', va = Math.round((Math.random() - .5) * 420);
+      mover(e, [{ transform: 'translate3d(0,0,0) rotate3d(' + eje + '0deg)' }, { transform: 'translate3d(' + va + 'px,1190px,0) rotate3d(' + eje + (Math.random() < .5 ? -1 : 1) * Math.round(500 + Math.random() * 700) + 'deg)' }],
+        { duration: d, delay: Math.random() * Math.min(900, ms * .45), iterations: Math.max(1, Math.round(ms / d)) });
+    }
+  }
   function confeti(ms) {
-    if (ligero) ms = Math.min(ms, 1800);
-    confHasta = Math.max(confHasta, Date.now() + ms);
-    var cs = getComputedStyle(document.body), cols = [cs.getPropertyValue('--ac').trim(), cs.getPropertyValue('--ac2').trim(), cs.getPropertyValue('--nu').trim(), '#ffffff'];
-    for (var i = 0, tope = ligero ? 30 : 110; i < tope; i++) piezas.push({ x: Math.random() * 1920, y: -20 - Math.random() * 400, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: Math.random() * 3, vr: (Math.random() - .5) * .3, w: 10 + Math.random() * 14, h: 6 + Math.random() * 10, c: cols[i % 4] });
-    if (!anim) { anim = true; requestAnimationFrame(cuadro); }
+    var c = $('confeti'); papelitos(c, ligero ? 22 : 40, Math.min(ms, ligero ? 1800 : 4000));
+  }
+  /** Celebrar a lo grande: confeti y pólvora hasta que den ACEPTAR */
+  function fiesta(ms) {
+    $('confeti').innerHTML = ''; pintarEstallidos();
+    var el = $('capa'), cj = document.createElement('div'), ini = Date.now(), ult = -1, flojo = ligero, nq = 0, q0 = 0; cj.className = 'polvora'; el.insertBefore(cj, el.firstChild);
+    document.body.classList.add('en-fiesta');
+    function revienta(x, y, t) {
+      if (!cj.isConnected) return;
+      var n = Math.floor(Math.random() * CHISPAS.length); if (n === ult) n = (n + 1) % CHISPAS.length; ult = n;
+      for (var q = 0; q < (flojo ? 1 : 2); q++) {
+        var e = document.createElement('i'), giro = Math.round(Math.random() * 360), f = t * (q ? .92 : 1), p = 'translate3d(0,', r = 'rotate(' + giro + 'deg)';
+        e.className = 'estallido'; e.style.left = (x - 160) + 'px'; e.style.top = (y - 160) + 'px'; e.style.backgroundImage = 'url(' + estallidos[n][q] + ')'; cj.appendChild(e);
+        mover(e, [{ transform: p + '0,0) scale(.06) ' + r, opacity: 1, easing: 'cubic-bezier(.08,.75,.3,1)' }, { transform: p + '6px,0) scale(' + (f * .94).toFixed(2) + ') ' + r, opacity: 1, offset: .5, easing: 'ease-in' }, { transform: p + '64px,0) scale(' + f.toFixed(2) + ') ' + r, opacity: 0 }],
+          { duration: q ? 700 : 820 });
+      }
+      Sonido.polvora(Date.now() - ini < 4200 ? .28 : .6);   // mientras dicen el nombre, los truenos van por debajo de la voz
+    }
+    function cohete() {
+      if (!cj.isConnected) { if (!document.querySelector('.polvora')) document.body.classList.remove('en-fiesta'); return; }
+      var van = Date.now() - ini, x = Math.random() < .7 ? 940 + Math.random() * 860 : 120 + Math.random() * 1680, y = 130 + Math.random() * 420, t = 1.5 + Math.random() * 1.1;
+      if (cj.querySelectorAll('.estallido').length < (flojo ? 5 : 14)) {
+        var e = document.createElement('i'); e.className = 'cohete'; e.style.left = x + 'px'; cj.appendChild(e);
+        mover(e, [{ transform: 'translate3d(0,0,0)', easing: 'cubic-bezier(.2,.6,.5,1)' }, { transform: 'translate3d(0,' + Math.round(y - 1080) + 'px,0)' }], { duration: 330 + Math.random() * 120 });
+        setTimeout(function () { revienta(x, y, t); }, 360);
+      }
+      setTimeout(cohete, (van < 20000 ? 130 + Math.random() * 230 : van < 60000 ? 700 + Math.random() * 700 : 2600) * (flojo ? 1.7 : 1));
+    }
+    // Se mide mientras corre: si el aparato no alcanza, salen menos piezas a la vez, pero siempre a la misma velocidad
+    requestAnimationFrame(function mide(t) {
+      if (!q0) q0 = t; nq++;
+      if (t - q0 < 1500) { requestAnimationFrame(mide); return; }
+      if (nq * 1000 / (t - q0) < 40 && !flojo) { flojo = true; [].slice.call(cj.querySelectorAll('.papelito')).forEach(function (e, i) { if (i % 2) cj.removeChild(e); }); }
+    });
+    papelitos(cj, flojo ? 26 : 50, Math.max(16000, ms || 0));
+    // De entrada, varias seguidas
+    [[1180, 280], [1600, 300], [360, 200], [1400, 620], [980, 760], [1740, 640]].forEach(function (q, i) { setTimeout(function () { revienta(q[0], q[1], 2.3); }, 30 + i * 85); });
+    setTimeout(cohete, 560);
   }
   // Modo liviano automático: si el aparato es lento, se apagan brillos y se reduce el confeti
   var ligero = false;
@@ -2874,28 +2883,6 @@
   }
   try { if (localStorage.getItem('blLigero')) { ligero = true; document.body.classList.add('ligero'); } } catch (e) { }
   setTimeout(medirAparato, 24000); setTimeout(medirAparato, 90000); setInterval(medirAparato, 600000);
-  var cuadroT = 0;
-  function cuadro(t) {
-    // A 30 cuadros por segundo el confeti se ve igual y deja libre la mitad del tiempo para los botones y las bolas
-    if (t - cuadroT < 28) { requestAnimationFrame(cuadro); return; }
-    var paso = Math.min(8, cuadroT ? (t - cuadroT) / 16.7 : 1) * 1.35; cuadroT = t;
-    // El confeti se dibuja a media resolución (960×540): se ve igual y cuesta 4 veces menos
-    var cv = $('confeti'), g = cv.getContext('2d');
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
-    var sigue = Date.now() < confHasta;
-    if (sigue && piezas.length < (ligero ? 45 : 220) && Math.random() < (ligero ? .2 : .7)) piezas.push({ x: Math.random() * 1920, y: -20, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 6, r: 0, vr: .2, w: 14, h: 8, c: '#ffffff' });
-    var vivas = [];
-    for (var i = 0; i < piezas.length; i++) {
-      var p = piezas[i]; p.x += p.vx * paso; p.y += p.vy * paso; p.vy += .05 * paso; p.r += p.vr * paso;
-      if (p.y >= 1120) continue;
-      vivas.push(p);
-      var c = Math.cos(p.r) * .5, sn = Math.sin(p.r) * .5;
-      g.setTransform(c, sn, -sn, c, p.x * .5, p.y * .5);
-      g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-    }
-    piezas = vivas;
-    if (piezas.length || sigue) requestAnimationFrame(cuadro); else { anim = false; cuadroT = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); }
-  }
 
 
   // ------------------------------------------------------------ configuración
@@ -2907,6 +2894,15 @@
     T = B.textos(aj.idioma);
     $('sala').textContent = cfg.nombreSala || 'LaNegra';
     if (AN && AN.idioma) AN.idioma(aj.idioma);
+    aplicarBrillo();
+  }
+  /** Hasta 100% manda el brillo real de la pantalla; de ahí para arriba, con la pantalla al máximo, se aclara el dibujo */
+  function aplicarBrillo() {
+    var v = B.brillo(cfg.ajustes.brillo), hay = !!(AN && AN.brillo), x = Math.max(0, v - 1), f = '';
+    if (hay) try { AN.brillo(Math.min(1, v)); } catch (e) { }
+    if (x > 0) f = 'contrast(' + (1 - x * 0.25).toFixed(3) + ') brightness(' + (1 + x).toFixed(2) + ')';
+    else if (!hay && v < 1) f = 'brightness(' + v + ')';
+    var e = $('escenario'); if (e.style.filter !== f) e.style.filter = f;
   }
   function cargarConfig() {
     // Lo que se acaba de cambiar aquí se guarda primero: leer antes lo borraría
@@ -2922,6 +2918,8 @@
         if (!cfg.teclas.FIN.length) cfg.teclas.FIN = ['KEYCODE_F'];
         api.guardar(cfg).catch(function () { });
       }
+      // Al encender, el brillo siempre arranca en 100%: lo que se subió o bajó es solo para ese rato
+      if (!configLista && cfg.ajustes.brillo !== 1) { cfg.ajustes.brillo = 1; guardarCfg(); }
       Sonido.configurar(cfg); aplicarTema();
       api.paquetes().then(Sonido.paquetes).catch(function () { });
       if (temaAntes !== cfg.ajustes.tema) firma = '';

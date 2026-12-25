@@ -83,6 +83,7 @@
       completarConBiblioteca: true,   // lo que el paquete no tenga suena con la biblioteca
       asignacion: {},                 // evento -> clips de la biblioteca (vacío = lo de fábrica)
       musicaCelebracion: true, celebrarDesde: 100, decirTurno: true, volVoz: 1, volMusica: 0.6,
+      brillo: 1,                       // pantalla de la máquina: 0.1 a 1 es el brillo de la tablet; de 1 a 1.6 además aclara el dibujo (sitios con mucha luz)
       modoTeclado: 'combos'            // estandar | combos
     },
     tablero: JSON.parse(JSON.stringify(TABLEROS.original)),
@@ -105,6 +106,8 @@
   var TIPOS_HUECO = [['hueco', 'Hueco'], ['rana', 'Rana'], ['ranita', 'Ranita'], ['botella', 'Botella'], ['ruleta', 'Ruleta del fondo']];
   var N_RANAS = 19;
 
+  /** El brillo guardado, siempre dentro de lo permitido: la pantalla nunca queda apagada */
+  function brillo(v) { v = v == null || v === '' ? NaN : Number(v); return isFinite(v) ? Math.max(0.1, Math.min(1.6, Math.round(v * 100) / 100)) : 1; }
   function clonar(o) { return JSON.parse(JSON.stringify(o)); }
 
   var VALIDOS = {
@@ -137,6 +140,7 @@
     }
     // Un ajuste vacío o que no existe (quedó mal guardado) vuelve al de fábrica: el juego nunca se queda sin modo
     Object.keys(DEF.ajustes).forEach(function (k) { if (r.ajustes[k] == null && DEF.ajustes[k] != null) r.ajustes[k] = clonar(DEF.ajustes[k]); });
+    r.ajustes.brillo = brillo(r.ajustes.brillo);
     Object.keys(VALIDOS).forEach(function (k) { if (VALIDOS[k].indexOf(r.ajustes[k]) < 0) r.ajustes[k] = DEF.ajustes[k]; });
     // La rana del centro vale fijo (solo la rana del fondo tiene ruleta): se aplica una vez a las configuraciones de antes
     // Cuando alguien gana, los demás siguen jugando hasta la meta para definir todos los puestos (se aplica una vez)
@@ -653,7 +657,7 @@
 
   window.BLBase = {
     DEF: DEF, TABLEROS: TABLEROS, TECLAS_FABRICA: TECLAS_FABRICA, TIPOS_HUECO: TIPOS_HUECO, N_RANAS: N_RANAS, TX: TX,
-    clonar: clonar, fusionar: fusionar, textos: textos, textoVoz: textoVoz, rellenar: rellenar,
+    clonar: clonar, brillo: brillo, fusionar: fusionar, textos: textos, textoVoz: textoVoz, rellenar: rellenar,
     valoresUnicos: valoresUnicos, slots: slots, tablaLiga: tablaLiga, api: api, urlMedia: urlMedia, fotoJugador: fotoJugador,
     RAIZ: RAIZ, WEB: WEB,
     qrSvg: qrSvg, urlPanelMaquina: urlPanelMaquina,

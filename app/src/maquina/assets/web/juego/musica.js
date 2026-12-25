@@ -117,11 +117,19 @@
   }
   function caraH(c) { var u = cara(c); return '<span class="mzm-c">' + NOTA + (u ? '<img src="' + esc(u) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>'; }
 
+  /** Lo que la máquina sabe de Spotify: si tiene permiso para verlo y para manejarlo */
+  function spotify() { try { var A = window.AndroidBL; return A && A.musica ? JSON.parse(A.musica() || 'null') : null; } catch (e) { return null; } }
+  function faltaSpotify() { var m = spotify(); return !m ? '' : !m.permiso ? 'perm' : m.faltaVolver ? 'ayuda' : ''; }
+
   // ------------------------------------------------------------ qué hay en cada pantalla
   function opcionesMenu() {
     var L = [{ id: 'buscar', t: 'Buscar canción', s: 'Por canción o artista' },
       { id: 'guardada', t: 'Música guardada', s: S.gu ? S.gu.canciones.length + (S.gu.canciones.length === 1 ? ' canción' : ' canciones') + ' · suenan sin internet' : '' }];
     var a = activas(); if (S.dm && S.dm.trabajos.length) L.push({ id: 'bajando', t: 'Bajando a la máquina', s: a.length ? a.length + ' en curso' : 'Terminadas' });
+    // Si Android le quitó a la máquina el permiso de Spotify, se dice claro y se abre el ajuste exacto
+    var f = faltaSpotify();
+    if (f === 'perm') L.unshift({ id: 'perm', t: 'Activar Spotify', s: 'Ajustes › Acceso a notificaciones › Bolirana' });
+    if (f === 'ayuda') L.unshift({ id: 'ayuda', t: 'Activar la ayuda de Spotify', s: 'Ajustes › Accesibilidad › Bolirana' });
     L.push({ id: 'cerrar', t: 'Volver' });
     return L;
   }
@@ -181,7 +189,7 @@
     var n = Math.ceil(C.length / P); S.pag = ((S.pag % n) + n) % n;
     return C.slice(S.pag * P, S.pag * P + P).concat(n > 1 ? [{ id: 'mas', t: 'Ver más' }] : [], O);
   }
-  var DIB_ID = { buscar: ['lapiz', 'az'], guardada: ['musica', 've'], bajando: ['turno', 'mo'], cerrar: ['volver', 'ma'], volver: ['volver', 'ma'], sonar: ['jugar', 'ro'], cola: ['mas', 've'], bajar: ['turno', 'az'], nada: ['reloj', 'mo'], escribir: ['lapiz', 'na'], limpiar: ['quitar', 'na'], mas: ['pasa', 'az'] };
+  var DIB_ID = { buscar: ['lapiz', 'az'], guardada: ['musica', 've'], bajando: ['turno', 'mo'], cerrar: ['volver', 'ma'], perm: ['musica', 'ro'], ayuda: ['musica', 'ro'], volver: ['volver', 'ma'], sonar: ['jugar', 'ro'], cola: ['mas', 've'], bajar: ['turno', 'az'], nada: ['reloj', 'mo'], escribir: ['lapiz', 'na'], limpiar: ['quitar', 'na'], mas: ['pasa', 'az'] };
   var COL_E = { g: 'tu', si: 've', no: 'ro', f: 'ro', b: 'mo', re: 'az' };
   function casilla(o, i, L) {
     var c = o.c || o.x;
@@ -269,7 +277,8 @@
       var L = visibles(); S.sel = Math.max(0, Math.min(S.sel, L.length - 1));
       var o = L[S.sel], n = items().filter(function (x) { return x.c || x.x; }).length;
       if (n > porPagina()) chips.push(['Página', (S.pag + 1) + ' de ' + Math.ceil(n / porPagina())]);
-      if (S.vista === 'resultados' && S.sinSpotify) chips.unshift(['Spotify', 'no contestó']);
+      if (S.vista === 'resultados' && S.sinSpotify) chips.unshift(['Spotify', faltaSpotify() ? 'sin permiso' : 'no contestó']);
+      else if (faltaSpotify()) chips.unshift(['Spotify', 'sin permiso']);
       h = G.html({ titulo: titulo(), chips: chips, sel: S.sel, ops: L.map(casilla), esc: escena(o), teclas: [['CAMBIAR', 'Siguiente'], ['ACEPTAR', tecla2(o)], ['LOS DOS', 'Atrás']] });
     }
     G.igualar(c, h + (S.aviso ? '<div class="mzm-toast">' + esc(S.aviso) + '</div>' : ''));
@@ -291,6 +300,10 @@
     if (S.vista === 'teclado') return aceptarTeclado();
     var o = visibles()[S.sel]; if (!o) return;
     if (S.vista === 'menu') {
+      if (o.id === 'perm' || o.id === 'ayuda') {
+        api.cmd('musica', { op: o.id === 'perm' ? 'permiso' : 'volver' }).then(function () { avisar('En los Ajustes de la máquina activa Bolirana', 5000); }).catch(function () { avisar('No se pudieron abrir los Ajustes'); });
+        return;
+      }
       if (o.id === 'buscar') { limpio(); ir('teclado'); }
       else if (o.id === 'guardada') { traerGuardada(); ir('guardada'); }
       else if (o.id === 'bajando') { traerDescargas(); ir('bajando'); }

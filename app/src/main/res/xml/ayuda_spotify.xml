@@ -8,4 +8,4 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/ayuda_spotify"
     android:notificationTimeout="100"
-    android:packageNames="com.spotify.music" />
+    android:packageNames="com.spotify.music,com.spotify.tv.android" />

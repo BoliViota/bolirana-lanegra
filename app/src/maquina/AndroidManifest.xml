@@ -23,6 +23,7 @@
     <!-- La app de música a la que se le piden las canciones -->
     <queries>
         <package android:name="com.spotify.music" />
+        <package android:name="com.spotify.tv.android" />
     </queries>
 
     <application android:banner="@drawable/banner">

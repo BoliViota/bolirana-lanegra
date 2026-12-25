@@ -474,6 +474,18 @@ public class MaquinaActivity extends Activity implements Servidor.Oyente {
         @JavascriptInterface public String musica() { String m = MaquinaActivity.this.musica(); return m == null ? "" : m; }
         @JavascriptInterface public void bajarMusica(boolean baja) { ui.post(() -> MaquinaActivity.this.bajarMusica(baja)); }
 
+        /** Brillo de la pantalla mientras se ve la bolirana (0.05 a 1). No cambia el del resto de la tablet ni pide permisos */
+        @JavascriptInterface
+        public void brillo(float v) {
+            final float b = v >= 0.05f && v <= 1f ? v : 1f;
+            ui.post(() -> {
+                WindowManager.LayoutParams p = getWindow().getAttributes();
+                if (p.screenBrightness == b) return;
+                p.screenBrightness = b;
+                getWindow().setAttributes(p);
+            });
+        }
+
         @JavascriptInterface public void callar() { if (ttsListo) tts.stop(); }
 
         @JavascriptInterface

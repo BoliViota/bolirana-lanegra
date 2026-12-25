@@ -24,6 +24,7 @@
     stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg>',
     mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>',
     voz: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>',
+    sol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></svg>',
     nota: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
     cel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
     rana: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M4 14c2 5 14 5 16 0"/></svg>'
@@ -1271,11 +1272,15 @@
         ${B.BIBLIOTECA.filter((x) => x.cat === c).map((x) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t">${esc(x.nombre)}<small>${grabacionPropia('bib_' + x.id) ? '<span style="color:#3DDC84">Tu versión</span>' : x.dur.toFixed(1) + ' s'}</small></span><button class="ic" data-a="oirAqui" data-c="${x.id}" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probarClip" data-c="${x.id}" aria-label="Escuchar en la bolirana">${IC.play}</button><button class="ic${grabacionPropia('bib_' + x.id) ? ' on' : ''}" data-a="personalizar" data-s="bib_${x.id}" data-e="${esc(x.nombre)}" data-b="1" aria-label="Grabar o subir mi versión">${IC.mic}</button></div>`).join('')}</details>`).join('')}`;
   }
   /** Deslizador de volumen: barra con relleno, porcentaje visible y botones − / + */
+  const RANGOS = { brillo: [0.1, 1.6, 0.1] };
+  const rangoDe = (k) => RANGOS[k] || [0, 1, 0.05];
+  /** Cuánto de la barra va lleno (el brillo no empieza en 0 ni termina en 100) */
+  const lleno = (k, v) => Math.round((v - rangoDe(k)[0]) / (rangoDe(k)[1] - rangoDe(k)[0]) * 100) + '%';
   function deslizador(k, titulo, icono) {
-    const v = Math.round((Number(cfg.ajustes[k]) || 0) * 100);
+    const v = Math.round((Number(cfg.ajustes[k]) || 0) * 100), [mi, ma, pa] = rangoDe(k);
     return `<div class="vol"><div class="vol-top"><span class="vol-ic">${icono}</span><span class="t">${titulo}</span><b class="vol-v" id="v-${k}">${v}%</b></div>
       <div class="vol-ctl"><button class="ic mini" data-a="volPaso" data-k="${k}" data-s="-1" aria-label="Bajar">−</button>
-      <input type="range" class="rango" min="0" max="1" step="0.05" value="${v / 100}" data-a="rango" data-k="${k}" style="--p:${v}%" aria-label="${titulo}">
+      <input type="range" class="rango" min="${mi}" max="${ma}" step="${pa}" value="${v / 100}" data-a="rango" data-k="${k}" style="--p:${lleno(k, v / 100)}" aria-label="${titulo}">
       <button class="ic mini" data-a="volPaso" data-k="${k}" data-s="1" aria-label="Subir">+</button></div></div>`;
   }
   function vPaquete(p) {
@@ -1492,7 +1497,8 @@
       <p class="ayuda">Partidas jugadas: ${fmt(c.jugadas)}</p>
       <h2>Mostrar en la pantalla</h2>
       <div class="seg dos"><button data-a="pant" data-v="inicio">Inicio</button><button data-a="pant" data-v="config">Configuración</button><button data-a="pant" data-v="liga">Tabla liga</button><button data-a="pant" data-v="operador">Menú operador</button></div>
-${sec('general', 'Apariencia y local', 'Tema, nombre, idioma y límites')}
+${sec('general', 'Brillo y apariencia', 'Brillo, tema, nombre del local e idioma')}
+      ${deslizador('brillo', 'Brillo de la máquina', IC.sol)}
       ${N && N.avisoMostrar ? `<div class="fila"><span class="t">Aviso en la pantalla de bloqueo<small>Quién lanza y botón de siguiente turno sin abrir la app</small></span>${sw(avisoActivo(), 'avisoBloqueo', '')}</div>` : ''}
       <div class="seg"><button data-a="tema" data-v="taberna" class="${aj.tema !== 'tv' && aj.tema !== 'neon' ? 'on' : ''}">Taberna</button><button data-a="tema" data-v="neon" class="${aj.tema === 'neon' ? 'on' : ''}">Neón</button><button data-a="tema" data-v="tv" class="${aj.tema === 'tv' ? 'on' : ''}">Transmisión</button></div>
       <div class="fila"><span class="t">Nombre del local</span><input type="text" value="${esc(cfg.nombreSala)}" data-a="sala" style="width:55%"></div>
@@ -1815,7 +1821,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
       case 'borrarSon': if (await confirmar('¿Borrar esta grabación del paquete?')) { await api.borrarDePaquete(d.p, d.s); cargarPaquetes(); } break;
       // liga
       case 'jugarLiga': aj.tipoJuego = 'liga'; seleccion = cfg.jugadores.map((j) => j.id); toast('Todos marcados: quita a quien no juegue hoy'); guardar(); tab = 'juego'; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('activa', x.dataset.tab === 'juego')); pintar(); break;
-      case 'volPaso': { const v = Math.max(0, Math.min(1, Math.round(((Number(aj[d.k]) || 0) + Number(d.s) * 0.05) * 100) / 100)); aj[d.k] = v; const r = document.querySelector(`input[data-a="rango"][data-k="${d.k}"]`); if (r) { r.value = v; r.style.setProperty('--p', Math.round(v * 100) + '%'); } const lb = $('v-' + d.k); if (lb) lb.textContent = Math.round(v * 100) + '%'; guardar(); break; }
+      case 'volPaso': { const [mi, ma, pa] = rangoDe(d.k), v = Math.max(mi, Math.min(ma, Math.round(((Number(aj[d.k]) || 0) + Number(d.s) * pa) * 100) / 100)); aj[d.k] = v; const r = document.querySelector(`input[data-a="rango"][data-k="${d.k}"]`); if (r) { r.value = v; r.style.setProperty('--p', lleno(d.k, v)); } const lb = $('v-' + d.k); if (lb) lb.textContent = Math.round(v * 100) + '%'; guardar(); break; }
       case 'pagaron': { const r = cfg.liga.rondas[d.r]; r.pagaron = Math.max(0, (Number(r.pagaron) || 0) + Number(d.s)); if (r.aporte == null) r.aporte = Number(cfg.liga.aporte) || 0; guardar(); pintar(); break; }
       case 'borrarRonda': if (await confirmar('¿Borrar esta ronda?')) { const br = cfg.liga.rondas[d.r]; if (br && br.id) { cfg.liga.borradas = (cfg.liga.borradas || []).concat(br.id).slice(-50); } cfg.liga.rondas.splice(d.r, 1); cfg.liga.rondas.forEach((r, i) => { r.n = i + 1; }); guardar(); pintar(); } break;
       case 'fecha': calendario(Number(d.r)); break;
@@ -1866,7 +1872,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
     if (d.a === 'nombre') cfg.jugadores[d.i].nombre = t.value;
     else if (d.a === 'numero') aj[d.k] = Number(t.value) || 0;
     else if (d.a === 'texto') aj[d.k] = t.value;
-    else if (d.a === 'rango') { aj[d.k] = Number(t.value); const pc = Math.round(aj[d.k] * 100); t.style.setProperty('--p', pc + '%'); const lb = $('v-' + d.k); if (lb) lb.textContent = pc + '%'; }
+    else if (d.a === 'rango') { aj[d.k] = Number(t.value); const pc = Math.round(aj[d.k] * 100); t.style.setProperty('--p', lleno(d.k, aj[d.k])); const lb = $('v-' + d.k); if (lb) lb.textContent = pc + '%'; }
     else if (d.a === 'lista') aj[d.k] = t.value.split(/[,\s]+/).map(Number).filter((x) => x > 0);
     else if (d.a === 'sala') cfg.nombreSala = t.value;
     else if (d.a === 'ptsLiga') cfg.liga.puntos[d.i] = Number(t.value) || 0;

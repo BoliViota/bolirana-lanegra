@@ -28,7 +28,7 @@ public class AyudaSpotify extends AccessibilityService {
 
     interface Fin { void listo(boolean toco, String que); }
 
-    private static final String SPOTIFY = "com.spotify.music";
+    private static boolean esSpotify(CharSequence p) { return p != null && ("com.spotify.music".contentEquals(p) || Musica.SPOTIFY_TV.contentEquals(p)); }
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable tarea;
 
@@ -407,9 +407,9 @@ public class AyudaSpotify extends AccessibilityService {
     private AccessibilityNodeInfo raiz() {
         try {
             AccessibilityNodeInfo a = getRootInActiveWindow();
-            if (a != null && SPOTIFY.contentEquals(a.getPackageName() == null ? "" : a.getPackageName())) return a;
+            if (a != null && esSpotify(a.getPackageName())) return a;
             List<AccessibilityWindowInfo> l = getWindows();
-            if (l != null) for (AccessibilityWindowInfo w : l) { AccessibilityNodeInfo r = w.getRoot(); if (r != null && r.getPackageName() != null && SPOTIFY.contentEquals(r.getPackageName())) return r; }
+            if (l != null) for (AccessibilityWindowInfo w : l) { AccessibilityNodeInfo r = w.getRoot(); if (r != null && esSpotify(r.getPackageName())) return r; }
         } catch (Exception ignored) { }
         return null;
     }

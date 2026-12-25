@@ -88,6 +88,7 @@ public class Musica {
             q = q == null ? "" : q.trim();
             if (m == null || q.length() < 2 || q.contains("spotify")) return r;
             if (q.length() > 80) q = q.substring(0, 80);
+            if (m.esTv()) return m.marcarTv(r);
             String k = AyudaSpotify.llano(q);
             m.quiere = k;
             List<String[]> s = null;
@@ -103,6 +104,21 @@ public class Musica {
             m.ui.post(() -> { if (m.quiere.equals(k)) { m.faltan = faltan; m.claveRevisa = clave; m.qRevisa = fq; m.sRevisa = fs; m.revisarUna(); } else m.volverYa(0); });
             return r.put("clave", clave);
         } catch (org.json.JSONException e) { return r; }
+    }
+
+    /** Con el Spotify de televisor: de las primeras se averigua el código. Las que lo tienen quedan en verde y se ponen de una vez */
+    private JSONObject marcarTv(JSONObject r) {
+        org.json.JSONArray l = r.optJSONArray("canciones");
+        if (l == null) return r;
+        java.util.concurrent.ExecutorService x = java.util.concurrent.Executors.newFixedThreadPool(4);
+        for (int i = 0; i < l.length() && i < 10; i++) {
+            JSONObject c = l.optJSONObject(i);
+            if (c == null || c.optInt("e") > 0) continue;
+            try { JSONObject copia = new JSONObject(c.toString()); x.execute(() -> codigos.de(copia)); } catch (org.json.JSONException ignored) { }
+        }
+        x.shutdown();
+        try { x.awaitTermination(7, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        return CodigoSpotify.marcar(r);
     }
 
     /** Primero las de Spotify (con la carátula del catálogo si es la misma); después las del catálogo: 1 y -1 ya se sabe, 2 falta revisarla */
@@ -176,7 +192,7 @@ public class Musica {
         telon(va -> {
             // Sin el juego encima no se abre nada: la partida nunca se tapa por una búsqueda
             if (!va || AyudaSpotify.vivo == null || poniendo()) { luego.accept(false); return; }
-            try { ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(q))).setPackage(SPOTIFY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+            try { ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(q))).setPackage(spotify()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
             catch (Exception e) { reg("no se pudo abrir: " + e); quitarTelon(); luego.accept(false); return; }
             abierta = true;
             ui.removeCallbacks(volver);
@@ -310,7 +326,7 @@ public class Musica {
     }
 
     private final MediaController.Callback oye = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata m) { String t = tituloActual(); if (!t.equals(regTitulo)) { regTitulo = t; reg("suena: " + describir(actual)); } cambioCancion(); avisar(); }
+        @Override public void onMetadataChanged(MediaMetadata m) { String t = tituloActual(); if (!t.equals(regTitulo)) { regTitulo = t; reg("suena: " + describir(actual)); if (pedida == null && suena(actual)) fallo = "";   /* ya suena otra: el aviso de antes sobra */ vigilarParaGuardar(); } cambioCancion(); avisar(); }
         @Override public void onSessionDestroyed() { soltar(); buscarOtra(); }
 
         @Override
@@ -367,6 +383,14 @@ public class Musica {
     // ------------------------------------------------------------------ rocola: poner una canción y seguir la cola
 
     private static final String SPOTIFY = "com.spotify.music";
+    /** El Spotify de televisor (cajitas de Android TV). No deja leer su pantalla ni buscar por voz, pero pone una canción por su código */
+    static final String SPOTIFY_TV = "com.spotify.tv.android";
+
+    private boolean instalada(String p) { try { ctx.getPackageManager().getPackageInfo(p, 0); return true; } catch (Exception e) { return false; } }
+    /** En esta máquina solo está el Spotify de televisor */
+    private boolean esTv() { return !instalada(SPOTIFY) && instalada(SPOTIFY_TV); }
+    private String spotify() { return esTv() ? SPOTIFY_TV : SPOTIFY; }
+    private String porQueNoAbre() { return instalada(spotify()) ? "Spotify no dejó abrir la canción" : "Spotify no está instalado en la máquina"; }
     private volatile JSONObject pedida;         // la última canción que se mandó a poner
     private long pedidaT;
     private String antesDe = "";
@@ -379,7 +403,7 @@ public class Musica {
     private String tituloActual() { MediaMetadata m = actual == null ? null : actual.getMetadata(); return m == null ? "" : texto(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE); }
 
     private MediaController deSpotify() {
-        if (escuchando) try { for (MediaController m : sesiones.getActiveSessions(servicio)) if (SPOTIFY.equals(m.getPackageName())) return m; } catch (Exception ignored) { }
+        if (escuchando) try { String p = spotify(); for (MediaController m : sesiones.getActiveSessions(servicio)) if (p.equals(m.getPackageName())) return m; } catch (Exception ignored) { }
         return null;
     }
 
@@ -408,6 +432,33 @@ public class Musica {
     /** Cada canción que se pone y no está guardada se manda a bajar con DMusic (la máquina lo conecta) */
     static volatile java.util.function.Consumer<JSONObject> alPonerSinGuardar;
 
+    // ------------------------------------------------------------ lo que suena en Spotify se va guardando solo
+    /** Una canción que lleva este tiempo sonando en Spotify se guarda (las que se saltan rápido no) */
+    private static final long SONANDO_PARA_GUARDAR_MS = 25000;
+    private final Runnable guardarLaQueSuena = this::guardarLaQueSuena;
+
+    /** Cambió la canción en Spotify, la haya puesto la bolirana o alguien directo en Spotify */
+    private void vigilarParaGuardar() { ui.removeCallbacks(guardarLaQueSuena); ui.postDelayed(guardarLaQueSuena, SONANDO_PARA_GUARDAR_MS); }
+
+    private void guardarLaQueSuena() {
+        java.util.function.Consumer<JSONObject> bajar = alPonerSinGuardar;
+        MediaController m = actual;
+        if (bajar == null || m == null || !suena(m) || !SPOTIFY.equals(m.getPackageName())) return;
+        MediaMetadata md = m.getMetadata();
+        if (md == null) return;
+        String t = texto(md, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+        String a = texto(md, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+        if (t.isEmpty()) return;
+        try {
+            JSONObject c = new JSONObject().put("t", t).put("a", a).put("al", texto(md, MediaMetadata.METADATA_KEY_ALBUM));
+            long d = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+            if (d > 0) c.put("d", d / 1000);
+            if (guardada != null && guardada.buscar(c) != null) return;   // ya está en la máquina
+            reg("sonó en Spotify: \"" + t + "\" de " + a + " · se guarda");
+            bajar.accept(c);
+        } catch (Exception ignored) { }
+    }
+
     private void tocar(JSONObject c) {
         JSONObject g = guardada == null ? null : guardada.buscar(c);
         reg("poner \"" + c.optString("t") + "\" de " + c.optString("a") + (g == null ? " · no está guardada" : " · guardada: " + g.optString("f") + (guardada.archivo(g).isFile() ? "" : " (falta el archivo)")));
@@ -430,6 +481,7 @@ public class Musica {
         turno = 0;
         if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.parar();
         ui.removeCallbacks(comprueba);
+        if (esTv()) { tocarEnTv(c); return; }
         reg("permiso=" + permiso() + " escuchando=" + escuchando + " búsqueda directa: " + (noAtiende() ? "no ha respondido" : "se prueba"));
         // Las que ya sonaron alguna vez van directo, sin buscar nada
         List<String> ya = codigos.guardados(c);
@@ -442,6 +494,24 @@ public class Musica {
         if (pedirASpotify(c, false) && !noAtiende()) { ui.postDelayed(comprueba, 4000); return; }
         porCodigo = true;
         sinDemora(c);
+    }
+
+    /** Spotify de televisor: la canción se pide por su código, sin abrir nada. Si no se consigue el código, se le pide por el nombre */
+    private void tocarEnTv(JSONObject c) {
+        porCodigo = true;
+        reg("Spotify de televisor: " + describir(deSpotify()));
+        List<String> ya = codigos.guardados(c);
+        if (!ya.isEmpty()) { lista = ya; abrirCodigo(); return; }
+        new Thread(() -> { List<String> l = codigos.de(c); ui.post(() -> { if (pedida != c || lista != null) return; lista = l; reg("códigos: " + l); abrirCodigo(); }); }, "codigo").start();
+        ui.postDelayed(() -> { if (pedida == c && lista == null) { lista = new java.util.ArrayList<>(); reg("el código no llegó"); abrirCodigo(); } }, 12000);
+    }
+
+    private void porNombreEnTv() {
+        if (!buscada) {
+            buscada = true;
+            if (pedirASpotify(pedida, false)) { ui.removeCallbacks(comprueba); ui.postDelayed(comprueba, 4000); return; }
+        }
+        noSono("No pude poner " + corto(pedida.optString("t"), 40));
     }
 
     /** El código es más rápido, pero no todas las canciones lo tienen a la mano: si demora, se va por el buscador de Spotify */
@@ -466,7 +536,10 @@ public class Musica {
     /** Abre la canción en Spotify por su código. El juego queda a la vista (una foto de la pantalla) y se vuelve apenas suena */
     private void abrirCodigo() {
         if (lista == null || pedida == null) return;
-        if (faltaVolver()) { sinPermiso = pedida; fallo = "Falta un permiso en la máquina para poner canciones"; reg("falta activar la ayuda de Spotify (Accesibilidad)"); pedida = null; volverYa(0); avisar(); return; }
+        final boolean tv = esTv();
+        if (tv && turno >= lista.size()) { porNombreEnTv(); return; }
+        // Al de televisor se le pide sin abrirlo: para eso no hace falta la ayuda
+        if (faltaVolver() && !(tv && !probadaUri && deSpotify() != null)) { sinPermiso = pedida; fallo = "Falta un permiso en la máquina para poner canciones"; reg("falta activar la ayuda de Spotify (Accesibilidad)"); pedida = null; volverYa(0); avisar(); return; }
         if (turno >= lista.size()) {
             if (!buscada) buscarYTocar(true); else noSono("No pude poner " + corto(pedida.optString("t"), 40));
             return;
@@ -475,28 +548,29 @@ public class Musica {
         final JSONObject esta = pedida;
         // Lo mejor es que Spotify la ponga sin abrirse. Si en esta máquina no hace caso dos veces, no se le vuelve a pedir así
         MediaController mc = deSpotify();
-        if (!probadaUri && mc != null && ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("uriSorda", 0) < 2) try {
+        if (!probadaUri && mc != null && (tv || ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("uriSorda", 0) < 2)) try {
             probadaUri = porUri = true;
+            if (tv && (actual == null || !mc.getSessionToken().equals(actual.getSessionToken()))) { soltar(); actual = mc; actual.registerCallback(oye, ui); }
             mc.getTransportControls().playFromUri(android.net.Uri.parse(u), new Bundle());
             reg("pedida sin abrir Spotify: " + u);
             ui.removeCallbacks(comprueba);
-            ui.postDelayed(comprueba, 1500);
+            ui.postDelayed(comprueba, tv ? 3500 : 1500);
             return;
         } catch (Exception e) { reg("playFromUri falló: " + e); }
         porUri = false;
         telon(va -> {
             if (pedida != esta) { if (pedida == null) quitarTelon(); return; }
             try {
-                ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setPackage(SPOTIFY).putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://" + ctx.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setPackage(spotify()).putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://" + ctx.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
                 abierta = true;
                 reg("abierta por código: " + u);
                 ui.removeCallbacks(comprueba);
-                ui.postDelayed(comprueba, 4500);
+                ui.postDelayed(comprueba, tv ? 9000 : 4500);   // el de televisor demora más en abrir
                 aLaVista = null;
                 if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.darPlay(() -> pedida != esta || conTitulo.length() > 0);
                 ui.removeCallbacks(volver);
                 ui.postDelayed(volver, 15000);   // pase lo que pase, la máquina no se queda en Spotify
-            } catch (Exception e) { reg("no se pudo abrir: " + e); quitarTelon(); noSono("Spotify no está instalado en la máquina"); }
+            } catch (Exception e) { reg("no se pudo abrir: " + e); quitarTelon(); noSono(porQueNoAbre()); }
         });
     }
 
@@ -510,12 +584,12 @@ public class Musica {
             AyudaSpotify ay = AyudaSpotify.vivo;
             if (ay == null) { abrirCodigo(); return; }
             if (!va) reg("OJO: el juego no quedó encima, Spotify se va a ver");
-            Intent abrir = enLista ? ctx.getPackageManager().getLaunchIntentForPackage(SPOTIFY) : null;
+            Intent abrir = enLista ? ctx.getPackageManager().getLaunchIntentForPackage(spotify()) : null;
             ay.enLista = enLista = abrir != null;
             if (!enLista) aLaVista = null;
             Intent i = enLista ? abrir : otraForma ? new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtras(datosDe(esta)).putExtra(SearchManager.QUERY, consulta(esta)) : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(consulta(esta))));
-            try { ctx.startActivity(i.setPackage(SPOTIFY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
-            catch (Exception e) { reg("no se pudo abrir: " + e); if (!otraForma) noSono("Spotify no está instalado en la máquina"); else buscarYTocar(false); return; }
+            try { ctx.startActivity(i.setPackage(spotify()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+            catch (Exception e) { reg("no se pudo abrir: " + e); if (!otraForma) noSono(porQueNoAbre()); else buscarYTocar(false); return; }
             abierta = true;
             reg(enLista ? "Spotify abierto en la lista" : "buscador de Spotify abierto" + (otraForma ? " (pon esta canción)" : " (solo buscar)"));
             ui.removeCallbacks(volver);
@@ -929,5 +1003,5 @@ public class Musica {
         return cara;
     }
 
-    public void cerrar() { AyudaSpotify.alCambiar = null; soltarLocal(); OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); ui.removeCallbacks(esperaVolver); ui.removeCallbacks(volver); ui.removeCallbacks(seguirRevisando); if (encima != null) encima.soltar(); dejar(); }
+    public void cerrar() { ui.removeCallbacks(guardarLaQueSuena); AyudaSpotify.alCambiar = null; soltarLocal(); OyeMusica.alConectar = null; ui.removeCallbacks(avisa); ui.removeCallbacks(comprueba); ui.removeCallbacks(fin); ui.removeCallbacks(esperaPermiso); ui.removeCallbacks(esperaVolver); ui.removeCallbacks(volver); ui.removeCallbacks(seguirRevisando); if (encima != null) encima.soltar(); dejar(); }
 }

@@ -216,7 +216,7 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--tx); }
 .an-mini .lb { display: block; font-size: 26px; }
 .an-mini .an-et { font-size: 120px; } .an-mini .an-va { font-size: 170px; }
 @media (prefers-reduced-motion: reduce) { #c-tiro .an, .an-c { animation: none !important; } }
-#confeti { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 40; pointer-events: none; }
+#confeti { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; z-index: 40; pointer-events: none; }
 #aviso { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 50; font-size: 30px; padding: 18px 36px; white-space: nowrap; }
 .rueda { position: relative; width: 860px; height: 860px; }
 .rueda .gira { position: absolute; left: 0; top: 0; width: 860px; height: 860px; transition: transform 4.2s cubic-bezier(.12,.6,.1,1); }
@@ -1053,10 +1053,14 @@ body.construye .tm-pre { animation: cSube 0.45s calc(var(--D, 1.6s) * 0.720) cub
 /* Con pocos en la tabla, las filas quedan al centro y no pegadas arriba */
 .rg-lista:not(.dos) { justify-content: center; }
 
-.polvora { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+.polvora { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
+.papelito, .estallido, .cohete { position: absolute; display: block; will-change: transform; }
+.papelito { top: -60px; }
+.estallido { width: 320px; height: 320px; background-size: 100% 100%; will-change: transform, opacity; }
+.cohete { top: 1080px; width: 7px; height: 64px; border-radius: 4px; background: linear-gradient(#FFF6C8, rgba(255,160,40,0)); }
 #capa > .cg, #capa > .rg, #capa > .rg-preg, #capa > .tg { z-index: 1; }
-.cg::before { content: ''; position: absolute; left: 50%; top: 50%; width: 2400px; height: 2400px; margin: -1200px; z-index: -1; background: repeating-conic-gradient(rgba(255,190,40,.10) 0 10deg, transparent 10deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 62%); mask-image: radial-gradient(circle, #000 20%, transparent 62%); animation: cgGira 40s linear infinite; }
-@keyframes cgGira { to { transform: rotate(360deg); } } .ligero .cg::before { animation: none; }
+.cg::before { content: ''; position: absolute; left: 50%; top: 50%; width: 2400px; height: 2400px; margin: -1200px; z-index: -1; background: repeating-conic-gradient(rgba(255,190,40,.10) 0 10deg, transparent 10deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 62%); mask-image: radial-gradient(circle, #000 20%, transparent 62%); }
+
 .cg-nm { animation: cgPum .7s cubic-bezier(.2,1.7,.4,1) both; } @keyframes cgPum { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 .cg-ti { font-size: 46px; color: #FFD23F; }
 /* Los que ya ganaron, aparte de los que siguen lanzando */

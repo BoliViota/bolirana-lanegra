@@ -71,7 +71,7 @@
     [/^Listo$/, 'listo', 'am'], [/^(Volver|No, volver|Seguir jugando|Atrás)/, 'volver', 'ma'], [/^Sumar/, 'mas', 've'], [/^Restar/, 'menos', 'na'],
     [/voz|voces|graba|escuchar|micr|anunciar/i, 'voz'], [/nombre$|^Nombre/i, 'lapiz'], [/foto|cámara/i, 'camara'], [/rana$|^Cambiar rana/i, 'rana'], [/música|sonido|paquete|suena|volumen|canciones|celebr/i, 'musica'],
     [/perfil|jugador|quién pagó|cuántos pagaron/i, 'gente'], [/cobrar|pozo|aporte|debe|pagó/i, 'plata'], [/tabla$|puesto|terminar liga|liga/i, 'escudo'], [/ronda|campeón/i, 'podio'], [/fecha|hoy|día|semana/i, 'fecha'],
-    [/ruleta/i, 'ruleta'], [/lotería/i, 'loteria'], [/récord|resultados/i, 'trofeo'], [/turno|igualar/i, 'pasa'], [/apariencia|tema|idioma/i, 'colores'], [/bola|hueco|tablero|tipo$/i, 'diana'],
+    [/ruleta/i, 'ruleta'], [/lotería/i, 'loteria'], [/récord|resultados/i, 'trofeo'], [/turno|igualar/i, 'pasa'], [/^Brillo de/i, 'sol', 'na'], [/apariencia|tema|idioma/i, 'colores'], [/bola|hueco|tablero|tipo$/i, 'diana'],
     [/^agregar|biblioteca/i, 'mas'], [/fábrica|detectar/i, 'deshacer'], [/descuento|blanqueo/i, 'puntos'], [/puntaje|puntos|valor|bonus/i, 'estrella'], [/internet|red|bluetooth|conexión/i, 'red'], [/subir|bajar/i, 'turno'], [/reglas|profesional/i, 'exacto'], [/partida termina|premio|moñona/i, 'trofeo'], [/agregar|nuev|crear|anotar/i, 'mas']
   ];
   function dibujo(o, p) {
@@ -163,7 +163,7 @@
         sub('Liga', liga, c.liga.nombre || 'Liga'),
         sub('Reglas del juego', reglas),
         sub('Sonidos y voces', sonidos),
-        sub('Apariencia', apariencia),
+        sub('Brillo y apariencia', apariencia),
         sub('Tablero y botones', tablero),
         sub('Récords de desafíos', records),
         J.hayMusica() ? hacer('Música', J.musica, null, 'Abrir') : null,
@@ -326,9 +326,23 @@
   }
 
   // ------------------------------------------------------------ apariencia
+  /** Se ve de una vez en la pantalla mientras se cambia */
+  function brillo() {
+    var va = B.brillo(aj().brillo), pon = function (v) { return function () { aj().brillo = B.brillo(v); J.brillo(); guardar(); }; };
+    var fijo = function (t, v) { return { t: t, v: Math.round(v * 100) + '%', ac: 'Poner', dib: 'sol', col: v > 1 ? 'na' : v < 1 ? 'mo' : 'az', a: pon(v) }; };
+    return {
+      titulo: 'Brillo de la pantalla', volver: 'Listo',
+      esc: { lb: va > 1 ? 'Para mucha luz' : va <= 0.4 ? 'Para la noche' : 'Brillo', val: Math.round(va * 100) + '%', desc: 'De 10% a 160%' },
+      filas: [
+        { t: 'Subir brillo', ac: 'Subir', dib: 'mas', col: 've', a: pon(va + 0.1) }, { t: 'Bajar brillo', ac: 'Bajar', dib: 'menos', col: 'tu', a: pon(va - 0.1) },
+        fijo('Mucha luz', 1.6), fijo('Normal', 1), fijo('Noche', 0.3)
+      ]
+    };
+  }
   function apariencia() {
     return {
-      titulo: 'Apariencia', filas: [
+      titulo: 'Brillo y apariencia', filas: [
+        sub('Brillo de la pantalla', brillo, Math.round(B.brillo(aj().brillo) * 100) + '%'),
         opc('Tema', 'tema', [['taberna', 'Taberna'], ['neon', 'Neón'], ['tv', 'Transmisión']], J.tema),
         opc('Idioma', 'idioma', [['es', 'Español'], ['en', 'English'], ['fr', 'Français']], J.tema),
         hacer('Nombre del local', function () { texto('Nombre del local', cfg().nombreSala, function (n) { if (!n) return 'Falta el nombre'; cfg().nombreSala = n; J.tema(); guardar(); }, 20); }, cfg().nombreSala, 'Escribir'),

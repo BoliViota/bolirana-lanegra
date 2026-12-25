@@ -98,6 +98,7 @@ class JuegoEncima {
         lp = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        lp.screenBrightness = a.getWindow().getAttributes().screenBrightness;   // el mismo brillo del juego: no parpadea al buscar música
         wm = (WindowManager) ay.getSystemService(Context.WINDOW_SERVICE);
         v.addView(foto, new FrameLayout.LayoutParams(-1, -1));
         wm.addView(v, lp);
