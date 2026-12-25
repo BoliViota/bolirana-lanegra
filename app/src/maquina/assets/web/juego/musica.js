@@ -374,7 +374,7 @@
 
   window.BLMusicaMaquina = {
     abierta: function () { return S.abierta; },
-    abrir: abrir, cerrar: cerrar, accion: accion,
+    abrir: abrir, cerrar: cerrar, accion: accion, avisar: avisar,
     alternar: function () { if (S.abierta) { cerrar(); return true; } return abrir(); },
     _estado: S   // para las pruebas
   };

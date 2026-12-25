@@ -58,7 +58,11 @@
   }
   // ------------------------------------------------------------ la canción que suena detrás (Spotify u otra app)
   var cancion = null, NOTA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 18V5l12-2v13"/></svg>';
-  function ponerMusica(m) { cancion = m && m.titulo && m.suena ? m : null; pintarMusica(); }
+  var falloMus = '';
+  function ponerMusica(m) {
+    // No se pudo poner una canción: se dice, no se queda callada
+    var fa = m && m.fallo || ''; if (fa && fa !== falloMus && MZ() && MZ().abierta()) MZ().avisar(fa, 6000); falloMus = fa;
+    cancion = m && m.titulo && m.suena ? m : null; pintarMusica(); }
   function pintarMusica() {
     var el = $('mus'); if (!el) return;
     if (!cancion) { el.className = 'oculto'; el.innerHTML = ''; return; }

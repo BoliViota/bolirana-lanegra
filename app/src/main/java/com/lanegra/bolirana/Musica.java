@@ -499,12 +499,18 @@ public class Musica {
     /** Spotify de televisor: la canción se pide por su código, sin abrir nada. Si no se consigue el código, se le pide por el nombre */
     private void tocarEnTv(JSONObject c) {
         porCodigo = true;
-        reg("Spotify de televisor: " + describir(deSpotify()));
+        formaTv = 0;
+        reg("Bolirana " + version(ctx.getPackageName()) + " · Spotify de televisor " + version(SPOTIFY_TV) + " · ayuda=" + !faltaVolver() + " · " + describir(deSpotify()));
         List<String> ya = codigos.guardados(c);
         if (!ya.isEmpty()) { lista = ya; abrirCodigo(); return; }
         new Thread(() -> { List<String> l = codigos.de(c); ui.post(() -> { if (pedida != c || lista != null) return; lista = l; reg("códigos: " + l); abrirCodigo(); }); }, "codigo").start();
         ui.postDelayed(() -> { if (pedida == c && lista == null) { lista = new java.util.ArrayList<>(); reg("el código no llegó"); abrirCodigo(); } }, 12000);
     }
+
+    private int formaTv;   // 0: no se ha abierto; 1: se abrió con ":play"; 2: por el enlace
+    /** En esta máquina no la pone sin abrirse, y abriéndolo sí: se va directo a eso */
+    private boolean tvAbre() { return ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("tvAbre", 0) == 1; }
+    private String version(String p) { try { return ctx.getPackageManager().getPackageInfo(p, 0).versionName; } catch (Exception e) { return "?"; } }
 
     private void porNombreEnTv() {
         if (!buscada) {
@@ -537,7 +543,8 @@ public class Musica {
     private void abrirCodigo() {
         if (lista == null || pedida == null) return;
         final boolean tv = esTv();
-        if (tv && turno >= lista.size()) { porNombreEnTv(); return; }
+        if (tv && formaTv == 1) turno--;   // la misma canción, ahora como enlace
+        if (tv && turno >= Math.min(2, lista.size())) { porNombreEnTv(); return; }
         // Al de televisor se le pide sin abrirlo: para eso no hace falta la ayuda
         if (faltaVolver() && !(tv && !probadaUri && deSpotify() != null)) { sinPermiso = pedida; fallo = "Falta un permiso en la máquina para poner canciones"; reg("falta activar la ayuda de Spotify (Accesibilidad)"); pedida = null; volverYa(0); avisar(); return; }
         if (turno >= lista.size()) {
@@ -548,7 +555,7 @@ public class Musica {
         final JSONObject esta = pedida;
         // Lo mejor es que Spotify la ponga sin abrirse. Si en esta máquina no hace caso dos veces, no se le vuelve a pedir así
         MediaController mc = deSpotify();
-        if (!probadaUri && mc != null && (tv || ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("uriSorda", 0) < 2)) try {
+        if (!probadaUri && mc != null && (tv ? !tvAbre() || faltaVolver() : ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).getInt("uriSorda", 0) < 2)) try {
             probadaUri = porUri = true;
             if (tv && (actual == null || !mc.getSessionToken().equals(actual.getSessionToken()))) { soltar(); actual = mc; actual.registerCallback(oye, ui); }
             mc.getTransportControls().playFromUri(android.net.Uri.parse(u), new Bundle());
@@ -558,14 +565,17 @@ public class Musica {
             return;
         } catch (Exception e) { reg("playFromUri falló: " + e); }
         porUri = false;
+        // El de televisor, con el código solo, abre la canción y no la pone: necesita ":play". Si no, por el enlace
+        if (tv) formaTv = formaTv == 0 ? 1 : 2;
+        final String dir = !tv ? u : formaTv == 2 && turno == 1 ? "https://open.spotify.com/track/" + u.substring(14) : u + ":play";
         telon(va -> {
             if (pedida != esta) { if (pedida == null) quitarTelon(); return; }
             try {
-                ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setPackage(spotify()).putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://" + ctx.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                ctx.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(dir)).setPackage(spotify()).putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://" + ctx.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
                 abierta = true;
-                reg("abierta por código: " + u);
+                reg("abierta por código: " + dir);
                 ui.removeCallbacks(comprueba);
-                ui.postDelayed(comprueba, tv ? 9000 : 4500);   // el de televisor demora más en abrir
+                ui.postDelayed(comprueba, tv ? 8000 : 4500);   // el de televisor demora más en abrir
                 aLaVista = null;
                 if (AyudaSpotify.vivo != null) AyudaSpotify.vivo.darPlay(() -> pedida != esta || conTitulo.length() > 0);
                 ui.removeCallbacks(volver);
@@ -636,6 +646,7 @@ public class Musica {
     /** Ya suena la que se pidió */
     private void llego(String t) {
         if (porUri) ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).edit().putInt("uriSorda", 0).apply();
+        if (esTv() && (porUri || formaTv > 0)) ctx.getSharedPreferences("musica", Context.MODE_PRIVATE).edit().putInt("tvAbre", porUri ? 0 : 1).apply();
         porUri = false;
         conTitulo = t;
         fallo = "";
