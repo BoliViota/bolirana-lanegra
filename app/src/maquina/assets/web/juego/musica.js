@@ -9,21 +9,16 @@
   var NOTA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M9 18V5l12-2v13"/></svg>';
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
-  // Teclado: se escoge la fila con CAMBIAR y se entra con ACEPTAR; adentro CAMBIAR pasa de letra y ACEPTAR la escribe
-  var FILAS = [
-    { id: 'res' },
-    { id: 'l', teclas: 'ABCDEFGH'.split('') },
-    { id: 'l', teclas: 'IJKLMNÑO'.split('') },
-    { id: 'l', teclas: 'PQRSTUVW'.split('') },
-    { id: 'l', teclas: ['X', 'Y', 'Z', ' ', '⌫'] },
-    { id: 'n', teclas: '0123456789'.split('') },
-    { id: 'fin' }
-  ];
+  // Teclado: se escoge el renglón con CAMBIAR y se entra con ACEPTAR; adentro CAMBIAR pasa de letra y ACEPTAR la escribe
+  var LETRAS = ['ABCDEFGH'.split(''), 'IJKLMNÑO'.split(''), 'PQRSTUVW'.split(''), ['X', 'Y', 'Z', ' ', '⌫', '123']];
+  var NUMEROS = ['12345'.split(''), '67890'.split(''), [' ', '⌫', 'ABC']];
+  var COL_R = ['az', 've', 'mo', 'na'];
+  var GENEROS = ['Vallenato', 'Salsa', 'Popular', 'Ranchera', 'Cumbia', 'Merengue', 'Bachata', 'Reguetón', 'Carranga', 'Champeta', 'Bolero', 'Tango', 'Guaracha', 'Norteña'];
   var NOMBRE_TECLA = { ' ': 'Espacio', '⌫': 'Borrar' };
 
   var S = {
-    abierta: false, vista: 'menu', sel: 0, pila: [],
-    q: '', fila: 1, enFila: false, col: 0,
+    abierta: false, vista: 'menu', sel: 0, pag: 0, pila: [],
+    q: '', fila: 'k0', enFila: false, col: 0, num: false, sug: [],
     res: null, buscando: false, error: '', n: 0, t: 0, revisa: false, sinSpotify: false,
     gu: null, dm: null, cancion: null, ops: null, aviso: '', avisoT: 0, poll: 0
   };
@@ -58,7 +53,7 @@
 
   function avisar(t, ms) { S.aviso = t; clearTimeout(S.avisoT); S.avisoT = setTimeout(function () { S.aviso = ''; pintar(); }, ms || 2600); pintar(); }
 
-  function buscar() {
+  function buscar(ya) {
     clearTimeout(S.t);
     var q = S.q.trim();
     if (q.length < 2) { S.n++; S.res = null; S.buscando = false; S.error = ''; pintar(); return; }
@@ -66,7 +61,8 @@
       var n = ++S.n; S.buscando = true; S.error = ''; pintar();
       api.get('/api/musica/buscar?q=' + encodeURIComponent(q)).then(function (r) {
         if (n !== S.n) return;
-        S.buscando = false; S.res = (r && r.canciones) || []; S.error = r && r.error || ''; S.revisa = false; S.sinSpotify = false;
+        var enVolver = S.vista === 'resultados' && !S.res && S.sel > 0;
+        S.buscando = false; S.res = (r && r.canciones) || []; if (enVolver) S.sel = visibles().length - 1; S.error = r && r.error || ''; S.revisa = false; S.sinSpotify = false;
         pintar();
         // Como en el celular: la máquina mira en Spotify cuáles están (verde) y cuáles no (solo para descargar)
         if (!S.res.length || S.error) return;
@@ -81,7 +77,7 @@
           }).catch(function () { if (n === S.n) { S.revisa = false; S.sinSpotify = true; pintar(); } });
         }, 900);
       }).catch(function () { if (n === S.n) { S.buscando = false; S.res = []; S.error = 'No se pudo buscar'; pintar(); } });
-    }, 700);
+    }, ya ? 0 : 700);
   }
 
   function datos(op, d, dicho) {
@@ -123,10 +119,10 @@
 
   // ------------------------------------------------------------ qué hay en cada pantalla
   function opcionesMenu() {
-    var L = [{ id: 'buscar', t: 'Buscar canción', s: S.q ? '“' + S.q + '”' : 'Escribe con los botones' },
+    var L = [{ id: 'buscar', t: 'Buscar canción', s: 'Por canción o artista' },
       { id: 'guardada', t: 'Música guardada', s: S.gu ? S.gu.canciones.length + (S.gu.canciones.length === 1 ? ' canción' : ' canciones') + ' · suenan sin internet' : '' }];
     var a = activas(); if (S.dm && S.dm.trabajos.length) L.push({ id: 'bajando', t: 'Bajando a la máquina', s: a.length ? a.length + ' en curso' : 'Terminadas' });
-    L.push({ id: 'cerrar', t: 'Cerrar' });
+    L.push({ id: 'cerrar', t: 'Volver' });
     return L;
   }
   function estadoBajada(x) {
@@ -158,7 +154,7 @@
   }
   function items() {
     if (S.vista === 'menu') return opcionesMenu();
-    if (S.vista === 'resultados') return (S.res || []).map(function (c) { return { c: c }; }).concat([{ id: 'escribir', t: 'Escribir otra búsqueda' }]);
+    if (S.vista === 'resultados') return (S.res || []).map(function (c) { return { c: c }; }).concat([{ id: 'escribir', t: 'Buscar otra' }, { id: 'volver', t: 'Volver' }]);
     if (S.vista === 'guardada') return (S.gu ? S.gu.canciones : []).map(function (c) { return { c: c }; }).concat([{ id: 'volver', t: 'Volver' }]);
     if (S.vista === 'bajando') {
       var L = (S.dm ? S.dm.trabajos.slice().reverse() : []).map(function (x) { return { x: x }; });
@@ -177,86 +173,133 @@
     (document.getElementById('escenario') || document.body).appendChild(el);
     return el;
   }
-  function lista(L, sel, fila) {
-    // Se ven 7 a la vez; la marcada siempre queda a la vista
-    var desde = Math.max(0, Math.min(sel - 3, L.length - 7));
-    return '<div class="mzm-l">' + (desde > 0 ? '<div class="mzm-mas">▲ ' + desde + ' más</div>' : '') +
-      L.slice(desde, desde + 7).map(function (o, k) { return fila(o, desde + k === sel); }).join('') +
-      (desde + 7 < L.length ? '<div class="mzm-mas">▼ ' + (L.length - desde - 7) + ' más</div>' : '') + '</div>';
+  /** Lo que se ve: de a cinco canciones, siempre con "Ver más" y "Volver" a la mano (sin recorrer toda la lista para salir) */
+  function porPagina() { return S.vista === 'resultados' ? 4 : 5; }
+  function visibles() {
+    var L = items(), C = L.filter(function (o) { return o.c || o.x; }), O = L.filter(function (o) { return !o.c && !o.x; }), P = porPagina();
+    if (!C.length) return L;
+    var n = Math.ceil(C.length / P); S.pag = ((S.pag % n) + n) % n;
+    return C.slice(S.pag * P, S.pag * P + P).concat(n > 1 ? [{ id: 'mas', t: 'Ver más' }] : [], O);
   }
-  function filaOpcion(o, on) { return '<div class="mzm-f op' + (on ? ' on' : '') + (o.id === 'nada' ? ' apagada' : '') + '"><span class="mzm-t"><b>' + esc(o.t) + '</b>' + (o.s ? '<small>' + esc(o.s) + '</small>' : '') + '</span></div>'; }
-  function filaCancion(o, on) {
-    if (!o.c) return filaOpcion(o, on);
-    var e = etiquetaCancion(o.c);
-    return '<div class="mzm-f' + (on ? ' on' : '') + (e ? ' e-' + e[0] : '') + '">' + caraH(o.c) + '<span class="mzm-t"><b>' + esc(o.c.t) + '</b><small>' + esc(o.c.a) + '</small>' + (e ? '<em>' + esc(e[1]) + '</em>' : '') + '</span></div>';
+  var DIB_ID = { buscar: ['lapiz', 'az'], guardada: ['musica', 've'], bajando: ['turno', 'mo'], cerrar: ['volver', 'ma'], volver: ['volver', 'ma'], sonar: ['jugar', 'ro'], cola: ['mas', 've'], bajar: ['turno', 'az'], nada: ['reloj', 'mo'], escribir: ['lapiz', 'na'], limpiar: ['quitar', 'na'], mas: ['pasa', 'az'] };
+  var COL_E = { g: 'tu', si: 've', no: 'ro', f: 'ro', b: 'mo', re: 'az' };
+  function casilla(o, i, L) {
+    var c = o.c || o.x;
+    if (c) {
+      var e = o.c ? etiquetaCancion(c) : null;
+      return { id: 'c' + i + c.t + c.a, t: c.a || 'Canción', v: c.t, col: o.x ? { lista: 've', fallo: 'ro', cancelada: 'na' }[c.estado] || 'mo' : e ? COL_E[e[0]] : 'az', foto: caraH(c), dib: '', fit: true, ancho: true };
+    }
+    var G = window.BLMenuGrande, d = DIB_ID[o.id] || ['musica', 'tu'], pocas = L.length <= 5, resto = L.filter(function (x) { return !x.c && !x.x; }), k = resto.indexOf(o);
+    return { id: o.id, t: o.t, v: null, col: d[1], dib: G.dib[d[0]](true), fit: true, ancho: pocas && resto.length === L.length || k === resto.length - 1 && resto.length % 2 === 1 };
   }
-  function filaBajada(o, on) {
-    if (!o.x) return filaOpcion(o, on);
-    var x = o.x, fin = ['lista', 'fallo', 'cancelada'].indexOf(x.estado) >= 0;
-    return '<div class="mzm-f' + (on ? ' on' : '') + ' d-' + x.estado + '">' + caraH(x) + '<span class="mzm-t"><b>' + esc(x.t) + '</b><small>' + esc(estadoBajada(x)) + '</small>' +
-      (on ? '<em>' + (x.estado === 'fallo' || x.estado === 'cancelada' ? 'ACEPTAR: intentar otra vez' : fin ? '' : 'ACEPTAR: cancelar') + '</em>' : '') + '</span>' +
-      (!fin ? '<span class="mzm-p"><i style="width:' + (x.estado === 'bajando' ? x.pct : x.estado === 'preparando' ? Math.max(4, x.pct) : 2) + '%"></i></span>' : '') + '</div>';
+  function escena(o) {
+    var G = window.BLMenuGrande, c = o.c || o.x, d = DIB_ID[o.id] || ['musica'];
+    if (c) { var e = o.c ? etiquetaCancion(c) : ['', estadoBajada(c)]; return { arte: '<div class="mzm-g">' + caraH(c) + '</div>', lb: c.a || 'Canción', val: c.t, desc: e ? e[1] : '' }; }
+    if (S.vista === 'cancion' && o.id !== 'volver') return { arte: '<div class="mzm-g">' + caraH(S.cancion) + '</div>', lb: S.cancion.a || 'Canción', val: S.cancion.t, desc: o.s || o.t };
+    var vacia = S.vista === 'guardada' && !(S.gu && S.gu.canciones.length) || S.vista === 'resultados' && !(S.res && S.res.length);
+    return { arte: G.grande(G.dib[d[0]](true)), lb: titulo(), val: vacia ? (S.vista === 'guardada' ? 'Aún no hay canciones' : S.buscando || !S.res ? 'Buscando…' : S.error || 'No se encontró') : o.t, desc: o.s || '' };
   }
+  function tecla2(o) {
+    if (o.x) return o.x.estado === 'fallo' || o.x.estado === 'cancelada' ? 'Intentar otra vez' : o.x.estado === 'lista' ? 'Guardada' : 'Cancelar';
+    return o.c ? 'Abrir' : /^(volver|cerrar)$/.test(o.id) ? 'Volver' : 'Elegir';
+  }
+  /** Lo último que se buscó: queda a un toque la próxima vez */
+  function recientes() { try { return JSON.parse(localStorage.getItem('blMusRec') || '[]').filter(function (x) { return typeof x === 'string'; }); } catch (e) { return []; } }
+  function recordar() {
+    var q = S.q.trim(); if (q.length < 2) return;
+    try { localStorage.setItem('blMusRec', JSON.stringify([q].concat(recientes().filter(function (x) { return simple(x) !== simple(q); })).slice(0, 6))); } catch (e) { }
+  }
+  /** Hasta tres búsquedas completas que se ponen con un toque: lo reciente al empezar; después, lo que concuerda con lo escrito */
+  function sugerencias() {
+    var q = simple(S.q), L = [], ya = {};
+    function mete(x) {
+      x = String(x || '').replace(/[(\[].*?[)\]]/g, ' ').replace(/ - .*$/, '').replace(/\s+/g, ' ').trim();
+      var k = simple(x); if (!k || k === q || ya[k] || x.length > 26 || L.length >= 3) return; ya[k] = 1; L.push(x);
+    }
+    if (!q) { recientes().slice(0, 2).forEach(mete); GENEROS.forEach(mete); return L; }
+    var P = [], va = function (x) { return (' ' + simple(x)).indexOf(' ' + q) >= 0; }, R = S.res || [], G = S.gu ? S.gu.canciones : [];
+    recientes().forEach(function (x) { P.push(x); }); R.forEach(function (c) { P.push(c.a); }); G.forEach(function (c) { P.push(c.a); });
+    GENEROS.forEach(function (x) { P.push(x); }); R.concat(G).forEach(function (c) { P.push(c.t); });
+    P.filter(function (x) { return simple(x).indexOf(q) === 0; }).forEach(mete); P.filter(va).forEach(mete);
+    return L;
+  }
+  function renglones() {
+    var L = (S.num ? NUMEROS : LETRAS).map(function (t, i) { return { id: 'k' + i, teclas: t, col: COL_R[i] }; });
+    if (S.sug.length) L.push({ id: 'sug', teclas: S.sug, col: 'tu' });
+    return L.concat([{ id: 'res' }, { id: 'fin' }]);
+  }
+  function renglon() { var L = renglones(); return L.filter(function (f) { return f.id === S.fila; })[0] || L[0]; }
   function teclado() {
-    var h = '<div class="mzm-q"><span>' + (S.q ? esc(S.q) : '<i>Escribe el nombre o el artista</i>') + '</span><b class="cur"></b></div><div class="mzm-k">';
-    FILAS.forEach(function (f, i) {
-      var on = !S.enFila && S.fila === i, dentro = S.enFila && S.fila === i;
-      if (f.id === 'res') {
-        var tx = S.buscando ? 'Buscando…' : S.res ? (S.res.length ? 'Ver resultados · ' + S.res.length : (S.error || 'No se encontró')) : 'Ver resultados (escribe 2 letras o más)';
-        h += '<div class="mzm-r ac' + (on ? ' on' : '') + (S.res && S.res.length ? ' listo' : '') + '">' + esc(tx) + '</div>'; return;
+    var G = window.BLMenuGrande, R = S.res || [], h;
+    // Adentro del renglón de sugerencias no cambian: nadie escoge una palabra y le sale otra
+    if (!(S.enFila && S.fila === 'sug')) S.sug = sugerencias();
+    if (!renglones().some(function (f) { return f.id === S.fila; })) { S.fila = 'k0'; S.enFila = false; }
+    h = '<div class="mzm-q' + (S.q ? '' : ' vac') + '"><span>' + esc(S.q || 'Canción o artista') + '</span><b class="cur"></b></div>';
+    if (R.length) h += '<div class="mzm-vivo">' + R.slice(0, 4).map(function (c) { return '<div class="mzm-v">' + caraH(c) + '<span><b>' + esc(c.t) + '</b><small>' + esc(c.a || '') + '</small></span></div>'; }).join('') + '</div>';
+    else h += '<div class="mzm-nada">' + G.grande(G.dib.musica(true)) + '<b>' + esc(S.buscando ? 'Buscando…' : S.error || (S.res ? 'No se encontró' : 'Busca tu música')) + '</b></div>';
+    h = G.tarjeta(S.res && !R.length && !S.buscando ? 'ro' : 'az', h, 'mzm-izq' + (S.fila === 'res' ? ' on' : '')) + '<div class="mzm-k">';
+    renglones().forEach(function (f) {
+      var on = !S.enFila && S.fila === f.id, dentro = S.enFila && S.fila === f.id, c;
+      if (f.id === 'res' || f.id === 'fin') {
+        var res = f.id === 'res', tx = !res ? 'Volver' : S.buscando ? 'Buscando…' : R.length ? 'Ver canciones' : 'Buscar'; c = G.col[res ? 've' : 'ma'];
+        h += (res ? '<div class="mzm-fin">' : '') + '<div class="mg-o' + (on ? ' on' : '') + '" style="background:linear-gradient(135deg,' + c[0] + ',' + c[1] + ')">' + G.grande(G.dib[res ? 'musica' : 'volver'](true)) + '<span class="mg-tx"><b>' + tx + '</b></span></div>' + (res ? '' : '</div>'); return;
       }
-      if (f.id === 'fin') { h += '<div class="mzm-r ac' + (on ? ' on' : '') + '">Volver al menú</div>'; return; }
-      h += '<div class="mzm-r' + (on ? ' on' : '') + (dentro ? ' dentro' : '') + '">' + f.teclas.map(function (t, k) {
-        return '<span class="mzm-key' + (dentro && S.col === k ? ' on' : '') + (NOMBRE_TECLA[t] ? ' larga' : '') + '">' + esc(NOMBRE_TECLA[t] || t) + '</span>';
-      }).join('') + (dentro ? '<span class="mzm-key larga salir' + (S.col === f.teclas.length ? ' on' : '') + '">↩ Fila</span>' : '') + '</div>';
+      c = G.col[f.col];
+      h += '<div class="mzm-r' + (on ? ' on' : '') + (dentro ? ' dentro' : '') + (f.id === 'sug' ? ' sug' : '') + '" style="background:linear-gradient(135deg,' + c[0] + ',' + c[1] + ')">' + f.teclas.map(function (t, k) {
+        return '<span class="mzm-key' + (dentro && S.col === k ? ' on' : '') + (NOMBRE_TECLA[t] ? ' larga' : '') + '"><i>' + esc(NOMBRE_TECLA[t] || t) + '</i></span>';
+      }).join('') + (dentro ? '<span class="mzm-key salir' + (S.col === f.teclas.length ? ' on' : '') + '"><i>Otro renglón</i></span>' : '') + '</div>';
     });
     return h + '</div>';
   }
+  function teclaTeclado() {
+    var f = renglon();
+    if (f.id === 'res') return S.res && S.res.length ? 'Ver canciones' : 'Buscar';
+    if (f.id === 'fin') return 'Volver';
+    if (!S.enFila) return 'Entrar';
+    var t = f.teclas[S.col]; return t == null ? 'Salir del renglón' : f.id === 'sug' ? 'Buscar' : t === '⌫' ? 'Borrar' : t === '123' ? 'Números' : t === 'ABC' ? 'Letras' : 'Escribir';
+  }
   function titulo() {
-    return { menu: 'Música', teclado: 'Buscar canción', resultados: 'Resultados', guardada: 'Música guardada', bajando: 'Bajando a la máquina', cancion: S.cancion ? S.cancion.t : '' }[S.vista] || 'Música';
+    return { menu: 'Música', teclado: 'Buscar canción', resultados: 'Resultados', guardada: 'Música guardada', bajando: 'Bajando a la máquina', cancion: 'Canción' }[S.vista] || 'Música';
   }
   function pintar() {
     if (!S.abierta) return;
-    var c = capa(), cuerpo;
-    if (S.vista === 'teclado') cuerpo = teclado();
-    else if (S.vista === 'resultados' || S.vista === 'guardada') {
-      var L = items();
-      cuerpo = (S.vista === 'resultados' && S.sinSpotify ? '<div class="mzm-av">Spotify no contestó: igual se pueden guardar en la máquina</div>' : '') +
-        (L.length > 1 ? lista(L, S.sel, filaCancion) : '<div class="mzm-v">' + NOTA + '<b>' + (S.vista === 'guardada' ? 'Aún no hay música guardada' : 'No se encontró') + '</b></div>' + lista(L, S.sel, filaOpcion));
-    } else if (S.vista === 'bajando') cuerpo = lista(items(), S.sel, filaBajada);
-    else if (S.vista === 'cancion') cuerpo = '<div class="mzm-can">' + caraH(S.cancion) + '<span class="mzm-t"><b>' + esc(S.cancion.t) + '</b><small>' + esc(S.cancion.a) + '</small></span></div>' + lista(items(), S.sel, filaOpcion);
-    else cuerpo = lista(items(), S.sel, filaOpcion);
-    var act = activas();
-    c.innerHTML = '<div class="mzm-caja"><div class="mzm-cab">' + NOTA + '<h2>' + esc(titulo()) + '</h2>' +
-      (act.length && S.vista !== 'bajando' ? '<span class="mzm-chip">Bajando ' + act.length + '</span>' : '') + '</div>' + cuerpo +
-      '<div class="mzm-pie"><span><b>CAMBIAR</b> mueve</span><span><b>ACEPTAR</b> elige</span><span><b>LOS DOS</b> cierran</span></div>' +
-      (S.aviso ? '<div class="mzm-toast">' + esc(S.aviso) + '</div>' : '') + '</div>';
+    var c = capa(), G = window.BLMenuGrande, act = activas(), chips = act.length && S.vista !== 'bajando' ? [['Bajando', act.length]] : [], h;
+    if (S.vista === 'teclado') h = G.marco(titulo(), chips, teclado(), [['CAMBIAR', S.enFila ? 'Siguiente' : 'Otro renglón'], ['ACEPTAR', teclaTeclado()], ['LOS DOS', 'Atrás']]);
+    else {
+      var L = visibles(); S.sel = Math.max(0, Math.min(S.sel, L.length - 1));
+      var o = L[S.sel], n = items().filter(function (x) { return x.c || x.x; }).length;
+      if (n > porPagina()) chips.push(['Página', (S.pag + 1) + ' de ' + Math.ceil(n / porPagina())]);
+      if (S.vista === 'resultados' && S.sinSpotify) chips.unshift(['Spotify', 'no contestó']);
+      h = G.html({ titulo: titulo(), chips: chips, sel: S.sel, ops: L.map(casilla), esc: escena(o), teclas: [['CAMBIAR', 'Siguiente'], ['ACEPTAR', tecla2(o)], ['LOS DOS', 'Atrás']] });
+    }
+    G.igualar(c, h + (S.aviso ? '<div class="mzm-toast">' + esc(S.aviso) + '</div>' : ''));
   }
 
   // ------------------------------------------------------------ botones
-  function ir(v, sel) { S.pila.push([S.vista, S.sel]); S.vista = v; S.sel = sel || 0; pintar(); }
-  function volver() { var p = S.pila.pop(); if (!p) { cerrar(); return; } S.vista = p[0]; S.sel = p[1]; if (S.vista === 'teclado') S.enFila = false; pintar(); }
+  function ir(v, sel) { S.pila.push([S.vista, S.sel, S.pag]); S.vista = v; S.sel = sel || 0; S.pag = 0; pintar(); }
+  function volver() { var p = S.pila.pop(); if (!p) { cerrar(); return; } S.vista = p[0]; S.sel = p[1]; S.pag = p[2] || 0; if (S.vista === 'teclado') S.enFila = false; pintar(); }
   function mover(d) {
     if (S.vista === 'teclado') {
-      if (S.enFila) { var n = FILAS[S.fila].teclas.length + 1; S.col = (S.col + d + n) % n; }
-      else S.fila = (S.fila + d + FILAS.length) % FILAS.length;
+      if (S.enFila) { var n = renglon().teclas.length + 1; S.col = (S.col + d + n) % n; }
+      else { var ids = renglones().map(function (f) { return f.id; }); S.fila = ids[(ids.indexOf(S.fila) + d + ids.length) % ids.length]; }
       pintar(); return;
     }
-    var L = items(); if (!L.length) return;
+    var L = visibles(); if (!L.length) return;
     S.sel = (S.sel + d + L.length) % L.length; pintar();
   }
   function aceptar() {
     if (S.vista === 'teclado') return aceptarTeclado();
-    var o = items()[S.sel]; if (!o) return;
+    var o = visibles()[S.sel]; if (!o) return;
     if (S.vista === 'menu') {
-      if (o.id === 'buscar') { ir('teclado'); S.enFila = false; S.fila = S.res && S.res.length ? 0 : 1; pintar(); }
+      if (o.id === 'buscar') { limpio(); ir('teclado'); }
       else if (o.id === 'guardada') { traerGuardada(); ir('guardada'); }
       else if (o.id === 'bajando') { traerDescargas(); ir('bajando'); }
       else cerrar();
       return;
     }
+    if (o.id === 'mas') { S.pag++; S.sel = 0; pintar(); return; }
     if (o.id === 'volver') return volver();
-    if (o.id === 'escribir') { volver(); return; }
+    if (o.id === 'escribir') { limpio(); volver(); return; }
     if (o.id === 'limpiar') { accionDescarga('limpiar'); S.sel = 0; return; }
     if (S.vista === 'resultados' || S.vista === 'guardada') { S.cancion = o.c; ir('cancion'); return; }
     if (S.vista === 'bajando' && o.x) {
@@ -271,24 +314,28 @@
       else if (o.id === 'bajar') { bajar(c); pintar(); }
     }
   }
+  /** Búsqueda nueva: teclado en blanco (lo anterior queda en las sugerencias) */
+  function limpio() { clearTimeout(S.t); S.n++; S.q = ''; S.res = null; S.buscando = false; S.revisa = false; S.sinSpotify = false; S.error = ''; S.fila = 'k0'; S.enFila = false; S.col = 0; S.num = false; }
   function aceptarTeclado() {
-    var f = FILAS[S.fila];
-    if (f.id === 'res') { if (S.res && S.res.length) ir('resultados'); else if (S.q.trim().length >= 2) { clearTimeout(S.t); buscar(); } return; }
+    var f = renglon();
+    if (f.id === 'res') { if (S.res && S.res.length) { recordar(); ir('resultados'); } else if (S.q.trim().length >= 2) buscar(true); else avisar('Escribe al menos dos letras'); return; }
     if (f.id === 'fin') { volver(); return; }
     if (!S.enFila) { S.enFila = true; S.col = 0; pintar(); return; }
-    if (S.col === f.teclas.length) { S.enFila = false; pintar(); return; }   // ↩ salir de la fila
+    if (S.col >= f.teclas.length) { S.enFila = false; pintar(); return; }
     var t = f.teclas[S.col];
+    if (f.id === 'sug') { S.q = t; S.res = null; S.enFila = false; S.fila = 'res'; recordar(); buscar(true); ir('resultados'); return; }
+    if (t === '123' || t === 'ABC') { S.num = t === '123'; S.fila = 'k0'; S.enFila = false; pintar(); return; }
     if (t === '⌫') S.q = S.q.slice(0, -1);
     else if (S.q.length < 60) S.q += t === ' ' ? (S.q && !/ $/.test(S.q) ? ' ' : '') : (S.q && !/ $/.test(S.q) ? t.toLowerCase() : t);
-    // Escrita la letra, se vuelve a escoger fila (la mayoría de letras están en filas distintas)
-    if (t !== '⌫') S.enFila = false;
+    // Escrita la letra se vuelve al primer renglón: siempre se empieza a contar desde el mismo sitio
+    if (t !== '⌫') { S.enFila = false; S.fila = 'k0'; }
     buscar(); pintar();
   }
 
   // ------------------------------------------------------------ abrir y cerrar
   function abrir() {
     if (B.WEB) return false;   // en la versión web no hay máquina que baje música
-    S.abierta = true; S.vista = 'menu'; S.sel = 0; S.pila = [];
+    S.abierta = true; S.vista = 'menu'; S.sel = 0; S.pag = 0; S.pila = [];
     capa().className = '';
     traerGuardada(); traerDescargas();
     clearInterval(S.poll);

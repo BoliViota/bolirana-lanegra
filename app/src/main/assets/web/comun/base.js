@@ -107,6 +107,10 @@
 
   function clonar(o) { return JSON.parse(JSON.stringify(o)); }
 
+  var VALIDOS = {
+    tipoJuego: ['normal', 'profesional', 'campeonato', 'loteria', 'liga', 'torneo', 'desafio'], desafio: ['rana3', 'alto5', 'reloj60'],
+    monona: ['sin', '1rana', '2ranas', '2ranas1bot'], descuento: ['ninguno', 'ruleta', 'puntos', 'cero'], terminar: ['todos', 'primero'], tema: ['taberna', 'neon', 'tv'], idioma: ['es', 'en', 'fr']
+  };
   function fusionar(c) {
     c = c || {};
     var r = clonar(DEF);
@@ -131,6 +135,9 @@
       r.tablero.forEach(function (h) { if (tk[h.id]) h.tecla = tk[h.id]; });
       r.ajustes.ruletaBonus = 'nunca';
     }
+    // Un ajuste vacío o que no existe (quedó mal guardado) vuelve al de fábrica: el juego nunca se queda sin modo
+    Object.keys(DEF.ajustes).forEach(function (k) { if (r.ajustes[k] == null && DEF.ajustes[k] != null) r.ajustes[k] = clonar(DEF.ajustes[k]); });
+    Object.keys(VALIDOS).forEach(function (k) { if (VALIDOS[k].indexOf(r.ajustes[k]) < 0) r.ajustes[k] = DEF.ajustes[k]; });
     // La rana del centro vale fijo (solo la rana del fondo tiene ruleta): se aplica una vez a las configuraciones de antes
     // Cuando alguien gana, los demás siguen jugando hasta la meta para definir todos los puestos (se aplica una vez)
     // El tema Taberna (como la portada) queda puesto una vez; después se puede cambiar
@@ -247,13 +254,16 @@
   var VOZ = {
     es: { cel_rana: '¡Rana! ¡Qué tiro tan bonito!', cel_botella: '¡Botella! ¡Eso es puntería!', cel_ranita: '¡Ranita!', cel_alto: '¡Uy, qué tiro!',
           cel_monona: '¡Moñona! ¡Moñona!', cel_ganador: '¡Tenemos ganador! ¡Felicitaciones, {nombre}!', turno: 'Turno de {nombre}',
-          blanqueo: 'Blanqueo', se_paso: '¡Se pasó!', loteria: '¡Ganó la lotería!', credito: 'Crédito', inicio: '¿Preparados? ¡A jugar!', perdida: '¡Uy! Casi', gano: '¡Es el ganador!', llego: '¡Llegó a la meta!', empate: '¡Empate! Vamos al desempate', cero: 'Nadie sumó, otra ronda' },
+          blanqueo: 'Blanqueo', se_paso: '¡Se pasó!', loteria: '¡Ganó la lotería!', credito: 'Crédito', inicio: '¿Preparados? ¡A jugar!', perdida: '¡Uy! Casi', gano: '¡Es el ganador!', llego: '¡Llegó a la meta!', empate: '¡Empate! Vamos al desempate', cero: 'Nadie sumó, otra ronda',
+          cuenta_5: '¡Cinco!', cuenta_4: '¡Cuatro!', cuenta_3: '¡Tres!', cuenta_2: '¡Dos!', cuenta_1: '¡Uno!' },
     en: { cel_rana: 'Frog! What a shot!', cel_botella: 'Bottle! Nice aim!', cel_ranita: 'Little frog!', cel_alto: 'Great shot!',
           cel_monona: 'Moñona! Moñona!', cel_ganador: 'We have a winner! Congratulations, {nombre}!', turno: '{nombre}, your turn',
-          blanqueo: 'Blank', se_paso: 'Over the goal!', loteria: 'Lottery won!', credito: 'Credit', inicio: 'Ready? Let\'s play!', perdida: 'Oops! So close', gano: 'The winner!', llego: 'Reached the goal!', empate: 'It\'s a tie! Tiebreaker', cero: 'Nobody scored, one more round' },
+          blanqueo: 'Blank', se_paso: 'Over the goal!', loteria: 'Lottery won!', credito: 'Credit', inicio: 'Ready? Let\'s play!', perdida: 'Oops! So close', gano: 'The winner!', llego: 'Reached the goal!', empate: 'It\'s a tie! Tiebreaker', cero: 'Nobody scored, one more round',
+          cuenta_5: 'Five!', cuenta_4: 'Four!', cuenta_3: 'Three!', cuenta_2: 'Two!', cuenta_1: 'One!' },
     fr: { cel_rana: 'Grenouille ! Quel tir !', cel_botella: 'Bouteille ! Bien visé !', cel_ranita: 'Petite grenouille !', cel_alto: 'Beau tir !',
           cel_monona: 'Moñona ! Moñona !', cel_ganador: 'Nous avons un gagnant ! Bravo, {nombre} !', turno: 'Au tour de {nombre}',
-          blanqueo: 'Blanc', se_paso: 'Dépassé !', loteria: 'Loterie gagnée !', credito: 'Crédit', inicio: 'Prêts ? On joue !', perdida: 'Oh ! Presque', gano: 'Le gagnant !', llego: 'Objectif atteint !', empate: 'Égalité ! Départage', cero: 'Personne n\'a marqué, encore un tour' }
+          blanqueo: 'Blanc', se_paso: 'Dépassé !', loteria: 'Loterie gagnée !', credito: 'Crédit', inicio: 'Prêts ? On joue !', perdida: 'Oh ! Presque', gano: 'Le gagnant !', llego: 'Objectif atteint !', empate: 'Égalité ! Départage', cero: 'Personne n\'a marqué, encore un tour',
+          cuenta_5: 'Cinq !', cuenta_4: 'Quatre !', cuenta_3: 'Trois !', cuenta_2: 'Deux !', cuenta_1: 'Un !' }
   };
 
   // ------------------------------------------------------------------ biblioteca preestablecida
@@ -347,8 +357,9 @@
     valoresUnicos(cfg).forEach(function (v) {
       L.push({ slot: 'voz_v' + v, grupo: 'voz', etiqueta: v + ' puntos', detalle: cfg.tablero.filter(function (h) { return h.valor === v; }).map(function (h) { return h.nombre; }).join(', ') });
     });
-    [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador (celebración)'], ['gano', 'Ganó (tras el nombre)'], ['llego', 'Llegó a la meta (después del nombre)'],
-     ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['perdida', 'Bola perdida (no le atinó a nada)'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería'], ['empate', 'Empate en el desafío'], ['cero', 'Desafío: nadie sumó']]
+    [['cel_rana', 'Rana'], ['cel_botella', 'Botella'], ['cel_ranita', 'Ranita'], ['cel_alto', 'Tiro alto'], ['cel_monona', 'Moñona'], ['cel_ganador', 'Ganador (celebración)'], ['gano', 'Ganó (antes del nombre)'], ['llego', 'Llegó a la meta (después del nombre)'],
+     ['turno', 'Cambio de turno'], ['inicio', 'Inicio de partida'], ['blanqueo', 'Blanqueo'], ['perdida', 'Bola perdida (no le atinó a nada)'], ['se_paso', 'Se pasó (Profesional)'], ['loteria', 'Ganó la lotería'], ['empate', 'Empate en el desafío'], ['cero', 'Desafío: nadie sumó'],
+     ['cuenta_5', 'Faltan 5 segundos'], ['cuenta_4', 'Faltan 4'], ['cuenta_3', 'Faltan 3'], ['cuenta_2', 'Faltan 2'], ['cuenta_1', 'Falta 1']]
       .forEach(function (x) { L.push({ slot: x[0], grupo: 'cel', etiqueta: x[1] }); });
     valoresUnicos(cfg).forEach(function (v) { L.push({ slot: 'cel_v' + v, grupo: 'celv', etiqueta: 'Celebración de ' + v, opcional: true }); });
     L.push({ slot: 'mus_cel', grupo: 'mus', etiqueta: 'Música de celebración', musica: true });

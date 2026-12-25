@@ -282,6 +282,19 @@
     boton: function (si) { return capaD('<rect x="12" y="52" width="176" height="96" rx="48" fill="' + (si ? '#1FA35C' : '#6b5a4c') + '" stroke="#FFF4D6" stroke-width="9"/>') + capaD('<circle cx="' + (si ? 140 : 60) + '" cy="100" r="37" fill="#FFF4D6"/>', 'd-late'); },
     ajustes: function () { var d = ''; for (var i = 0; i < 8; i++) d += '<rect x="84" y="8" width="32" height="44" rx="9" fill="#FFF4D6" transform="rotate(' + (i * 45) + ' 100 100)"/>'; return capaD(d + '<circle cx="100" cy="100" r="62" fill="#FFF4D6"/><circle cx="100" cy="100" r="27" fill="#1F5BD8"/>', 'd-gira'); },
     volver: function () { return capaD('<path d="M180 78h-84V34l-78 66 78 66v-44h84z" fill="#FFF4D6"/>', 'd-late'); },
+    estrella: function () { return capaD('<path d="M100 14l26 56 61 7-45 42 12 61-54-30-54 30 12-61-45-42 61-7z" fill="#FCD116" stroke="#FFF4D6" stroke-width="8" stroke-linejoin="round"/>', 'd-late'); },
+    mas: function () { return capaD('<circle cx="100" cy="100" r="82" fill="#FFF4D6"/><path d="M100 56v88M56 100h88" stroke="#14823F" stroke-width="24" stroke-linecap="round"/>', 'd-late'); },
+    menos: function () { return capaD('<circle cx="100" cy="100" r="82" fill="#FFF4D6"/><path d="M56 100h88" stroke="#C4161F" stroke-width="24" stroke-linecap="round"/>', 'd-late'); },
+    listo: function () { return capaD('<circle cx="100" cy="100" r="82" fill="#FFF4D6"/><path d="M58 104l30 30 56-62" fill="none" stroke="#14823F" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>', 'd-late'); },
+    quitar: function () { return capaD('<path d="M50 62h100l-10 118H60z" fill="#FFF4D6"/><path d="M36 48h128M80 48V28h40v20" fill="none" stroke="#FFF4D6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 88l4 64M118 88l-4 64" stroke="#C4161F" stroke-width="10" stroke-linecap="round"/>', 'd-mece'); },
+    lapiz: function () { return capaD('<path d="M34 166l10-46L132 32l36 36-88 88z" fill="#FFF4D6"/><path d="M34 166l10-46 36 36z" fill="#FCD116"/><path d="M116 48l36 36" stroke="#1F5BD8" stroke-width="10"/>', 'd-mece'); },
+    voz: function () { return capaD('<rect x="70" y="20" width="60" height="100" rx="30" fill="#FFF4D6"/><path d="M46 92c0 34 22 54 54 54s54-20 54-54M100 146v34M68 180h64" fill="none" stroke="#FFF4D6" stroke-width="13" stroke-linecap="round"/><path d="M84 52h32M84 74h32" stroke="#C4161F" stroke-width="8" stroke-linecap="round"/>', 'd-late'); },
+    plata: function () { return capaD('<circle cx="100" cy="100" r="82" fill="#FCD116"/><circle cx="100" cy="100" r="62" fill="none" stroke="#B87400" stroke-width="7"/><path d="M124 74c-6-10-14-14-26-14-16 0-26 8-26 20 0 28 56 14 56 42 0 12-12 20-28 20-14 0-24-5-30-16M100 46v108" fill="none" stroke="#8A4B00" stroke-width="12" stroke-linecap="round"/>', 'd-late'); },
+    fecha: function () { return capaD('<rect x="26" y="36" width="148" height="140" rx="18" fill="#FFF4D6"/><path d="M26 54a18 18 0 0 1 18-18h112a18 18 0 0 1 18 18v24H26z" fill="#E0202E"/><path d="M66 22v32M134 22v32" stroke="#2a1400" stroke-width="12" stroke-linecap="round"/><g fill="#1F5BD8"><rect x="50" y="98" width="24" height="22" rx="4"/><rect x="88" y="98" width="24" height="22" rx="4"/><rect x="126" y="98" width="24" height="22" rx="4"/><rect x="50" y="134" width="24" height="22" rx="4"/></g><rect x="88" y="134" width="24" height="22" rx="4" fill="#FCD116"/>'); },
+    colores: function () { return capaD('<path d="M100 20c-48 0-82 34-82 80s36 80 76 80c16 0 20-12 14-24-8-16 2-28 18-28h24c20 0 32-14 32-34 0-42-36-74-82-74z" fill="#FFF4D6"/><circle cx="62" cy="80" r="14" fill="#E0202E"/><circle cx="100" cy="56" r="14" fill="#FCD116"/><circle cx="138" cy="78" r="14" fill="#1F5BD8"/><circle cx="54" cy="120" r="14" fill="#1FA35C"/>'); },
+    gente: function () { return capaD('<g fill="#FFF4D6"><circle cx="70" cy="74" r="32"/><path d="M12 176c4-42 26-62 58-62s54 20 58 62z"/></g><g fill="#FCD116"><circle cx="140" cy="88" r="26"/><path d="M96 176c3-34 20-50 44-50s44 16 48 50z"/></g>'); },
+    pasa: function () { return capaD('<path d="M20 78h84V34l78 66-78 66v-44H20z" fill="#FFF4D6"/>', 'd-empuja'); },
+    red: function () { return capaD('<g fill="none" stroke="#FFF4D6" stroke-width="16" stroke-linecap="round"><path d="M24 82c44-40 108-40 152 0M50 112c30-26 70-26 100 0M76 140c14-12 34-12 48 0"/></g><circle cx="100" cy="164" r="12" fill="#FCD116"/>', 'd-late'); },
     trofeo: function () { return capaD('<path d="M56 24h88v44c0 32-17 52-44 52S56 100 56 68z" fill="#FCD116" stroke="#8a4b00" stroke-width="5"/><path d="M56 40H24c0 30 14 44 36 44M144 40h32c0 30-14 44-36 44" fill="none" stroke="#FCD116" stroke-width="13"/><path d="M90 118h20v28H90z" fill="#F5A000"/><path d="M60 146h80v32H60z" fill="#E0202E" stroke="#8a1020" stroke-width="5"/>') + capaD('<path d="M100 38l9 18 20 3-15 14 4 20-18-10-18 10 4-20-15-14 20-3z" fill="#fff"/>', 'd-late'); },
     puntos: function () { return capaD('<rect x="16" y="26" width="168" height="148" rx="22" fill="#1a0a02" stroke="#FCD116" stroke-width="9"/><path d="M58 100h84" stroke="#FF5A4D" stroke-width="20" stroke-linecap="round"/>', 'd-late'); }
   };
@@ -291,21 +304,41 @@
     return '<div class="mg-caras" style="width:' + (n <= 2 ? 620 : n <= 4 ? 440 : 660) + 'px">' + L.slice(0, n).map(function (j, i) { return '<span class="d-brinca" style="width:' + t + 'px;height:' + t + 'px;border-color:' + MG_BAN[i % 3] + ';animation-delay:' + (i * .14).toFixed(2) + 's">' + foto(j) + '</span>'; }).join('') + (mas || '') + '</div>';
   }
   function dibMg(h) { return '<div class="dib">' + h + '</div>'; }
+  /** La letra de una casilla se ajusta a la palabra más larga, así nunca se corta (hasta dos líneas) */
+  function ajusteMg(t, chico, ancho) {
+    t = String(t); var L = Math.max.apply(null, t.split(' ').map(function (w) { return w.length; })), an = ancho ? 780 : chico ? 330 : 290, max = ancho ? 52 : chico ? 34 : 40;
+    var f = Math.min(max, an / (L * .74)); if (t.length * .72 * f > an * 2) f = Math.min(f, an * 1.8 / (t.length * .72));
+    return ' style="font-size:' + Math.max(17, Math.floor(f)) + 'px"';
+  }
   /** o: {titulo, chips: [[a, b]], sel, ops: [{id, t, v, col, dib, ancho, oro}], esc: {arte, lb, val, desc, led}, teclas: [[tecla, texto]]} */
   function htmlMenuGrande(o) {
     var x = o.ops[o.sel], c = MG_COL[x.col], cl = o.titulo + x.id, vl = String(o.esc.val);
     if (cl !== mgAntes) { mgAntes = cl; mgVal = vl; mgN++; } else if (vl !== mgVal) { mgVal = vl; mgVn++; }
     var filas = 0, k = 0; o.ops.forEach(function (p) { k += p.ancho ? 2 : 1; }); filas = Math.ceil(k / 2);
-    var largo = vl.length, fs = largo <= 7 ? 116 : largo <= 11 ? 84 : largo <= 16 ? 60 : 50;
+    var largo = vl.length, fs = largo <= 7 ? 116 : largo <= 11 ? 84 : largo <= 16 ? 60 : largo <= 32 ? 50 : 36;
+    if (largo <= 16) fs = Math.min(fs, Math.floor(630 / (largo * .78)));
     var ban = ''; for (var i = 0; i < 32; i++) ban += '<path d="M' + (i * 60) + ' ' + (6 + 16 * Math.sin((i % 8) / 8 * Math.PI)).toFixed(0) + 'h52l-26 44z" fill="' + MG_BAN[i % 3] + '"/>';
     return '<div class="mg' + (filas > 5 ? ' chico' : '') + '"><svg class="mg-ban" viewBox="0 0 1920 70" aria-hidden="true">' + ban + '</svg>' +
       '<h1 class="mg-t">' + esc(o.titulo) + '</h1><div class="mg-ch">' + o.chips.map(function (h) { return '<span>' + esc(h[0]) + ' <b>' + esc(h[1]) + '</b></span>'; }).join('') + '</div>' +
       '<div class="mg-esc" style="background:' + c[1] + '"><svg class="mg-sol" viewBox="0 0 200 200" aria-hidden="true">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (q) { return arcoD(q * 2, 24, 140, c[0]); }).join('') + '</svg>' +
       '<div class="mg-in e' + (mgN % 2) + '"><div class="mg-arte">' + o.esc.arte + '</div><div class="mg-pie"><span class="mg-lb">' + esc(o.esc.lb) + '</span><b class="mg-val v' + (mgVn % 2) + (largo > 16 ? ' larga' : '') + '" style="font-size:' + fs + 'px">' + esc(vl) + '</b><span class="mg-de">' + esc(o.esc.desc || '') + '</span></div></div><i class="mg-vue" aria-hidden="true"></i></div>' +
-      '<div class="mg-g" style="grid-template-rows:repeat(' + filas + ',minmax(0,1fr))">' + o.ops.map(function (p, i) {
-        var q = MG_COL[p.col]; return '<div class="mg-o' + (i === o.sel ? ' on' : '') + (p.ancho ? ' ancho' : '') + (p.oro ? ' oro' : '') + '" style="background:linear-gradient(135deg,' + q[0] + ',' + q[1] + ')' + (p.orden ? ';order:' + p.orden : '') + '">' + dibMg(p.dib) + '<span class="mg-tx">' + (p.v != null ? '<small>' + esc(p.t) + '</small><b' + (String(p.v).length > 11 ? ' class="lar"' : '') + '>' + esc(p.v) + '</b>' : '<b>' + esc(p.t) + '</b>') + '</span><i class="mg-br" aria-hidden="true"></i></div>'; }).join('') + '</div>' +
+      '<div class="mg-g" style="grid-template-rows:repeat(' + filas + ',minmax(0,' + (filas < 4 ? '190px' : '1fr') + '))' + (filas < 4 ? ';align-content:center' : '') + '">' + o.ops.map(function (p, i) {
+        var q = MG_COL[p.col]; return '<div class="mg-o' + (i === o.sel ? ' on' : '') + (p.ancho ? ' ancho' : '') + (p.oro ? ' oro' : '') + '" style="background:linear-gradient(135deg,' + q[0] + ',' + q[1] + ')' + (p.orden ? ';order:' + p.orden : '') + '">' + (p.foto ? '<span class="mg-foto">' + p.foto + '</span>' : dibMg(p.dib)) + '<span class="mg-tx' + (p.fit ? ' fit' : '') + '">' + (p.v != null ? '<small>' + esc(p.t) + '</small><b' + (p.fit ? ajusteMg(p.v, filas > 5, p.ancho) : String(p.v).length > 11 ? ' class="lar"' : '') + '>' + esc(p.v) + '</b>' : '<b' + (p.fit ? ajusteMg(p.t, filas > 5, p.ancho) : '') + '>' + esc(p.t) + '</b>') + '</span><i class="mg-br" aria-hidden="true"></i></div>'; }).join('') + '</div>' +
       '<div class="mg-k">' + o.teclas.map(function (h) { return '<span><b>' + h[0] + '</b>' + esc(h[1]) + '</span>'; }).join('') + '</div></div>';
   }
+
+  /** El mismo marco del menú principal para otras pantallas (teclado de la música): banderines, título y teclas */
+  function marcoGrande(titulo, chips, cuerpo, teclas) {
+    var ban = ''; for (var i = 0; i < 32; i++) ban += '<path d="M' + (i * 60) + ' ' + (6 + 16 * Math.sin((i % 8) / 8 * Math.PI)).toFixed(0) + 'h52l-26 44z" fill="' + MG_BAN[i % 3] + '"/>';
+    return '<div class="mg"><svg class="mg-ban" viewBox="0 0 1920 70" aria-hidden="true">' + ban + '</svg><h1 class="mg-t">' + esc(titulo) + '</h1><div class="mg-ch">' + chips.map(function (h) { return '<span>' + esc(h[0]) + ' <b>' + esc(h[1]) + '</b></span>'; }).join('') + '</div>' +
+      cuerpo + '<div class="mg-k">' + teclas.map(function (h) { return '<span><b>' + h[0] + '</b>' + esc(h[1]) + '</span>'; }).join('') + '</div></div>';
+  }
+  /** La tarjeta grande de la izquierda, con sus rayos de color, para otro contenido */
+  function tarjetaGrande(col, h, clase) {
+    var c = MG_COL[col];
+    return '<div class="mg-esc ' + (clase || '') + '" style="background:' + c[1] + '"><svg class="mg-sol" viewBox="0 0 200 200" aria-hidden="true">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (q) { return arcoD(q * 2, 24, 140, c[0]); }).join('') + '</svg>' + h + '</div>';
+  }
+  window.BLMenuGrande = { html: htmlMenuGrande, marco: marcoGrande, tarjeta: tarjetaGrande, col: MG_COL, dib: DIB, grande: dibMg, igualar: function (el, h) { var t = document.createElement('div'); t.innerHTML = h; igualar(el, t); } };
 
   // ============================================================ CONFIGURACIÓN
   var BOOL = [true, false];
@@ -415,7 +448,7 @@
       titulo: es ? 'Partida nueva' : T.config, chips: [[T.modo, nombreTipo(aj.tipoJuego)]], sel: sel,
       ops: ops.map(function (o) { var e = o.k === '__empezar'; return { id: o.k, t: e ? T.empezar : es && CORTO[o.k] || o.t, v: e ? null : o.k === '__musica' ? 'Canciones' : o.k === '__ajustes' ? 'De la máquina' : o.k === '__volver' ? 'Al inicio' : valorOp(o), col: COL_OP[o.k] || 'na', dib: dibOp(o), ancho: e || impar && o.k === 'tipoJuego', oro: e, orden: e ? 9 : 0 }; }),
       esc: { arte: gente ? carasMg(carasConfig(Number(aj.nJugadores) || 2)) : dibMg(dibOp(x)), lb: emp ? (es ? '¿Listos?' : '') : es && CORTO[x.k] || x.t, val: emp ? (es ? '¡A jugar!' : T.empezar) : fijo ? fijo[0] : valorOp(x), desc: fijo ? fijo[1] : es ? descOp(x) : '' },
-      teclas: [['CAMBIAR', T.siguiente], ['ACEPTAR', emp ? T.empezar : fijo ? fijo[2] : x.vals.length > 6 ? T.cambiar : es ? 'Poner ' + sig : T.cambiar]]
+      teclas: [['CAMBIAR', T.siguiente], ['ACEPTAR', emp ? T.empezar : fijo ? fijo[2] : esNumero(x) ? T.cambiar : es ? 'Poner ' + sig : T.cambiar]]
     }));
   }
   var guardarT = null;
@@ -432,6 +465,8 @@
     if (o.k === 'nJugadores' && aj.nEquipos > aj.nJugadores) aj.nEquipos = Math.max(2, aj.nJugadores);
     Sonido.efecto('menu'); guardarCfg(); render();
   }
+  /** Solo los números largos se suman y restan; lo que tiene nombre (tipo de juego, moñona…) pasa al siguiente con ACEPTAR */
+  function esNumero(o) { return o.vals.length > 6 && o.vals.every(function (v) { return typeof v === 'number' && isFinite(v); }); }
   /** Un número con muchas opciones: se suma y se resta, sin dar toda la vuelta si se pasaron */
   function ponerNumero(o) {
     var k = o.k, aj = function () { return cfg.ajustes; };
@@ -443,7 +478,7 @@
     var ops = opcionesConfig();
     if (a === 'A' || a === 'ABAJO') { sel = (sel + 1) % ops.length; Sonido.efecto('menu'); render(); }
     else if (a === 'ARRIBA') { sel = (sel - 1 + ops.length) % ops.length; render(); }
-    else if (a === 'B' || a === 'DER') { if (ops[sel].k === '__empezar') abrirElegir(); else if (ops[sel].k === '__musica') { Sonido.efecto('menu'); MZ().abrir(); } else if (ops[sel].k === '__ajustes') { Sonido.efecto('menu'); ir('operador'); } else if (ops[sel].k === '__volver') { Sonido.efecto('menu'); ir('inicio'); } else if (a === 'B' && ops[sel].vals.length > 6) ponerNumero(ops[sel]); else cambiarOpcion(1); }
+    else if (a === 'B' || a === 'DER') { if (ops[sel].k === '__empezar') abrirElegir(); else if (ops[sel].k === '__musica') { Sonido.efecto('menu'); MZ().abrir(); } else if (ops[sel].k === '__ajustes') { Sonido.efecto('menu'); ir('operador'); } else if (ops[sel].k === '__volver') { Sonido.efecto('menu'); ir('inicio'); } else if (a === 'B' && esNumero(ops[sel])) ponerNumero(ops[sel]); else cambiarOpcion(1); }
     else if (a === 'IZQ') cambiarOpcion(-1);
     else if (a === 'START') abrirElegir();
     else if (a === 'ATRAS') ir('inicio');
@@ -875,7 +910,7 @@
   }
   var partidaDesde = null;
   function arrancarYa(comps, reglas) {
-    clearInterval(desReloj); des = null;   // si había un desafío, ya no cuenta: sus resultados no pueden salir encima de la partida
+    clearInterval(desReloj); relojEncima(null); des = null;   // si había un desafío, ya no cuenta: sus resultados no pueden salir encima de la partida
     ultimosComps = comps; detenerAtraccion(); partidaDesde = new Date(); rondaHecha = null;
     motor = new Motor(cfg, alEvento); colaMeta = []; hayAjuste = false;
     pant = 'partida'; capa = null; $('capa').classList.add('oculto'); firma = '';
@@ -1564,7 +1599,7 @@
     el.innerHTML = celebracionGrande(c, m, titulo, 'Seguir la ronda');
     el.classList.remove('oculto');
     fiesta(9000); Sonido.ganador(m, { n: numJugador(c), frase: 'meta' });
-    pie([['ACEPTAR', 'Seguir jugando']]);
+    pie([['ACEPTAR', 'Seguir jugando']]); publicar();
     // No se cierra solo: la celebración dura lo que quieran, hasta que den ACEPTAR
   }
   function cerrarLlegoMeta() {
@@ -1706,17 +1741,17 @@
       pasar: ['ve', capaD('<path d="M20 78h84V34l78 66-78 66v-44H20z" fill="#FFF4D6"/>', 'd-empuja'), carasMg(sig === act ? [caraComp(act)] : [caraComp(act), caraComp(sig)]), 'Sigue', sig.nombre, act.nombre + ' termina su turno'],
       pasador: ['tu', DIB.turno(), dibMg(DIB.boton(auto)), 'Pasa el turno', auto ? 'Solo' : 'Con botón', auto ? 'Pasa al lanzar la última bola' : 'Se pasa con ACEPTAR'],
       deshacer: ['na', DIB.deshacer(), dibMg(DIB.deshacer()), 'Se borra', 'La última bola', 'Los puntos quedan como estaban'],
-      puntos: ['az', DIB.puntos(), dibMg(DIB.puntos()), 'Suma o resta', 'Puntos', 'De cualquier jugador'],
+      puntos: ['az', DIB.estrella(), dibMg(DIB.estrella()), 'Suma o resta', 'Puntos', 'De cualquier jugador'],
       ruleta: ['mo', DIB.ruleta(), dibMg(DIB.ruleta()), 'Gira para', act.nombre, 'Lo que salga se le suma'],
       musica: ['tu', DIB.musica(), dibMg(DIB.musica()), 'Busca, pon y guarda', 'Canciones', 'Busca y pon la que quieras'],
       terminar: ['ma', DIB.trofeo(), empate ? dibMg(DIB.trofeo()) : carasMg([caraComp(lider)]), empate ? 'Van' : 'Va ganando', empate ? 'Empatados' : lider.nombre, 'Con resultados o sin guardar']
-    }, N = es ? { continuar: 'Continuar', agregar: 'Agregar jugador', pasar: 'Pasar turno', pasador: 'Pasa el turno', deshacer: 'Deshacer', puntos: 'Corregir puntos', ruleta: 'Ruleta', musica: 'Música', terminar: 'Terminar' } : {};
+    }, N = es ? { continuar: 'Seguir jugando', agregar: 'Agregar jugador', pasar: 'Pasar turno', pasador: 'Pasa el turno', deshacer: 'Deshacer', puntos: 'Corregir puntos', ruleta: 'Ruleta', musica: 'Música', terminar: 'Terminar' } : {};
     var impar = L.length % 2 === 1, k = L[capa.sel][0], m = M[k], t = document.createElement('div');
     t.innerHTML = htmlMenuGrande({
       titulo: T.menu, chips: [[es ? 'Turno de' : '', act.nombre], [T.ronda, st.ronda]], sel: capa.sel,
       ops: L.map(function (o, i) { return { id: o[0], t: N[o[0]] || o[1], v: o[0] === 'pasador' && es ? (auto ? 'Solo' : 'Con botón') : null, col: M[o[0]][0], dib: M[o[0]][1], ancho: o[0] === 'continuar' || !impar && i === L.length - 1 }; }),
       esc: { arte: m[2], lb: m[3], val: m[4], desc: m[5] },
-      teclas: [['CAMBIAR', T.moverse], ['ACEPTAR', T.elegir]]
+      teclas: [['CAMBIAR', T.moverse], ['ACEPTAR', T.elegir]].concat(es ? [['LOS DOS', 'Seguir jugando']] : [])
     });
     igualar(el, t);
     el.classList.remove('oculto');
@@ -1738,16 +1773,10 @@
 
   // ============================================================ OPERADOR
   function rOperador() { if (AJ.abierto() === 'pant') AJ.dibujar(); else AJ.abrir(null, 'pant', function () { ir('config'); }); }
-  function ladoEquipo() {
-    var teclasOk = cfg.tablero.filter(function (h) { return h.tecla; }).length;
-    return '<div class="card fc" style="padding:32px"><span class="lb">Equipo</span>' +
-      [['Versión', AN && AN.versionApp ? AN.versionApp() : 'Web'], ['WiFi', info.ip || '—'], ['Bluetooth', info.bt || '—'], ['Red propia', info.red ? info.red.ssid : 'Apagada'], ['Jugadas', fmt(cfg.contador.jugadas || 0)], ['Huecos calibrados', teclasOk + ' / ' + cfg.tablero.length]]
-        .map(function (r) { return '<div class="f jb" style="font-size:22px;border-bottom:1px solid var(--ln);padding:12px 0"><span class="mu" style="flex:none;margin-right:16px">' + r[0] + '</span><b class="corta">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
-      (info.red ? '<div class="card fc" style="padding:28px;margin-top:20px"><span class="lb">Red propia</span><span class="corta" style="font-size:24px;margin-top:10px">' + esc(info.red.ssid) + '</span><span class="mu" style="font-size:20px">Clave: ' + esc(info.red.clave) + '</span></div>' : '');
-  }
+  function datosEquipo() { return { version: AN && AN.versionApp ? AN.versionApp() : 'Web', ip: info.ip || 'Sin WiFi', bt: info.bt || '', red: info.red, jugadas: cfg.contador.jugadas || 0 }; }
   function soloMaquina(f) { return function () { if (!AN) aviso('Solo disponible en la máquina'); else f(); }; }
   AJ.conectar({
-    cfg: function () { return cfg; }, guardar: guardarCfg, guardarYa: guardarYa, recargar: cargarConfig, aviso: aviso, foto: foto, ladoEquipo: ladoEquipo, textoActu: function () { return textoActu(); },
+    cfg: function () { return cfg; }, guardar: guardarCfg, guardarYa: guardarYa, recargar: cargarConfig, aviso: aviso, foto: foto, equipo: datosEquipo, textoActu: function () { return textoActu(); },
     info: function () { return info; }, efecto: function () { Sonido.efecto('menu'); }, tema: aplicarTema, hayMusica: function () { return !!MZ() && !B.WEB; }, musica: function () { MZ().abrir(); },
     texto: abrirTexto, renombrar: function (j, fin) { abrirNombre(j, false, fin); }, campeon: function (id) { guardarYa(); ir('inicio'); mostrarCampeon(id); }, records: guardarRecords, cerrarCapa: cerrarCapa,
     paquetes: function (p) { Sonido.paquetes(p); }, silencio: function () { Sonido.detenerTodo(); }, sonar: function (u) { var x = new Audio(u); x.play().catch(function () { aviso('No se pudo escuchar'); }); },
@@ -1764,14 +1793,13 @@
     ajustar: function (id, d) { if (motor && d) { motor.ajustar(id, d); hayAjuste = true; firma = ''; publicar(); } },
     agregar: function (j) { cerrarCapa(); agregarA(j); rPartida(); }, terminar: function () { cerrarCapa(); terminarYa(); rPartida(); }, salirPartida: function () { remoto({ accion: 'desafioSalir' }); remoto({ accion: 'salirPartida' }); },
     desafio: function () { return des; }, desafioTurno: function () { cerrarCapa(); if (!desAceptar()) desTerminarJugador(); }, desafioTerminar: function () { cerrarCapa(); terminarDesafio(); },
-    poner: function (sitio, html, teclas) {
-      if (sitio === 'pant') { if (pant !== 'operador') return; chips([]); pintar(html); }
-      else if (capa && capa.tipo !== 'lista' && capa.tipo !== 'menu') return;
-      else {
-        var el = $('capa'); if (!capa || capa.tipo !== 'lista') { capa = { tipo: 'lista', t0: Date.now() }; el.innerHTML = ''; var ctn = $('c-turno'); if (ctn) ctn.className = ''; }
-        el.className = 'capa velo'; el.style.background = ''; var t = document.createElement('div'); t.innerHTML = html; igualar(el, t); el.classList.remove('oculto');
-      }
-      pie(teclas);
+    dib: function (k, v) { return DIB[k](v); }, caras: carasMg, grande: dibMg,
+    /** Todos los submenús usan el mismo diseño del menú principal */
+    poner: function (sitio, o) {
+      if (sitio === 'pant') { if (pant !== 'operador') return; chips([]); pie([]); pintar(htmlMenuGrande(o)); return; }
+      if (capa && capa.tipo !== 'lista' && capa.tipo !== 'menu') return;
+      var el = $('capa'); if (!capa || capa.tipo !== 'lista') { capa = { tipo: 'lista', t0: Date.now() }; mgAntes = ''; el.innerHTML = ''; var ctn = $('c-turno'); if (ctn) ctn.className = ''; }
+      el.className = 'capa velo'; el.style.background = ''; var t = document.createElement('div'); t.innerHTML = htmlMenuGrande(o); igualar(el, t); el.classList.remove('oculto'); pie([]);
     }
   });
   function agregarA(j) { motor.agregar({ id: j.id, nombre: j.nombre, miembros: [j], invitado: !!j.invitado }); firma = ''; aviso(T.agregar + ': ' + j.nombre); }
@@ -2076,7 +2104,7 @@
       // Los dos botones son para salir al inicio (sostenidos). La música se abre desde los menús; un toque corto solo la cierra
       if (toqueDoble && !VID.activo) {
         dobleHecho = 'toque';
-        if (MZ() && MZ().abierta()) { MZ().cerrar(); Sonido.efecto('menu'); }
+        if (MZ() && MZ().abierta()) { MZ().accion('ATRAS'); Sonido.efecto('menu'); }
         else if (capa && capa.tipo === 'nombre') accNombre('ATRAS');
         else if (AJ.abierto() && (pant === 'operador' || capa && capa.tipo === 'lista')) { AJ.volver(); Sonido.efecto('menu'); }
         else if (pant !== 'inicio') aviso('Sostén los dos botones para volver al inicio', 2500);
@@ -2123,7 +2151,7 @@
   }
   function salirAlInicio() {
     if (MZ() && MZ().abierta()) MZ().cerrar();
-    clearInterval(desReloj); des = null; motor = null; cerrarCapa(); ir('inicio');
+    clearInterval(desReloj); relojEncima(null); des = null; motor = null; cerrarCapa(); ir('inicio');
   }
   /** ACEPTAR hace lo que corresponde en cada pantalla; CAMBIAR mueve o alterna */
   function pasarTurnoBoton() {
@@ -2474,16 +2502,25 @@
     var D = parametrosDesafio();
     if (D.tiros && p.tiros.length >= D.tiros && !p.fin && !(capa && capa.tipo === 'ruleta')) desTerminarJugador();
   }
+  /** Si algo tapa la pantalla del desafío (la ruleta, un menú), el tiempo que queda se sigue viendo encima */
+  function relojEncima(r) {
+    var e = $('desEncima'), ver = r != null && capa && capa.tipo !== 'desafioFin' && pant === 'desafio';
+    if (!ver) { if (e) e.remove(); return; }
+    if (!e) { e = document.createElement('div'); e.id = 'desEncima'; e.innerHTML = '<small>Tiempo</small><b></b>'; $('escenario').appendChild(e); }
+    e.lastChild.textContent = Math.ceil(r); e.className = (r <= 10 ? 'poco' : '') + (capa.tipo === 'ruleta' ? '' : ' abajo');
+  }
   function relojDesafio() {
     clearInterval(desReloj);
     desReloj = setInterval(function () {
-      if (!des) { clearInterval(desReloj); return; }
+      if (!des) { clearInterval(desReloj); relojEncima(null); return; }
       var p = des.lista[des.i], D = parametrosDesafio();
-      if (!p || !p.t0 || p.fin) { clearInterval(desReloj); return; }
+      if (!p || !p.t0 || p.fin) { clearInterval(desReloj); relojEncima(null); return; }
       var r = Math.max(0, D.seg - (Date.now() - p.t0) / 1000), el = $('desReloj');
       if (el) { el.textContent = Math.ceil(r); el.classList.toggle('poco', r <= 10); }
+      relojEncima(r);
+      var faltan = Math.ceil(r); if (faltan >= 1 && faltan <= 5 && p.cuenta !== faltan) { p.cuenta = faltan; Sonido.cuenta(faltan); }
       if (r <= 0) desTerminarJugador(true);
-    }, 200);
+    }, 100);
   }
   /**
    * Terminó el turno de un jugador. En los retos por tiros se pasa solo. En el de tiempo (acabado = se acabó el reloj) se espera
@@ -2493,7 +2530,7 @@
     if (!des) return;
     if (acabado && capa && capa.tipo === 'lista') { AJ.limpiar(); cerrarCapa(); }
     var p = des.lista[des.i]; if (!p || p.fin) return;
-    p.fin = true; clearInterval(desReloj);
+    p.fin = true; clearInterval(desReloj); relojEncima(null);
     if (acabado) { des.espera = Date.now(); Sonido.tiempo(); rDesafio(); return; }
     rDesafio(); alCallar(1600, 16000, function () { desSiguiente(p); });
   }
@@ -2551,7 +2588,7 @@
     if ((a === 'B' || a === 'START') && desAceptar()) return;
     if (a === 'A' && des) { AJ.abrir(AJ.desafio, 'capa', function () { cerrarCapa(); if (des) rDesafio(); }); return; }
     if (a === 'ATRAS') {
-      if (Date.now() - salirDesT < 3000) { des = null; clearInterval(desReloj); ir('inicio'); }
+      if (Date.now() - salirDesT < 3000) { des = null; clearInterval(desReloj); relojEncima(null); ir('inicio'); }
       else { salirDesT = Date.now(); aviso('Presiona ATRÁS otra vez para salir del desafío'); }
     }
   }
@@ -2661,7 +2698,7 @@
       case 'torneoVer': if (torneo && (!motor || motor.st.fase !== 'jugando')) { cerrarCapa(); motor = null; ir('torneo'); } break;
       case 'torneoTerminar': borrarTorneo(); if (!motor || motor.st.fase !== 'jugando') { cerrarCapa(); motor = null; ir('inicio'); } else publicar(); break;
       case 'desafioTerminar': terminarDesafio(); break;
-      case 'desafioSalir': if (des) { clearInterval(desReloj); des = null; quitarCartel(); Sonido.detenerTodo(); cerrarCapa(); ir('inicio'); } break;
+      case 'desafioSalir': if (des) { clearInterval(desReloj); relojEncima(null); des = null; quitarCartel(); Sonido.detenerTodo(); cerrarCapa(); ir('inicio'); } break;
       case 'desafioOtra': if (des && capa && capa.tipo === 'desafioFin') { cerrarCapa(); iniciarDesafio(des.comps); } break;
       case 'pasador': ponerPasador(!!c.v); if (capa && capa.tipo === 'menu') dibujarMenuJuego(); break;
       case 'deshacer': if (motor && deshacerJugada()) { firma = ''; cerrarCapa(); rPartida(); aviso(T.deshacer); } break;
@@ -2756,44 +2793,62 @@
   // ------------------------------------------------------------ confeti
   var piezas = [], confHasta = 0, anim = false;
   /** Celebrar a lo grande: confeti y pólvora hasta que den ACEPTAR */
-  function fiesta(ms) { confeti(ms); polvora(); }
-  function polvora() {
-    var el = $('capa'), cv = document.createElement('canvas'); cv.className = 'polvora'; cv.width = 960; cv.height = 540; el.insertBefore(cv, el.firstChild);
-    var g = cv.getContext('2d'), V = [], P = [], ini = performance.now(), prox = 0, ant = 0;
-    var TRI = [['#FCD116', '#FFF1A8'], ['#2F6BFF', '#9CC4FF'], ['#FF2B3D', '#FF9AA2'], ['#FFFFFF', '#FFD23F'], ['#25D366', '#C8FFD9'], ['#FF7A1A', '#FFD08A']];
+  function fiesta(ms) { piezas = []; confHasta = 0; polvora(ms); }
+  /**
+   * Confeti y pólvora en un solo lienzo liviano. Todo va por tiempo real (no por cuadros): si la tablet se atrasa, se ven menos
+   * cuadros pero nunca en cámara lenta. Si aun así va justa, baja sola la cantidad de chispas.
+   */
+  function polvora(ms) {
+    var W = 800, H = 450, el = $('capa'), cv = document.createElement('canvas'); cv.className = 'polvora'; cv.width = W; cv.height = H; el.insertBefore(cv, el.firstChild);
+    var g = cv.getContext('2d'), V = [], C = [], L = [], ini = performance.now(), prox = 700, ant = 0, media = 16, cal = ligero ? .5 : 1;
+    var TRI = [['#FCD116', '#FFF1A8'], ['#4D84FF', '#B5D2FF'], ['#FF3B4C', '#FFA6AD'], ['#FFFFFF', '#FFD23F'], ['#25D366', '#C8FFD9'], ['#FF7A1A', '#FFD08A']], PAP = ['#FCD116', '#1F5BD8', '#E0202E', '#FFFFFF'];
+    document.body.classList.add('en-fiesta');
     function revienta(x, y, grande) {
-      var c = TRI[Math.floor(Math.random() * TRI.length)], tipo = Math.random(), n = (ligero ? 28 : 72) * (grande ? 1.3 : 1), v = grande ? 7.6 : 5.8;
-      for (var i = 0; i < n; i++) {
-        var a = Math.PI * 2 * i / n + Math.random() * .1, r = tipo < .3 ? v : v * Math.sqrt(Math.random());   // anillo o bola llena
-        P.push({ x: x, y: y, vx: Math.cos(a) * r, vy: Math.sin(a) * r, t: 0, d: 34 + Math.random() * 26, c: c[i % 5 === 0 ? 1 : 0], s: tipo > .75 ? 4 : 3.2, cae: tipo > .75 ? .13 : .07 });
-      }
-      g.globalCompositeOperation = 'lighter'; g.globalAlpha = .5; g.fillStyle = c[1]; g.beginPath(); g.arc(x, y, grande ? 46 : 32, 0, 7); g.fill();
+      var c = TRI[Math.floor(Math.random() * TRI.length)], anillo = Math.random() < .3, n = Math.round((grande ? 74 : 52) * cal), v = grande ? 430 : 330, p = [];
+      for (var i = 0; i < n; i++) { var a = Math.PI * 2 * i / n + Math.random() * .1, r = anillo ? v : v * Math.sqrt(.08 + Math.random()); p.push(x, y, Math.cos(a) * r, Math.sin(a) * r); }
+      C.push({ p: p, t: 0, d: 1.1 + Math.random() * .4, c: c, x: x, y: y, R: grande ? 60 : 42 });
       Sonido.polvora(performance.now() - ini < 4200 ? .28 : .6);   // mientras dicen el nombre, los truenos van por debajo de la voz
     }
-    [[180, 150], [780, 130], [480, 90], [330, 260], [660, 250], [860, 300]].forEach(function (q, i) { setTimeout(function () { if (cv.isConnected) revienta(q[0], q[1], true); }, 60 + i * 170); });
+    for (var i = 0; i < (ligero ? 40 : 90); i++) L.push(papel(-Math.random() * H));
+    function papel(y) { return { x: Math.random() * W, y: y, vx: (Math.random() - .5) * 90, vy: 190 + Math.random() * 190, a: Math.random() * 6, va: 5 + Math.random() * 9, c: Math.floor(Math.random() * 4), w: 6 + Math.random() * 5 }; }
+    [[150, 125], [650, 108], [400, 75], [275, 216], [550, 208], [716, 250]].forEach(function (q, i) { setTimeout(function () { if (cv.isConnected) revienta(q[0], q[1], true); }, 40 + i * 110); });
     requestAnimationFrame(function paso(t) {
-      if (!cv.isConnected) return;
+      if (!cv.isConnected) { if (!document.querySelector('.polvora')) document.body.classList.remove('en-fiesta'); return; }
       requestAnimationFrame(paso);
-      if (t - ant < 30) return;
-      var k = Math.min(2, ant ? (t - ant) / 33 : 1); ant = t;
-      g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 0, 960, 540);   // deja la estela
-      g.globalCompositeOperation = 'lighter';
-      if (t > prox) {
-        var van = t - ini; prox = t + (van < 20000 ? 170 + Math.random() * 300 : van < 60000 ? 1100 + Math.random() * 900 : 3500) * (ligero ? 1.7 : 1);
-        V.push({ x: 70 + Math.random() * 820, y: 545, vx: (Math.random() - .5) * 2.4, vy: -13 - Math.random() * 5, hasta: 60 + Math.random() * 210 });
+      var dt = ant ? Math.min(.12, (t - ant) / 1000) : .016; ant = t;
+      media += (dt * 1000 - media) * .06; if (media > 30 && cal > .35) { cal -= .01; if (L.length > 30) L.length -= 1; }
+      var van = t - ini, k, o, p;
+      g.globalAlpha = 1; g.clearRect(0, 0, W, H);
+      if (van > prox) {
+        prox = van + (van < 20000 ? 150 + Math.random() * 260 : van < 60000 ? 900 + Math.random() * 800 : 3000) / cal;
+        V.push({ x: 60 + Math.random() * (W - 120), y: H, vx: (Math.random() - .5) * 60, vy: -620 - Math.random() * 130, hasta: 50 + Math.random() * 170 });
       }
-      V = V.filter(function (o) {
-        o.x += o.vx * k; o.y += o.vy * k; o.vy += .1 * k;
-        g.globalAlpha = .95; g.fillStyle = '#FFE3A0'; g.fillRect(o.x - 1.5, o.y, 3, 11);
-        if (o.y > o.hasta && o.vy < -1) return true;
-        revienta(o.x, o.y, Math.random() < .3); return false;
-      });
-      P = P.filter(function (o) {
-        o.t += k; if (o.t >= o.d) return false;
-        o.vx *= .965; o.vy = o.vy * .965 + o.cae * k; o.x += o.vx * k; o.y += o.vy * k;
-        g.globalAlpha = Math.min(1, (1 - o.t / o.d) * 1.6) * (o.t > o.d * .6 && Math.random() < .35 ? .25 : 1); g.fillStyle = o.c; g.fillRect(o.x - o.s / 2, o.y - o.s / 2, o.s, o.s);
+      // Cohetes subiendo
+      g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = '#FFE3A0'; g.beginPath();
+      V = V.filter(function (o) { o.vy += 260 * dt; o.x += o.vx * dt; o.y += o.vy * dt; if (o.y <= o.hasta || o.vy > -60) { revienta(o.x, o.y, Math.random() < .35); return false; } g.moveTo(o.x, o.y); g.lineTo(o.x - o.vx * .03, o.y - o.vy * .03); return true; });
+      g.stroke();
+      // Explosiones: un solo trazo por color, con su estela
+      C = C.filter(function (o) {
+        o.t += dt; if (o.t >= o.d) return false;
+        var f = o.t / o.d, fr = Math.pow(.12, dt), es = .06 + f * .16; p = o.p;
+        if (o.t < .09) { g.globalAlpha = .55; g.fillStyle = o.c[1]; g.beginPath(); g.arc(o.x, o.y, o.R, 0, 7); g.fill(); }
+        for (var z = 0; z < p.length; z += 4) { p[z + 2] *= fr; p[z + 3] = p[z + 3] * fr + 150 * dt; p[z] += p[z + 2] * dt; p[z + 1] += p[z + 3] * dt; }
+        g.globalAlpha = Math.min(1, (1 - f) * 1.8);
+        for (var q = 0; q < 2; q++) {
+          g.strokeStyle = o.c[q]; g.lineWidth = q ? 2.4 : 4; g.beginPath();
+          for (z = q * 4; z < p.length; z += q ? 16 : 4) { g.moveTo(p[z], p[z + 1]); g.lineTo(p[z] - p[z + 2] * es, p[z + 1] - p[z + 3] * es); }
+          g.stroke();
+        }
         return true;
       });
+      // Confeti: cae girando, un solo trazo por color
+      g.globalAlpha = 1; g.lineCap = 'butt'; g.lineWidth = 6;
+      for (k = 0; k < 4; k++) {
+        g.strokeStyle = PAP[k]; g.beginPath();
+        for (var m = 0; m < L.length; m++) { o = L[m]; if (o.c !== k) continue; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt; var cx = Math.cos(o.a) * o.w, sy = Math.sin(o.a * .6) * o.w * .6; g.moveTo(o.x - cx, o.y - sy); g.lineTo(o.x + cx, o.y + sy); }
+        g.stroke();
+      }
+      L = L.filter(function (o) { return o.y < H + 14; }); if (van < (ms || 9000)) while (L.length < 90 * cal) L.push(papel(-14 - Math.random() * 60));
     });
   }
   function confeti(ms) {
@@ -2823,7 +2878,7 @@
   function cuadro(t) {
     // A 30 cuadros por segundo el confeti se ve igual y deja libre la mitad del tiempo para los botones y las bolas
     if (t - cuadroT < 28) { requestAnimationFrame(cuadro); return; }
-    var paso = Math.min(2.5, cuadroT ? (t - cuadroT) / 16.7 : 1); cuadroT = t;
+    var paso = Math.min(8, cuadroT ? (t - cuadroT) / 16.7 : 1) * 1.35; cuadroT = t;
     // El confeti se dibuja a media resolución (960×540): se ve igual y cuesta 4 veces menos
     var cv = $('confeti'), g = cv.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);

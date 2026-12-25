@@ -16,7 +16,9 @@
   function guardar() { J.guardar(); }
 
   // ------------------------------------------------------------ navegación
-  function entrar(f, sel) { pila.push({ f: f, sel: sel || 0 }); dibujar(); }
+  function entrar(f, sel) { var N = { f: f, sel: sel || 0, pag: 0 }; pila.push(N); apuntar(N, N.sel); dibujar(); }
+  /** Deja marcada la opción i de un menú largo: en su página */
+  function apuntar(N, i) { var p = N.f(), n = p ? p.filas.filter(Boolean).length : 0; if (n > 11) { N.pag = Math.floor(i / 10); N.sel = i % 10; } else { N.pag = 0; N.sel = i; } }
   function volver() {
     pararGrabacion();
     pila.pop();
@@ -32,7 +34,13 @@
       var p = pila[pila.length - 1].f();
       if (p) {
         p.filas = p.filas.filter(Boolean);
-        if (!p.sinVolver) p.filas.push({ t: p.volver || 'Volver', a: volver, atras: true });
+        // Los menús largos van de a diez, con "Ver más" y "Volver" siempre a la vista
+        var N = pila[pila.length - 1], n = p.filas.length;
+        if (n > 11) {
+          var pg = Math.ceil(n / 10); N.pag = Math.min(N.pag || 0, pg - 1); p.pagina = [N.pag + 1, pg];
+          p.filas = p.filas.slice(N.pag * 10, N.pag * 10 + 10).concat({ t: 'Ver más', dib: 'pasa', col: 'na', ac: 'Ver más', a: function () { N.pag = (N.pag + 1) % pg; N.sel = 0; } });
+        }
+        if (!p.sinVolver) p.filas[p.volverPrimero ? 'unshift' : 'push']({ t: p.volver || 'Volver', a: volver, atras: true, dib: p.volverPrimero ? 'jugar' : null, col: 'ro', esc: p.volverEsc });
         return p;
       }
       pila.pop();   // lo que se estaba viendo ya no existe (lo borraron desde otro lado)
@@ -43,16 +51,36 @@
     if (!sitio) return;
     var p = pagina(); if (!p) { salir(); return; }
     var N = pila[pila.length - 1], n = p.filas.length; N.sel = Math.max(0, Math.min(N.sel, n - 1));
-    var vis = 11, ini = Math.max(0, Math.min(N.sel - 5, n - vis)), x = p.filas[N.sel];
-    var filas = p.filas.slice(ini, ini + vis).map(function (o, k) {
-      var i = ini + k, v = o.v == null ? '' : o.v;
-      return '<div class="op row' + (i === N.sel ? ' on' : '') + (o.atras ? ' aj-vol' : '') + (o.peligro ? ' aj-pel' : '') + '"><span class="t">' + (o.j ? '<span class="av aj-av">' + J.foto(o.j) + '</span>' : '') + '<span class="corta">' + esc(o.t) + '</span></span>' + (o.sub && o.v == null ? '<svg class="aj-fl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<span class="v corta">' + esc(v) + '</span>') + '</div>';
-    }).join('');
-    var lado = p.lado || '<div class="card aj-gr fc"><span class="lb">' + esc(x.v == null ? p.titulo : x.t) + '</span><b class="disp" style="font-size:' + (x.v == null ? 52 : letra(x.v)) + 'px">' + esc(x.v == null ? x.t : x.v) + '</b></div>';
-    var teclas = [['CAMBIAR', 'Moverse'], ['ACEPTAR', x.atras ? x.t : x.ac || (x.sub ? 'Entrar' : x.v != null ? 'Cambiar' : 'Elegir')], ['LOS DOS', 'Atrás']];
-    J.poner(sitio, '<div class="cuerpo aj' + (sitio === 'capa' ? ' aj-capa' : '') + '"><div class="menu compacto"><div class="f jb aj-cab"><h1 class="h1 corta">' + esc(p.titulo) + '</h1><span class="mu">' + (N.sel + 1) + ' / ' + n + '</span></div>' + filas + '</div><div class="fc aj-lado">' + lado + '</div>' + (sitio === 'capa' ? '<div class="aj-ay">' + teclas.map(function (k) { return '<span class="kc">' + k[0] + '</span><span>' + esc(k[1]) + '</span>'; }).join('') + '</div>' : '') + '</div>', teclas);
+    var x = p.filas[N.sel], V = p.filas;
+    var info = p.esc || {}, xe = x.esc || {}, jx = x.j || xe.j || info.j, val = info.val != null ? info.val : x.v != null ? x.v : x.t;
+    var teclas = [['CAMBIAR', 'Siguiente'], ['ACEPTAR', x.atras ? x.t : x.ac || (x.sub ? 'Entrar' : x.v != null ? 'Cambiar' : 'Elegir')], ['LOS DOS', 'Atrás']];
+    J.poner(sitio, {
+      titulo: p.titulo, chips: p.pagina ? [['Página', p.pagina[0] + ' de ' + p.pagina[1]]] : [], sel: N.sel,
+      ops: V.map(function (o, i) {
+        var d = dibujo(o, p);
+        var v = o.v == null || o.v === '' ? null : o.v;
+        return { id: i + o.t, t: o.j && v != null ? v : o.t, v: o.j && v != null ? o.t : v, col: d[1] || COL[i % COL.length], dib: J.dib(d[0], d[2]), foto: o.j ? J.foto(o.j) : '', fit: true, ancho: n <= 5 || i === V.length - 1 && V.length % 2 === 1 };
+      }),
+      esc: { arte: jx ? J.caras([jx]) : J.grande((function (d) { return J.dib(d[0], d[2]); })(dibujo(x, p))), lb: info.lb != null ? info.lb : xe.lb || (x.v != null ? x.t : p.titulo), val: xe.val != null ? xe.val : val, desc: xe.desc || info.desc || '' },
+      teclas: teclas
+    });
   }
-  function letra(v) { var n = String(v == null ? '' : v).length; return n > 26 ? 34 : n > 14 ? 46 : n > 8 ? 64 : 96; }
+  var COL = ['az', 'tu', 've', 'mo', 'na'];
+  /** El dibujo y el color de cada opción, como en el menú principal */
+  var DIBUJOS = [
+    [/^Listo$/, 'listo', 'am'], [/^(Volver|No, volver|Seguir jugando|Atrás)/, 'volver', 'ma'], [/^Sumar/, 'mas', 've'], [/^Restar/, 'menos', 'na'],
+    [/voz|voces|graba|escuchar|micr|anunciar/i, 'voz'], [/nombre$|^Nombre/i, 'lapiz'], [/foto|cámara/i, 'camara'], [/rana$|^Cambiar rana/i, 'rana'], [/música|sonido|paquete|suena|volumen|canciones|celebr/i, 'musica'],
+    [/perfil|jugador|quién pagó|cuántos pagaron/i, 'gente'], [/cobrar|pozo|aporte|debe|pagó/i, 'plata'], [/tabla$|puesto|terminar liga|liga/i, 'escudo'], [/ronda|campeón/i, 'podio'], [/fecha|hoy|día|semana/i, 'fecha'],
+    [/ruleta/i, 'ruleta'], [/lotería/i, 'loteria'], [/récord|resultados/i, 'trofeo'], [/turno|igualar/i, 'pasa'], [/apariencia|tema|idioma/i, 'colores'], [/bola|hueco|tablero|tipo$/i, 'diana'],
+    [/^agregar|biblioteca/i, 'mas'], [/fábrica|detectar/i, 'deshacer'], [/descuento|blanqueo/i, 'puntos'], [/puntaje|puntos|valor|bonus/i, 'estrella'], [/internet|red|bluetooth|conexión/i, 'red'], [/subir|bajar/i, 'turno'], [/reglas|profesional/i, 'exacto'], [/partida termina|premio|moñona/i, 'trofeo'], [/agregar|nuev|crear|anotar/i, 'mas']
+  ];
+  function dibujo(o, p) {
+    if (o.dib) return [o.dib, o.col, true];
+    if (o.peligro) return ['quitar', 'ro'];
+    if (o.v === 'Sí' || o.v === 'No' || o.v === 'Suena') return ['boton', null, o.v !== 'No'];
+    for (var k = 0; k < 2; k++) { var t = k ? p.titulo : o.t; for (var i = 0; i < DIBUJOS.length; i++) if (DIBUJOS[i][0].test(t) && !(k && i < 4)) return [DIBUJOS[i][1], k ? null : DIBUJOS[i][2], true]; }
+    return ['ajustes', null, true];
+  }
   function accion(a) {
     if (!pila.length) return;
     var p = pagina(); if (!p) { salir(); return; }
@@ -70,6 +98,7 @@
   // ------------------------------------------------------------ piezas
   function sub(t, f, v) { return { t: t, v: v, sub: true, ac: 'Entrar', a: function () { entrar(f); } }; }
   function hacer(t, f, v, ac) { return { t: t, v: v, a: f, ac: ac }; }
+  function con(f, esc, dib) { if (esc) f.esc = esc; if (dib) f.dib = dib; return f; }
   function si(t, k, luego) { return { t: t, v: sn(aj()[k]), a: function () { aj()[k] = !aj()[k]; if (luego) luego(); guardar(); } }; }
   /** Escoger de una lista: con dos o tres se cambia ahí mismo; con más se abre la lista */
   function escoger(t, ops, val, poner) {
@@ -77,7 +106,7 @@
     return {
       t: t, v: i < 0 ? '—' : ops[i][1], sub: ops.length > 3, a: function () {
         if (ops.length <= 3) { poner(ops[(i + 1) % ops.length][0]); return; }
-        entrar(function () { return { titulo: t, filas: ops.map(function (o) { return { t: o[1], v: String(o[0]) === String(val()) ? 'Puesto' : null, ac: 'Poner', a: function () { poner(o[0]); volver(); } }; }) }; }, Math.max(0, i));
+        entrar(function () { return { titulo: t, filas: ops.map(function (o) { return { t: o[1], j: o[2], v: String(o[0]) === String(val()) ? 'Puesto' : null, ac: 'Poner', a: function () { poner(o[0]); volver(); } }; }) }; }, Math.max(0, i));
       }
     };
   }
@@ -94,7 +123,7 @@
           return {
             titulo: t, volver: 'Listo',
             filas: L.map(function (d) { return { t: 'Sumar ' + et(d), a: mover(d), ac: 'Sumar' }; }).concat(L.map(function (d) { return { t: 'Restar ' + et(d), a: mover(-d), ac: 'Restar' }; })),
-            lado: '<div class="card aj-gr fc"><span class="lb">' + esc(t) + '</span><b class="num" style="font-size:' + (letra(ver(val())) > 90 ? 150 : letra(ver(val()))) + 'px">' + esc(ver(val())) + '</b></div>'
+            esc: { lb: t, val: ver(val()) }
           };
         });
       }
@@ -102,7 +131,7 @@
   }
   function num(t, k, o) { return numero(t, function () { return aj()[k]; }, function (v) { aj()[k] = v; guardar(); }, o); }
   function preguntar(t, boton, f) {
-    entrar(function () { return { titulo: 'Confirmar', sinVolver: true, filas: [{ t: 'No, volver', a: volver, atras: true }, { t: boton, peligro: true, a: function () { pila.pop(); f(); dibujar(); } }], lado: '<div class="card aj-gr fc"><b class="disp" style="font-size:46px">' + esc(t) + '</b></div>' }; });
+    entrar(function () { return { titulo: 'Confirmar', sinVolver: true, filas: [{ t: 'No, volver', a: volver, atras: true }, { t: boton, peligro: true, a: function () { pila.pop(); f(); dibujar(); } }], esc: { lb: 'Confirmar', val: t } }; });
   }
   function texto(titulo, txt, poner, max) { J.texto({ titulo: titulo, txt: txt || '', max: max || 16, poner: poner, fin: dibujar }); }
   /** Lista de números (los valores de una ruleta) */
@@ -123,13 +152,13 @@
   }
   function quien(id) { return cfg().jugadores.filter(function (j) { return j.id === id; })[0]; }
   function porNombre(n) { return cfg().jugadores.filter(function (j) { return j.nombre === n; })[0] || { id: String(n), nombre: n, av: 1 }; }
-  function ladoJug(j, extra) { return '<div class="card fc aj-jug"><span class="av">' + J.foto(j) + '</span><b class="disp corta" style="font-size:' + (j.nombre.length > 11 ? 38 : 56) + 'px">' + esc(j.nombre) + '</b>' + (extra ? '<span class="mu">' + esc(extra) + '</span>' : '') + '</div>'; }
+  function ladoJug(j, extra) { return { j: j, lb: extra || '', val: j.nombre }; }
 
   // ------------------------------------------------------------ principal
   function raiz() {
     var c = cfg();
     return {
-      titulo: 'Ajustes', lado: J.ladoEquipo(), filas: [
+      titulo: 'Ajustes', filas: [
         sub('Perfiles', perfiles, c.jugadores.length + ' jugadores'),
         sub('Liga', liga, c.liga.nombre || 'Liga'),
         sub('Reglas del juego', reglas),
@@ -166,7 +195,7 @@
     var i = P.indexOf(j), con = !!cfg().media['foto_' + id], voz = !!cfg().media['nombre_' + id];
     var mover = function (d) { return function () { var L = cfg().jugadores, a = L.indexOf(quien(id)), b = a + d; if (b < 0 || b >= L.length) return; var x = L[a]; L[a] = L[b]; L[b] = x; guardar(); }; };
     return {
-      titulo: j.nombre, lado: ladoJug(j, (i + 1) + '° de la lista'), filas: [
+      titulo: j.nombre, esc: ladoJug(j, (i + 1) + '° de la lista'), filas: [
         hacer('Cambiar nombre', function () { J.renombrar(j, dibujar); }),
         hacer(con ? 'Cambiar foto' : 'Tomar foto', function () { J.foto1(j); }, null, 'Abrir cámara'),
         con ? hacer('Quitar foto', function () { preguntar('¿Quitar la foto de ' + j.nombre + '?', 'Sí, quitar', function () { borrarMedio('foto_' + id); }); }) : null,
@@ -224,7 +253,7 @@
     var nombres = r.jugaron && r.jugaron.length ? r.jugaron.concat(r.resultados) : cfg().jugadores.map(function (j) { return j.nombre; }).concat(r.resultados);
     nombres = nombres.filter(function (n, i) { return n && nombres.indexOf(n) === i; });
     var filas = P.map(function (p, i) {
-      return escoger((i + 1) + '° puesto', [['', 'Nadie']].concat(nombres.map(function (n) { return [n, n]; })).concat(nombres.length < 3 ? [['', 'Nadie']] : []), function () { return (ronda(id) || r).resultados[i] || ''; }, function (n) {
+      return escoger((i + 1) + '° puesto', [['', 'Nadie']].concat(nombres.map(function (n) { return [n, n, porNombre(n)]; })).concat(nombres.length < 3 ? [['', 'Nadie']] : []), function () { return (ronda(id) || r).resultados[i] || ''; }, function (n) {
         var R = ronda(id).resultados, ya = n ? R.indexOf(n) : -1;   // nadie queda en dos puestos: se intercambian
         while (R.length <= i) R.push('');
         if (ya >= 0 && ya !== i) R[ya] = R[i]; R[i] = n; guardar();
@@ -234,7 +263,7 @@
       var x = ronda(id); if (!x) return null;
       var hoy = B.fechaISO(), f = /^\d{4}-\d\d-\d\d$/.test(x.fecha || '') ? x.fecha : hoy, poner = function (d) { return function () { var q = mover1(f, d); x.fecha = q > hoy ? hoy : q; guardar(); }; };
       return { titulo: 'Fecha de la ronda ' + x.n, volver: 'Listo', filas: [hacer('Hoy', function () { x.fecha = hoy; guardar(); }), hacer('Un día antes', poner(-1)), hacer('Un día después', poner(1)), hacer('Una semana antes', poner(-7)), hacer('Una semana después', poner(7))],
-        lado: '<div class="card aj-gr fc"><span class="lb">Ronda ' + x.n + '</span><b class="disp" style="font-size:64px">' + esc(x.fecha ? B.fechaCorta(x.fecha) : 'Sin fecha') + '</b></div>' };
+        esc: { lb: 'Ronda ' + x.n, val: x.fecha ? B.fechaCorta(x.fecha) : 'Sin fecha' } };
     }, r.fecha ? B.fechaCorta(r.fecha) : 'Sin fecha'));
     if (r.jugaron) filas.push(sub('Quién pagó', function () {
       var x = ronda(id); if (!x) return null;
@@ -327,8 +356,9 @@
   function eventos() { return B.slots(cfg()).filter(function (x) { return x.grupo === 'voz' || x.grupo === 'cel'; }).concat([{ slot: 'menu', etiqueta: 'Moverse en el menú' }]); }
   function clip(id) { if (id === '@jugador') return 'Número del jugador'; var c = B.clipBiblioteca(id); return c ? c.nombre : id; }
   function momentos() {
-    return { titulo: 'Sonido de cada momento', filas: eventos().map(function (e) { var A = B.asignacion(cfg(), e.slot); return sub(e.etiqueta, function () { return momento(e); }, mio(e.slot) ? 'Tu voz' : A.length > 1 ? A.length + ' sonidos' : A.length ? clip(A[0]) : 'Automático'); })
-      .concat([hacer('Todo como de fábrica', function () { preguntar('¿Volver a los sonidos de fábrica?', 'Sí, volver', function () { aj().asignacion = {}; guardar(); }); })]) };
+    var esCuenta = function (e) { return /^cuenta_/.test(e.slot); }, fila = function (e) { var A = B.asignacion(cfg(), e.slot); return sub(e.etiqueta, function () { return momento(e); }, mio(e.slot) ? 'Tu voz' : A.length > 1 ? A.length + ' sonidos' : A.length ? clip(A[0]) : 'Automático'); };
+    return { titulo: 'Sonido de cada momento', filas: eventos().filter(function (e) { return !esCuenta(e); }).map(fila)
+      .concat([sub('Cuenta regresiva del desafío', function () { return { titulo: 'Cuenta regresiva', filas: eventos().filter(esCuenta).map(fila) }; }), hacer('Todo como de fábrica', function () { preguntar('¿Volver a los sonidos de fábrica?', 'Sí, volver', function () { aj().asignacion = {}; guardar(); }); })]) };
   }
   function momento(e) {
     return { titulo: e.etiqueta, filas: [
@@ -357,12 +387,12 @@
   function pararGrabacion() { if (!graba) return; var g = graba; graba = null; clearInterval(g.iv); try { if (g.rec && g.rec.state !== 'inactive') { g.rec.onstop = null; g.rec.stop(); } } catch (e) { } if (g.flujo) g.flujo.getTracks().forEach(function (t) { t.stop(); }); if (g.url) URL.revokeObjectURL(g.url); }
   function grabadora(t, slot, enPaquete, hay) {
     var g = graba && graba.slot === slot ? graba : null, f = g ? g.fase : '';
-    var lado = '<div class="card aj-gr fc"><span class="lb">' + esc(t) + '</span><b class="disp" style="font-size:64px">' + (f === 'graba' ? 'Grabando ' + Math.max(0, Math.ceil(10 - (Date.now() - g.t0) / 1000)) : f === 'lista' ? 'Grabado' : f === 'guarda' ? 'Guardando' : hay ? 'Tu voz' : 'Sin grabar') + '</b></div>';
+    var lado = { lb: t, val: (f === 'graba' ? 'Grabando ' + Math.max(0, Math.ceil(10 - (Date.now() - g.t0) / 1000)) : f === 'lista' ? 'Grabado' : f === 'guarda' ? 'Guardando' : hay ? 'Tu voz' : 'Sin grabar') };
     var L = f === 'graba' ? [hacer('Parar', function () { try { g.rec.stop(); } catch (e) { pararGrabacion(); } })]
       : f === 'lista' ? [hacer('Guardar', function () { guardarGrabacion(g, slot, enPaquete); }), hacer('Escuchar', function () { J.sonar(g.url); }), hacer('Grabar otra vez', function () { grabar(slot); })]
         : f === 'pide' || f === 'guarda' ? [] : [hacer('Grabar', function () { grabar(slot); }), hay ? hacer('Borrar la grabación', function () { preguntar('¿Borrar la grabación?', 'Sí, borrar', function () {
           if (enPaquete) api.borrarDePaquete(aj().paquetePropio, slot).then(traerPaquetes).catch(function () { J.aviso('No se pudo borrar'); }); else borrarMedio(slot); }); }) : null];
-    return { titulo: t, filas: L, lado: lado };
+    return { titulo: t, filas: L, esc: lado };
   }
   function grabar(slot) {
     pararGrabacion();
@@ -435,11 +465,11 @@
 
   // ------------------------------------------------------------ máquina
   function maquina() {
-    var i = J.info(), op = function (a, d) { return function () { api.cmd(a, d).catch(function () { J.aviso('No se pudo hacer'); }); }; };
-    return { titulo: 'Máquina y conexión', lado: J.ladoEquipo(), filas: [
-      hacer('Actualizar por internet', J.actualizar, J.textoActu(), 'Buscar o instalar'),
-      hacer('Red propia de la máquina', J.red, i.red ? 'Encendida' : 'Apagada'),
-      hacer('Bluetooth para el celular', J.bluetooth, i.bt ? 'Hacer visible' : 'Encender', 'Hacer visible'),
+    var i = J.info(), e = J.equipo(), op = function (a, d) { return function () { api.cmd(a, d).catch(function () { J.aviso('No se pudo hacer'); }); }; };
+    return { titulo: 'Máquina y conexión', filas: [
+      con(hacer('Actualizar por internet', J.actualizar, J.textoActu(), 'Buscar o instalar'), { lb: 'Versión instalada', val: e.version, desc: J.textoActu() }),
+      con(hacer('Red propia de la máquina', J.red, i.red ? 'Encendida' : 'Apagada'), e.red ? { lb: 'Red propia', val: e.red.ssid, desc: 'Clave: ' + e.red.clave } : { lb: 'Red propia', val: 'Apagada', desc: 'WiFi: ' + e.ip }),
+      con(hacer('Bluetooth para el celular', J.bluetooth, i.bt ? 'Hacer visible' : 'Encender', 'Hacer visible'), e.bt ? { lb: 'Bluetooth', val: e.bt } : null),
       J.hayMusica() ? hacer('Permiso para ver la música', op('musica', { op: 'permiso' }), null, 'Abrir') : null,
       J.hayMusica() ? hacer('Permiso para poner canciones', op('musica', { op: 'volver' }), null, 'Abrir') : null,
       hacer('Abrir la bolirana al encender', op('launcher', { activar: true }), null, 'Activar'),
@@ -450,8 +480,11 @@
 
   // ------------------------------------------------------------ durante la partida o el desafío
   function terminarPartida() {
-    return { titulo: 'Terminar la partida', volver: 'Seguir jugando', filas: [
-      hacer('Terminar y ver resultados', function () { limpiar(); J.terminar(); }, null, 'Terminar'),
+    var C = J.comps(); if (!C) return null;
+    var g = C.slice().sort(function (a, b) { return b.puntos - a.puntos; })[0], emp = C.filter(function (c) { return c.puntos === g.puntos; }).length > 1;
+    var va = emp ? { lb: 'Van', val: 'Empatados', desc: fmt(g.puntos) + ' puntos' } : { j: g.miembros[0], lb: 'Va ganando', val: g.nombre, desc: fmt(g.puntos) + ' puntos' };
+    return { titulo: 'Terminar', volver: 'Seguir jugando', volverPrimero: true, volverEsc: va, filas: [
+      con(hacer('Ver resultados', function () { limpiar(); J.terminar(); }, null, 'Terminar'), Object.assign({}, va, { desc: 'Se acaba la partida' }), 'trofeo'),
       { t: 'Salir sin guardar', peligro: true, ac: 'Salir', a: function () { preguntar('¿Salir sin guardar los puntos?', 'Sí, salir', function () { limpiar(); J.salirPartida(); }); } }] };
   }
   function puntos() {
@@ -469,11 +502,13 @@
   }
   function desafio() {
     var d = J.desafio(); if (!d) return null;
-    return { titulo: 'Menú', volver: 'Seguir jugando', filas: [
-      hacer(d.espera ? 'Siguiente jugador' : 'Terminar el turno', function () { limpiar(); J.desafioTurno(); }),
-      J.hayMusica() ? hacer('Música', function () { limpiar(); J.cerrarCapa(); J.musica(); }, null, 'Abrir') : null,
-      hacer('Terminar y ver resultados', function () { limpiar(); J.desafioTerminar(); }, null, 'Terminar'),
-      { t: 'Salir sin resultados', peligro: true, ac: 'Salir', a: function () { preguntar('¿Salir del desafío?', 'Sí, salir', function () { limpiar(); J.salirPartida(); }); } }], sel: 0 };
+    var p = d.lista[d.i], ver = function (q, lb, de) { return { j: q.j, lb: lb, val: q.j.nombre, desc: de }; }, un = d.modo === 'rana3' ? ' ranas' : ' puntos', va = function (q) { return d.modo === 'rana3' ? q.ranas : q.total; };
+    var sig = d.lista.slice(d.i + 1).filter(function (q) { return !q.fuera; })[0], g = d.lista.slice().sort(function (a, b) { return va(b) - va(a); })[0];
+    return { titulo: 'Menú', volver: 'Seguir jugando', volverPrimero: true, volverEsc: ver(p, 'Sigue lanzando', fmt(va(p)) + un), filas: [
+      con(hacer(sig ? 'Pasar turno' : 'Terminar turno', function () { limpiar(); J.desafioTurno(); }), sig ? ver(sig, 'Sigue', p.j.nombre + ' termina su turno') : ver(p, 'Es el último', 'Se ven los resultados'), 'pasa'),
+      J.hayMusica() ? con(hacer('Música', function () { limpiar(); J.cerrarCapa(); J.musica(); }, null, 'Abrir'), { lb: 'Busca, pon y guarda', val: 'Canciones' }) : null,
+      con(hacer('Ver resultados', function () { limpiar(); J.desafioTerminar(); }, null, 'Terminar'), va(g) > 0 ? ver(g, 'Va ganando', fmt(va(g)) + un) : { lb: 'Se acaba', val: 'El desafío' }, 'trofeo'),
+      { t: 'Salir sin resultados', peligro: true, ac: 'Salir', a: function () { preguntar('¿Salir del desafío?', 'Sí, salir', function () { limpiar(); J.salirPartida(); }); } }] };
   }
 
   /** Pedir un número suelto desde otro menú (con su propio volver) */
@@ -483,6 +518,6 @@
     pedirNumero: pedirNumero,
     conectar: function (j) { J = j; }, abrir: abrir, dibujar: dibujar, accion: accion, volver: volver, limpiar: limpiar,
     abierto: function () { return pila.length ? sitio : null; },
-    terminarPartida: terminarPartida, puntos: puntos, agregar: agregar, desafio: desafio, _pila: function () { return pila; }
+    terminarPartida: terminarPartida, puntos: puntos, agregar: agregar, desafio: desafio, _pila: function () { return pila; }, _apuntar: function (i) { apuntar(pila[pila.length - 1], i); }
   };
 })();

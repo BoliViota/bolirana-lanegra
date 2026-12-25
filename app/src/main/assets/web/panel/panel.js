@@ -1180,6 +1180,24 @@
     $('vtOk').onclick = () => guardarVoz(false); $('vtProbar').onclick = () => guardarVoz(true);
     $('vtOtra').onclick = () => vozPorTexto(slot, titulo, texto, tono, dest); $('vtNo').onclick = cerrarModal;
   }
+  /** La cuenta regresiva completa (5 a 1) con la voz natural escogida, de una sola vez */
+  let creandoCuenta = false;
+  async function crearCuenta(btn) {
+    if (creandoCuenta) return;
+    if (!elGet('blElVoz')) { elElegirVoz(() => { cerrarModal(); if (elGet('blElVoz')) crearCuenta(); }); return; }
+    creandoCuenta = true; if (btn) btn.disabled = true;
+    try {
+      // Primero se crean todas; solo si están las cinco se guardan: nunca queda mitad con una voz y mitad con otra
+      const L = [];
+      for (let n = 5; n >= 1; n--) { toast('Creando el ' + n + '…', 20000); L.push(['cuenta_' + n, await elGenerar(B.textoVoz('cuenta_' + n, {}, 'es'), 'emocion')]); }
+      toast('Guardando…', 9000);
+      const p = await asegurarPropio();
+      for (const x of L) await api.subirAPaquete(p.id, x[0], x[1], 'mp3');
+      await cargarPaquetes(); await guardar(true); elLeido = 0;
+      toast('Cuenta regresiva lista');
+    } catch (e) { toast(e.message || 'No se pudo crear', 4500); }
+    creandoCuenta = false; pintar();
+  }
   function subirPropio(slot) {
     elegirArchivo('audio/*', async (f) => {
       toast('Subiendo…', 9000);
@@ -1195,6 +1213,7 @@
     ['ganar', 'Ganador y meta', (x) => x === 'cel_ganador' || x === 'gano' || x === 'llego'],
     ['turno', 'Turnos, inicio y menú', (x) => x === 'turno' || x === 'inicio' || x === 'menu'],
     ['fallos', 'Fallos y castigos', (x) => x === 'blanqueo' || x === 'perdida' || x === 'se_paso'],
+    ['cuenta', 'Cuenta regresiva del desafío', (x) => /^cuenta_/.test(x)],
     ['otros', 'Lotería y desafíos', () => true],
   ];
   function resumenAsig(slot) {
@@ -1243,7 +1262,7 @@
           const propios = L.filter((e) => grabacionPropia(e.slot)).length;
           return `<details class="card"${abiertasSon.has(gid) ? ' open' : ''} data-son="${gid}"><summary><span class="t"><b>${esc(gtit)}</b><small>${L.length} ${L.length === 1 ? 'momento' : 'momentos'}${propios ? ' · <span style="color:#3DDC84">' + propios + ' con tu voz</span>' : ''}</small></span></summary>
             ${L.map((e) => `<div class="fila" style="border:0;padding-left:0;background:none"><span class="t" data-a="asignar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" style="cursor:pointer">${esc(e.etiqueta)}<small>${grabacionPropia(e.slot) ? '<span style="color:#3DDC84">Tu versión</span>' : esc(resumenAsig(e.slot))}</small></span>
-              <button class="ic" data-a="oir" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la bolirana">${IC.play}</button>${e.slot === 'menu' ? '' : `<button class="ic${grabacionPropia(e.slot) ? ' on' : ''}" data-a="personalizar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" aria-label="Grabar o subir mi versión">${IC.mic}</button>`}</div>`).join('')}</details>`;
+              <button class="ic" data-a="oir" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en el celular">${IC.cel}</button><button class="ic" data-a="probar" data-s="${e.slot}" data-o="biblioteca" aria-label="Escuchar en la bolirana">${IC.play}</button>${e.slot === 'menu' ? '' : `<button class="ic${grabacionPropia(e.slot) ? ' on' : ''}" data-a="personalizar" data-s="${e.slot}" data-e="${esc(e.etiqueta)}" aria-label="Grabar o subir mi versión">${IC.mic}</button>`}</div>`).join('')}${gid === 'cuenta' && elClave() ? `<button class="btn2" data-a="cuentaVoz">${IC.voz} Crear las 5 con voz natural</button>` : ''}</details>`;
         }).join('');
       })()}
       <button class="btn2" data-a="fabrica">Volver a lo de fábrica</button>
@@ -1782,6 +1801,7 @@ ${vMusicaMas()}${FIN}${sec('actu', 'Actualizaciones', 'Versión de las apps y bu
       case 'vozClave': elConectar(() => { cerrarModal(); pintar(); }); break;
       case 'borrarPaq': if (await confirmar('¿Borrar este paquete y todas sus grabaciones?')) { await api.borrarPaquete(d.id); if (aj.paqueteSonidos === d.id) { aj.paqueteSonidos = ''; if (aj.fuenteSonido === 'paquete') aj.fuenteSonido = 'biblioteca'; guardar(true); } sonVista = null; cargarPaquetes(); } break;
       case 'asignar': modalAsignar(d.s, d.e); break;
+      case 'cuentaVoz': crearCuenta(t); break;
       case 'fabrica': if (await confirmar('¿Volver a los sonidos de fábrica en todos los momentos?')) { aj.asignacion = {}; guardar(true); pintar(); } break;
       case 'oirAqui': e.preventDefault(); marcar(t); oirAqui(d.c); break;
       case 'oir': e.preventDefault(); marcar(t); sonarAqui(d.s, d.o, d.p); break;

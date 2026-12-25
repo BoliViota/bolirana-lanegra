@@ -228,7 +228,7 @@
     cargar(url);
     return new Promise(function (resolver) {
       var listo = false, s = null, g = null, tope = null;
-      var h = { _url: url, _fin: fin, pause: callar };
+      var h = { _url: url, _fin: fin, pause: callar, bajar: function () { if (g) try { g.gain.setTargetAtTime(vol * 0.3, ctx.currentTime, 0.05); } catch (e) { } } };
       function fin() { if (listo) return; listo = true; clearTimeout(tope); clipsActivos = clipsActivos.filter(function (x) { return x !== h; }); resolver(); }
       function callar() {
         listo = listo || !s;   // todavía no había arrancado: ya no suena
@@ -522,7 +522,7 @@
       };
       // Primero lo que suena al instante con cada bola; después el resto
       var vistos = {}; (cfg.tablero || []).map(function (h) { return h.valor; }).concat([200, 250, 300, 350, 400, 450, 500, 550, 600]).forEach(function (v) { if (!vistos[v]) { vistos[v] = 1; momento('voz_v' + v, true); } });
-      momento('perdida', true); momento('menu', true);
+      momento('perdida', true); momento('menu', true); for (var q = 5; q > 0; q--) momento('cuenta_' + q, true);
       ['inicio', 'turno', 'cel_rana', 'cel_botella', 'cel_ranita', 'cel_alto', 'cel_monona', 'cel_ganador', 'gano', 'llego', 'blanqueo', 'se_paso', 'loteria', 'empate', 'cero', 'credito'].forEach(function (x) { momento(x); });
       Object.keys(vistos).forEach(function (v) { momento('cel_v' + v); });
       (cfg.jugadores || []).forEach(function (j) { poner(B.urlMedia(cfg, 'nombre_' + j.id)); });
@@ -762,8 +762,7 @@
     },
 
     /**
-     * Ganador: primero QUIÉN (su nombre grabado; si no, el audio "Jugador N" de la biblioteca; si no, voz),
-     * luego QUÉ ("¡Es el ganador!" grabado en "Ganó", o voz) y al final la celebración con música.
+     * Ganador: primero QUÉ (el audio "Ganó") y luego QUIÉN (su nombre grabado, o "¡Ganó Brian!"), y al final la celebración con música.
      * info: { n: número del jugador en la partida, puesto, frase: 'meta' cuando llegó y espera que cierre la ronda }
      */
     ganador: function (jugador, info) {
@@ -774,17 +773,13 @@
       encolar(function () {
         if (!jugador) return;
         var vale = function () { return g === generacion; };
-        var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id), n = Number(info.n) || 0;
-        var quien = nombre && fuente() !== 'sintetica' ? clip(nombre, volVoz(), 6000)
-          : (n >= 1 && n <= 16 && fuente() !== 'sintetica' && B.clipBiblioteca('jugadores_' + n) ? clip(urlBib('jugadores_' + n), volVoz(), 8000)
-          : tts(jugador.nombre, 1.1, 1, volVoz()));
-        return esperar(300).then(function () { return quien; }).then(function () {
+        // Nunca se usa aquí el audio "Jugador N": es el del cambio de turno y suena como si le tocara lanzar.
+        // Se dice primero que ganó y luego quién: "¡Ganador! … Brian"
+        var nombre = B.urlMedia(cfg, 'nombre_' + jugador.id), r = resolver('gano', { nombre: jugador.nombre });
+        return esperar(300).then(function () { if (vale() && r) return clip(r.url, volVoz(), 8000); }).then(function () {
           if (!vale()) return;
-          var slot = 'gano';   // se dice de una que ganó: el puesto exacto se ve en la pantalla
-          var r = resolver(slot, { nombre: jugador.nombre });
-          if (r) return clip(r.url, volVoz(), 8000);
-          var t = info.frase === 'meta' ? '¡Ganaste!' : (!info.puesto || info.puesto === 1) ? '¡Es el ganador!' : 'Queda en el puesto ' + info.puesto;
-          return tts(t, 1.15, 1.05, volVoz());
+          if (nombre && fuente() !== 'sintetica') return (r ? Promise.resolve() : tts('¡Ganó!', 1.15, 1.05, volVoz())).then(function () { if (vale()) return clip(nombre, volVoz(), 6000); });
+          return tts('¡Ganó ' + jugador.nombre + '!', 1.15, 1.05, volVoz());
         }).then(function () { if (vale()) return celebrar('cel_ganador', { nombre: jugador.nombre }, 'mus_ganador', 'ganador', 6000); });
       });
     },
@@ -851,6 +846,23 @@
     },
     /** Las bolas y chispas de la transición. false si no se pudo (se usa el archivo directo) */
     bolas: function () { return !(volMus() > 0) || !!(ctx && ctx.state === 'running' && tocarFx('bolas', Math.min(1, volMus()))); },
+    /**
+     * Los últimos segundos del desafío: 5, 4, 3, 2, 1. Va por fuera de la cola: ni espera a que termine otro sonido ni lo corta
+     * una bola que entre en ese momento, y lo demás que suene baja para que se oiga.
+     */
+    cuenta: function (n) {
+      var slot = 'cuenta_' + n, r = resolver(slot, {});
+      clipsActivos.forEach(function (h) { if (h.bajar) h.bajar(); else if ('volume' in h) h.volume = Math.min(h.volume, volVoz() * 0.3); });
+      musicas.forEach(function (m) { m.bajar(); });
+      bajarOtra(1300);
+      if (!r) { if (pendientesVozHay()) callarTts(); tts(txt(slot, {}), 1.1, 1.1, volVoz()); return; }
+      if (!MEZCLADO || falla[r.url]) { var a = new Audio(direccion(r.url)); a.volume = volVoz(); var p = a.play(); if (p && p.catch) p.catch(function () { }); return; }
+      var t0 = Date.now();
+      decodificar(r.url).then(function (b) {
+        if (Date.now() - t0 > 700) return;   // tarde ya no sirve: viene el siguiente número
+        var c = audioCtx(), s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = volVoz(); s.connect(g); g.connect(salidaVoz(c)); s.start();
+      }).catch(function () { });
+    },
     /** Se acabó el tiempo del desafío */
     tiempo: function () { tocarFx('tiempo', 0.35 + 0.6 * volMus()); },
     destello: function () { tocarFx('destello', 0.85 * volMus()); },
